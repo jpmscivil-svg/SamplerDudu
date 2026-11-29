@@ -1,0 +1,6 @@
+JUCE tag: 9.0.6
+JUCE commit: 654bdbc7a9db0dae90849b44abe91f339e9f0768
+Visual Studio: Visual Studio Enterprise 2022 17.14.45
+CMake: cmake version 3.31.6
+Runner image: win22 20261123.376.1
+VST3 SDK: D:\a\SamplerDudu\SamplerDudu\JUCE\modules\juce_audio_processors_headless\format_types\VST3_SDK\pluginterfaces\vst\vsttypes.h:27:#define kVstVersionString	"VST 3.8.0"	///< SDK version for PClassInfo2
