@@ -112,6 +112,7 @@ public:
     void showSaveDialog (bool saveAs);
 
 private:
+    std::unique_ptr<juce::Component> root;         // owns the scaled layout; declared first so it is destroyed last
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void timerCallback() override;
     void refreshFromProcessor();

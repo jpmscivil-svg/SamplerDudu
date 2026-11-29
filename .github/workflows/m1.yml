@@ -95,6 +95,13 @@ jobs:
           unzip -q pv.zip -d pv && chmod +x pv/pluginval
           xvfb-run -a ./pv/pluginval --strictness-level 10 --validate-in-process --timeout-ms 900000 --output-dir out --validate "build/plugin/SamplerDudu_artefacts/Release/VST3/Sampler Dudu.vst3" 2>&1 | tee out/linux-pluginval.txt; exit ${PIPESTATUS[0]}
       - run: xvfb-run -a ./build/plugin/SamplerDuduShots out/screenshots-linux
+      - name: Host harness under ASan/UBSan (processor, editor, loader threads)
+        shell: bash
+        env: { ASAN_OPTIONS: "detect_leaks=1:halt_on_error=1", UBSAN_OPTIONS: "print_stacktrace=1:halt_on_error=1" }
+        run: |
+          cmake -G Ninja -S . -B build-asan -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSD_BUILD_PLUGIN=ON "-DSD_SANITIZE=address;undefined"
+          cmake --build build-asan --target SamplerDuduHostTests
+          (cd build-asan && xvfb-run -a ./plugin/SamplerDuduHostTests --results ../out/linux-host-asan.jsonl) 2>&1 | tee out/linux-host-asan.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: linux-plugin, path: out/ }

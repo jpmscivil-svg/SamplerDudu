@@ -13,7 +13,6 @@ struct Root : juce::Component
     std::function<void (juce::Graphics&)> painter;
     void paint (juce::Graphics& g) override { if (painter) painter (g); }
 };
-Root* rootOf (juce::Component& c) { return dynamic_cast<Root*> (c.getChildComponent (0)); }
 
 void setupLabel (juce::Label& l, const juce::String& t, float size = 11.0f, juce::Colour c = Theme::dim())
 {
@@ -330,11 +329,12 @@ struct Editor::LayerModel : juce::ListBoxModel
 Editor::Editor (Processor& owner) : juce::AudioProcessorEditor (owner), proc (owner)
 {
     setLookAndFeel (&lnf);
-    auto* root = new Root();
-    root->painter = [this] (juce::Graphics& g) { paintRoot (g); };
-    addAndMakeVisible (root);
+    auto* rootPtr = new Root();
+    root.reset (rootPtr);
+    rootPtr->painter = [this] (juce::Graphics& g) { paintRoot (g); };
+    addAndMakeVisible (*rootPtr);
     root->setBounds (0, 0, kW, kH);
-    auto add = [root] (juce::Component& c) { root->addAndMakeVisible (c); };
+    auto add = [rootPtr] (juce::Component& c) { rootPtr->addAndMakeVisible (c); };
 
     for (auto* b : { &bNew, &bLoad, &bSave, &bSaveAs, &bFind }) add (*b);
     bNew.onClick = [this] { proc.newKit(); selectPad (0); };
@@ -454,7 +454,7 @@ Editor::Editor (Processor& owner) : juce::AudioProcessorEditor (owner), proc (ow
     bAssign.onClick = [this] { assignLastNoteToSelected(); };
     bMove.onClick = [this] { resolveLearnConflict (true); };
     bShare.onClick = [this] { resolveLearnConflict (false); };
-    root->addMouseListener (this, true);   // any click or drag pins the selection (T-M02)
+    rootPtr->addMouseListener (this, true);   // any click or drag pins the selection (T-M02)
     add (tListen); tListen.setToggleState (true, juce::dontSendNotification);
     add (midiLog); setupLabel (midiLog, "MIDI: waiting for notes", 11.5f);
     add (message); setupLabel (message, "", 11.5f, Theme::warn()); message.setJustificationType (juce::Justification::centredRight);
@@ -472,6 +472,7 @@ Editor::Editor (Processor& owner) : juce::AudioProcessorEditor (owner), proc (ow
 Editor::~Editor()
 {
     stopTimer();
+    if (root != nullptr) root->removeMouseListener (this);
     proc.removeChangeListener (this);
     proc.setListening (false);
     setLookAndFeel (nullptr);
@@ -501,7 +502,7 @@ void Editor::paintRoot (juce::Graphics& g)
 void Editor::resized()
 {
     const float s = (float) getWidth() / (float) kW;
-    if (auto* r = rootOf (*this)) r->setTransform (juce::AffineTransform::scale (s));
+    if (root != nullptr) root->setTransform (juce::AffineTransform::scale (s));
     topArea = { 0, 0, kW, 48 };
     stripArea = { 0, kH - 36, kW, 36 };
     auto body = juce::Rectangle<int> (0, 48, kW, kH - 48 - 36).reduced (12, 12);
