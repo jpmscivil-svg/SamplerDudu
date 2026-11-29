@@ -758,7 +758,7 @@ TEST (host, beta_h01_kit_edits_of_parameter_mirrored_fields_survive_a_save)
     CHECK (p->waitForLoads (10000));
     juce::MemoryBlock st; p->getStateInformation (st);
     auto q = makeProc(); q->setStateInformation (st.getData(), (int) st.getSize());
-    const auto& pd = q->getKit().pads[3];
+    const auto qk = q->getKit(); const auto& pd = qk.pads[3];
     sdt::note ("levelDb", pd.levelDb);
     CHECK (std::abs (pd.levelDb + 6.0) < 0.01 && std::abs (pd.pan + 0.5) < 0.001 && std::abs (pd.tuneSemis - 2.0) < 0.01 && pd.mute && std::abs (q->getKit().masterDb + 3.0) < 0.01);
     // an edit of another field leaves host automation of these parameters alone
