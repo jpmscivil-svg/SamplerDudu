@@ -91,6 +91,16 @@ TEST (lifetime, concurrent_audio_and_message_threads)   // the TSan job runs thi
             }
             eng->releaseResources();   // host: audio stops, then resources are released on the audio side of the contract
         });
+        // a second non-audio thread (hosts may call setState from a background thread) publishing and collecting too
+        std::thread other ([&]
+        {
+            for (int i = 0; i < 150; ++i)
+            {
+                eng->publish (sdt::snap (k, { { sdt::makeData (std::vector<float> (500, 0.02f), {}, 44100) } }));
+                eng->collectGarbage();
+                std::this_thread::sleep_for (std::chrono::microseconds (300));
+            }
+        });
         std::vector<std::vector<std::shared_ptr<const SampleData>>> s;
         for (int i = 0; i < 300; ++i)
         {
@@ -104,6 +114,7 @@ TEST (lifetime, concurrent_audio_and_message_threads)   // the TSan job runs thi
             if (i % 5 == 0) eng->collectGarbage();
             std::this_thread::sleep_for (std::chrono::microseconds (200));
         }
+        other.join();
         run.store (false);
         audio.join();
         CHECK (blocks.load() > 10);
