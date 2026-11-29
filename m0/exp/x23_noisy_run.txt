@@ -1,0 +1,83 @@
+X-23 fade-tracker stress (cloud VM, single thread, -O2; indicative). 128-voice pool, per-pad limit 1, 5 ms fades, Sinc8, stereo, pitched.
+Budget = tracker work allowed per callback, in 'voice equivalents' (budget x block samples). Degradation = compress oldest fades into the current block.
+
+sr=44100 blk= 32 single burst 32                        p50=   31.1us p99.9=  113.9us max= 4119.9us (567.8% of    726us) miss=2 | steals=32 maxTrk=32 degraded=0 capHits=0
+sr=44100 blk= 32 single burst 64                        p50=   26.2us p99.9=  203.0us max= 4110.6us (566.5% of    726us) miss=2 | steals=64 maxTrk=64 degraded=0 capHits=0
+sr=44100 blk= 32 single burst 128                       p50=   26.8us p99.9=  106.2us max= 4109.0us (566.3% of    726us) miss=1 | steals=128 maxTrk=128 degraded=128 capHits=0
+sr=44100 blk= 32 32 steals EVERY block (sustained)      p50=   57.4us p99.9=  166.2us max=  829.5us (114.3% of    726us) miss=1 | steals=87872 maxTrk=96 degraded=87840 capHits=0
+sr=44100 blk= 32 128 steals every block (exhaustion)    p50=   98.6us p99.9= 1530.5us max= 4144.9us (571.2% of    726us) miss=3 | steals=351488 maxTrk=128 degraded=351488 capHits=0
+sr=44100 blk= 32 32 every block + pitch-bend +/-12%     p50=   58.1us p99.9= 4126.1us max= 4129.6us (569.1% of    726us) miss=5 | steals=87872 maxTrk=96 degraded=87840 capHits=0
+sr=44100 blk= 64 single burst 32                        p50=   52.4us p99.9=  135.0us max=  138.8us (  9.6% of   1451us) miss=0 | steals=32 maxTrk=32 degraded=0 capHits=0
+sr=44100 blk= 64 single burst 64                        p50=   53.7us p99.9=  194.4us max=  277.6us ( 19.1% of   1451us) miss=0 | steals=64 maxTrk=64 degraded=0 capHits=0
+sr=44100 blk= 64 single burst 128                       p50=   53.3us p99.9=  124.5us max=  158.2us ( 10.9% of   1451us) miss=0 | steals=128 maxTrk=128 degraded=98 capHits=0
+sr=44100 blk= 64 32 steals EVERY block (sustained)      p50=  110.1us p99.9=  237.9us max=  257.4us ( 17.7% of   1451us) miss=0 | steals=43776 maxTrk=96 degraded=43723 capHits=0
+sr=44100 blk= 64 128 steals every block (exhaustion)    p50=  155.9us p99.9=  236.9us max=  305.4us ( 21.0% of   1451us) miss=0 | steals=175104 maxTrk=158 degraded=175084 capHits=0
+sr=44100 blk= 64 32 every block + pitch-bend +/-12%     p50=  115.4us p99.9= 4198.9us max= 4226.8us (291.2% of   1451us) miss=4 | steals=43776 maxTrk=96 degraded=43723 capHits=0
+sr=44100 blk=128 single burst 32                        p50=  101.8us p99.9= 4248.3us max= 4248.3us (146.4% of   2902us) miss=1 | steals=32 maxTrk=32 degraded=0 capHits=0
+sr=44100 blk=128 single burst 64                        p50=  107.5us p99.9= 4289.6us max= 4289.6us (147.8% of   2902us) miss=2 | steals=64 maxTrk=64 degraded=0 capHits=0
+sr=44100 blk=128 single burst 128                       p50=  109.7us p99.9=  318.4us max=  318.4us ( 11.0% of   2902us) miss=0 | steals=128 maxTrk=128 degraded=78 capHits=0
+sr=44100 blk=128 32 steals EVERY block (sustained)      p50=  196.0us p99.9=  388.2us max=  388.2us ( 13.4% of   2902us) miss=0 | steals=21728 maxTrk=64 degraded=0 capHits=0
+sr=44100 blk=128 128 steals every block (exhaustion)    p50=  291.5us p99.9=  466.4us max=  466.4us ( 16.1% of   2902us) miss=0 | steals=86912 maxTrk=178 degraded=86870 capHits=0
+sr=44100 blk=128 32 every block + pitch-bend +/-12%     p50=  188.4us p99.9=  454.3us max=  454.3us ( 15.7% of   2902us) miss=0 | steals=21728 maxTrk=64 degraded=0 capHits=0
+sr=44100 blk=512 single burst 32                        p50=    1.2us p99.9= 1014.9us max= 1014.9us (  8.7% of  11610us) miss=0 | steals=32 maxTrk=32 degraded=0 capHits=0
+sr=44100 blk=512 single burst 64                        p50=    1.2us p99.9= 5142.3us max= 5142.3us ( 44.3% of  11610us) miss=0 | steals=64 maxTrk=64 degraded=0 capHits=0
+sr=44100 blk=512 single burst 128                       p50=    1.2us p99.9= 1296.8us max= 1296.8us ( 11.2% of  11610us) miss=0 | steals=128 maxTrk=128 degraded=0 capHits=0
+sr=44100 blk=512 32 steals EVERY block (sustained)      p50=  264.3us p99.9= 1474.4us max= 1474.4us ( 12.7% of  11610us) miss=0 | steals=12480 maxTrk=32 degraded=0 capHits=0
+sr=44100 blk=512 128 steals every block (exhaustion)    p50= 1038.7us p99.9= 1923.4us max= 1923.4us ( 16.6% of  11610us) miss=0 | steals=49920 maxTrk=128 degraded=0 capHits=0
+sr=44100 blk=512 32 every block + pitch-bend +/-12%     p50=  263.9us p99.9=  959.7us max=  959.7us (  8.3% of  11610us) miss=0 | steals=12480 maxTrk=32 degraded=0 capHits=0
+sr=48000 blk= 32 single burst 32                        p50=   36.1us p99.9=   80.8us max=  223.1us ( 33.5% of    667us) miss=0 | steals=32 maxTrk=32 degraded=0 capHits=0
+sr=48000 blk= 32 single burst 64                        p50=   27.0us p99.9=  107.3us max=  129.3us ( 19.4% of    667us) miss=0 | steals=64 maxTrk=64 degraded=0 capHits=0
+sr=48000 blk= 32 single burst 128                       p50=   26.6us p99.9=  104.6us max=  173.5us ( 26.0% of    667us) miss=0 | steals=128 maxTrk=128 degraded=128 capHits=0
+sr=48000 blk= 32 32 steals EVERY block (sustained)      p50=   59.2us p99.9=  231.1us max=  413.9us ( 62.1% of    667us) miss=0 | steals=95680 maxTrk=96 degraded=95616 capHits=0
+sr=48000 blk= 32 128 steals every block (exhaustion)    p50=   99.4us p99.9= 2697.4us max= 8214.4us (1232.2% of    667us) miss=3 | steals=382720 maxTrk=128 degraded=382720 capHits=0
+sr=48000 blk= 32 32 every block + pitch-bend +/-12%     p50=   59.0us p99.9=  144.9us max=  222.2us ( 33.3% of    667us) miss=0 | steals=95680 maxTrk=96 degraded=95616 capHits=0
+sr=48000 blk= 32 4 instances x 32 every block           p50=  234.2us p99.9= 4233.3us max= 4331.0us (649.6% of    667us) miss=5 | steals=95680 maxTrk=96 degraded=95616 capHits=0
+sr=48000 blk= 64 single burst 32                        p50=   52.4us p99.9=  147.6us max=  160.9us ( 12.1% of   1333us) miss=0 | steals=32 maxTrk=32 degraded=0 capHits=0
+sr=48000 blk= 64 single burst 64                        p50=   52.9us p99.9=  164.0us max= 4141.8us (310.6% of   1333us) miss=1 | steals=64 maxTrk=64 degraded=0 capHits=0
+sr=48000 blk= 64 single burst 128                       p50=   56.2us p99.9=  180.8us max=  181.6us ( 13.6% of   1333us) miss=0 | steals=128 maxTrk=128 degraded=103 capHits=0
+sr=48000 blk= 64 32 steals EVERY block (sustained)      p50=  111.2us p99.9=  231.9us max=  260.5us ( 19.5% of   1333us) miss=0 | steals=47680 maxTrk=96 degraded=47628 capHits=0
+sr=48000 blk= 64 128 steals every block (exhaustion)    p50=  156.0us p99.9=  286.2us max=  420.2us ( 31.5% of   1333us) miss=0 | steals=190720 maxTrk=153 degraded=190704 capHits=0
+sr=48000 blk= 64 32 every block + pitch-bend +/-12%     p50=  111.5us p99.9=  241.8us max=  286.7us ( 21.5% of   1333us) miss=0 | steals=47680 maxTrk=96 degraded=47628 capHits=0
+sr=48000 blk= 64 4 instances x 32 every block           p50=  451.7us p99.9=  830.7us max=  925.6us ( 69.4% of   1333us) miss=0 | steals=47680 maxTrk=96 degraded=47628 capHits=0
+sr=48000 blk=128 single burst 32                        p50=  104.8us p99.9=  428.1us max=  428.1us ( 16.1% of   2667us) miss=0 | steals=32 maxTrk=32 degraded=0 capHits=0
+sr=48000 blk=128 single burst 64                        p50=  108.8us p99.9= 4254.6us max= 4254.6us (159.5% of   2667us) miss=2 | steals=64 maxTrk=64 degraded=0 capHits=0
+sr=48000 blk=128 single burst 128                       p50=  112.9us p99.9=  458.7us max=  458.7us ( 17.2% of   2667us) miss=0 | steals=128 maxTrk=128 degraded=79 capHits=0
+sr=48000 blk=128 32 steals EVERY block (sustained)      p50=  198.2us p99.9=  487.4us max=  487.4us ( 18.3% of   2667us) miss=0 | steals=23680 maxTrk=64 degraded=0 capHits=0
+sr=48000 blk=128 128 steals every block (exhaustion)    p50=  286.9us p99.9=  496.2us max=  496.2us ( 18.6% of   2667us) miss=0 | steals=94720 maxTrk=177 degraded=94680 capHits=0
+sr=48000 blk=128 32 every block + pitch-bend +/-12%     p50=  205.1us p99.9=  456.5us max=  456.5us ( 17.1% of   2667us) miss=0 | steals=23680 maxTrk=64 degraded=0 capHits=0
+sr=48000 blk=128 4 instances x 32 every block           p50=  795.7us p99.9= 5185.1us max= 5185.1us (194.4% of   2667us) miss=5 | steals=23680 maxTrk=64 degraded=0 capHits=0
+sr=48000 blk=512 single burst 32                        p50=    1.2us p99.9= 1250.5us max= 1250.5us ( 11.7% of  10667us) miss=0 | steals=32 maxTrk=32 degraded=0 capHits=0
+sr=48000 blk=512 single burst 64                        p50=    1.2us p99.9= 1739.4us max= 1739.4us ( 16.3% of  10667us) miss=0 | steals=64 maxTrk=64 degraded=0 capHits=0
+sr=48000 blk=512 single burst 128                       p50=    1.2us p99.9= 1839.1us max= 1839.1us ( 17.2% of  10667us) miss=0 | steals=128 maxTrk=128 degraded=0 capHits=0
+sr=48000 blk=512 32 steals EVERY block (sustained)      p50=  310.4us p99.9= 1956.1us max= 1956.1us ( 18.3% of  10667us) miss=0 | steals=12480 maxTrk=32 degraded=0 capHits=0
+sr=48000 blk=512 128 steals every block (exhaustion)    p50= 1104.3us p99.9= 2784.9us max= 2784.9us ( 26.1% of  10667us) miss=0 | steals=49920 maxTrk=128 degraded=0 capHits=0
+sr=48000 blk=512 32 every block + pitch-bend +/-12%     p50=  274.4us p99.9= 1198.7us max= 1198.7us ( 11.2% of  10667us) miss=0 | steals=12480 maxTrk=32 degraded=0 capHits=0
+sr=48000 blk=512 4 instances x 32 every block           p50= 1149.8us p99.9= 9040.8us max= 9040.8us ( 84.8% of  10667us) miss=0 | steals=12480 maxTrk=32 degraded=0 capHits=0
+sr=96000 blk= 32 single burst 32                        p50=   25.7us p99.9=  101.8us max=  140.4us ( 42.1% of    333us) miss=0 | steals=32 maxTrk=32 degraded=0 capHits=0
+sr=96000 blk= 32 single burst 64                        p50=   26.3us p99.9=  106.1us max=  208.6us ( 62.6% of    333us) miss=0 | steals=64 maxTrk=64 degraded=0 capHits=0
+sr=96000 blk= 32 single burst 128                       p50=   26.9us p99.9=   99.6us max=  431.8us (129.5% of    333us) miss=1 | steals=128 maxTrk=128 degraded=128 capHits=0
+sr=96000 blk= 32 32 steals EVERY block (sustained)      p50=   59.5us p99.9=  453.3us max= 1731.7us (519.5% of    333us) miss=9 | steals=191680 maxTrk=96 degraded=191616 capHits=0
+sr=96000 blk= 32 128 steals every block (exhaustion)    p50=  111.8us p99.9= 4160.7us max= 4258.9us (1277.7% of    333us) miss=14 | steals=766720 maxTrk=128 degraded=766720 capHits=0
+sr=96000 blk= 32 32 every block + pitch-bend +/-12%     p50=   59.5us p99.9=  175.3us max=  589.2us (176.8% of    333us) miss=1 | steals=191680 maxTrk=96 degraded=191616 capHits=0
+sr=96000 blk= 64 single burst 32                        p50=   51.1us p99.9=  262.8us max= 4203.4us (630.5% of    667us) miss=2 | steals=32 maxTrk=32 degraded=0 capHits=0
+sr=96000 blk= 64 single burst 64                        p50=   52.5us p99.9=  307.6us max= 4158.1us (623.7% of    667us) miss=2 | steals=64 maxTrk=64 degraded=0 capHits=0
+sr=96000 blk= 64 single burst 128                       p50=   53.1us p99.9=  266.1us max= 1147.5us (172.1% of    667us) miss=1 | steals=128 maxTrk=128 degraded=128 capHits=0
+sr=96000 blk= 64 32 steals EVERY block (sustained)      p50=  123.3us p99.9=  657.6us max=  974.1us (146.1% of    667us) miss=2 | steals=95680 maxTrk=96 degraded=95616 capHits=0
+sr=96000 blk= 64 128 steals every block (exhaustion)    p50=  217.7us p99.9= 1190.8us max= 4282.5us (642.4% of    667us) miss=4 | steals=382720 maxTrk=128 degraded=382720 capHits=0
+sr=96000 blk= 64 32 every block + pitch-bend +/-12%     p50=  134.2us p99.9=  711.8us max= 1729.2us (259.4% of    667us) miss=3 | steals=95680 maxTrk=96 degraded=95616 capHits=0
+sr=96000 blk=128 single burst 32                        p50=  103.2us p99.9=  808.9us max=  987.0us ( 74.0% of   1333us) miss=0 | steals=32 maxTrk=32 degraded=0 capHits=0
+sr=96000 blk=128 single burst 64                        p50=  153.5us p99.9=  810.4us max=  969.0us ( 72.7% of   1333us) miss=0 | steals=64 maxTrk=64 degraded=0 capHits=0
+sr=96000 blk=128 single burst 128                       p50=  114.4us p99.9=  416.6us max=  894.7us ( 67.1% of   1333us) miss=0 | steals=128 maxTrk=128 degraded=103 capHits=0
+sr=96000 blk=128 32 steals EVERY block (sustained)      p50=  237.2us p99.9=  619.1us max=  627.1us ( 47.0% of   1333us) miss=0 | steals=47680 maxTrk=96 degraded=47628 capHits=0
+sr=96000 blk=128 128 steals every block (exhaustion)    p50=  298.1us p99.9= 1081.7us max= 4453.1us (334.0% of   1333us) miss=1 | steals=190720 maxTrk=153 degraded=190704 capHits=0
+sr=96000 blk=128 32 every block + pitch-bend +/-12%     p50=  264.3us p99.9=  824.0us max= 4456.1us (334.2% of   1333us) miss=1 | steals=47680 maxTrk=96 degraded=47628 capHits=0
+sr=96000 blk=512 single burst 32                        p50=  312.3us p99.9= 5423.2us max= 5423.2us (101.7% of   5333us) miss=1 | steals=32 maxTrk=32 degraded=0 capHits=0
+sr=96000 blk=512 single burst 64                        p50=  544.0us p99.9= 5277.1us max= 5277.1us ( 98.9% of   5333us) miss=0 | steals=64 maxTrk=64 degraded=0 capHits=0
+sr=96000 blk=512 single burst 128                       p50=  566.1us p99.9= 5267.1us max= 5267.1us ( 98.8% of   5333us) miss=0 | steals=128 maxTrk=128 degraded=67 capHits=0
+sr=96000 blk=512 32 steals EVERY block (sustained)      p50=  935.5us p99.9= 6128.1us max= 6128.1us (114.9% of   5333us) miss=1 | steals=12480 maxTrk=32 degraded=0 capHits=0
+sr=96000 blk=512 128 steals every block (exhaustion)    p50= 1372.9us p99.9=27543.5us max=27543.5us (516.4% of   5333us) miss=7 | steals=49920 maxTrk=128 degraded=26130 capHits=0
+sr=96000 blk=512 32 every block + pitch-bend +/-12%     p50=  707.3us p99.9= 6073.0us max= 6073.0us (113.9% of   5333us) miss=3 | steals=12480 maxTrk=32 degraded=0 capHits=0
+QUALITY 48k/64 128 steals every block, budget= 16: deviation from ideal fades -2.0 dB, degraded=190720, max sample step budgeted=52.742
+QUALITY 48k/64 128 steals every block, budget= 32: deviation from ideal fades -2.0 dB, degraded=190720, max sample step budgeted=52.742
+QUALITY 48k/64 128 steals every block, budget= 64: deviation from ideal fades -2.4 dB, degraded=190704, max sample step budgeted=52.263
+QUALITY 48k/64 128 steals every block, budget=128: deviation from ideal fades -4.7 dB, degraded=190640, max sample step budgeted=52.781

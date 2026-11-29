@@ -4,6 +4,9 @@ name: m0-probes
 
 on:
   push:
+    paths:
+      - "m0/probe/**"
+      - ".github/workflows/m0-probes.yml"
   workflow_dispatch:
 
 env:

@@ -1,4 +1,5 @@
 build/
 JUCE/
 *.log
+!m0/exp/*.log
 __pycache__/

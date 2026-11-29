@@ -1,0 +1,12 @@
+X-23 fade-tracker stress (cloud VM, single thread, -O2; indicative). 128-voice pool, per-pad limit 1, 5 ms fades, Sinc8, stereo, pitched.
+Budget = tracker work allowed per callback, in 'voice equivalents' (budget x block samples). Degradation = compress oldest fades into the current block.
+
+QUALITY-BURST 48k blk= 32 burst= 32 budget=64: deviation from ideal -361.5 dB, fades shortened to 0.5 ms: 0 of 32
+QUALITY-BURST 48k blk= 32 burst= 64 budget=64: deviation from ideal -361.0 dB, fades shortened to 0.5 ms: 0 of 64
+QUALITY-BURST 48k blk= 32 burst=128 budget=64: deviation from ideal -19.9 dB, fades shortened to 0.5 ms: 128 of 128
+QUALITY-BURST 48k blk= 64 burst= 32 budget=64: deviation from ideal -363.0 dB, fades shortened to 0.5 ms: 0 of 32
+QUALITY-BURST 48k blk= 64 burst= 64 budget=64: deviation from ideal -363.4 dB, fades shortened to 0.5 ms: 0 of 64
+QUALITY-BURST 48k blk= 64 burst=128 budget=64: deviation from ideal -17.4 dB, fades shortened to 0.5 ms: 103 of 128
+QUALITY-BURST 48k blk=512 burst= 32 budget=64: deviation from ideal -363.6 dB, fades shortened to 0.5 ms: 0 of 32
+QUALITY-BURST 48k blk=512 burst= 64 budget=64: deviation from ideal -364.2 dB, fades shortened to 0.5 ms: 0 of 64
+QUALITY-BURST 48k blk=512 burst=128 budget=64: deviation from ideal -366.2 dB, fades shortened to 0.5 ms: 0 of 128

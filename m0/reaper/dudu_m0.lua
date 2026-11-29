@@ -86,6 +86,7 @@ local function finish()
 end
 
 local jobs = {}
+X02NAME = nil
 
 -- X-01b: state size vs save / undo / redo / open
 function jobs.x01b()
@@ -122,10 +123,10 @@ function jobs.x02_make()
   local fxType, inP, outP = R.TrackFX_GetIOSize(tr, fx); log("IOSIZE in=" .. inP, "out=" .. outP)
   R.SetMediaTrackInfo_Value(tr, "I_NCHAN", 4)
   midi_item(tr, 4, function(t) R.MIDI_InsertNote(t, false, false, ppq(t, 0.5), ppq(t, 1.0), 0, 36, 100, true) end)
-  local _, p = save("x02_project.rpp"); log("SAVED", p)
+  local _, p = save(X02NAME or "x02_project.rpp"); log("SAVED", p)
 end
 function jobs.x02_check()
-  env_info(); R.Main_openProject("noprompt:" .. PROJ .. "\\x02_project.rpp")
+  env_info(); R.Main_openProject("noprompt:" .. PROJ .. "\\" .. (X02NAME or "x02_project.rpp")); log("OPENED", X02NAME or "x02_project.rpp")
   local tr = R.GetTrack(0, 0); local fx = 0
   local _, fxname = R.TrackFX_GetFXName(tr, fx, ""); log("FX", fxname, "numParams=" .. R.TrackFX_GetNumParams(tr, fx))
   for i = 0, R.TrackFX_GetNumParams(tr, fx) - 1 do local _, n = R.TrackFX_GetParamName(tr, fx, i, ""); log("PARAM", i, n, string.format("%.3f", R.TrackFX_GetParamNormalized(tr, fx, i))) end
@@ -303,6 +304,94 @@ function jobs.env()
   for _, k in ipairs({ "vstpath64", "vstpath" }) do local ok, v = R.get_config_var_string(k); log("CONFIGVAR", k, tostring(ok), tostring(v)) end
   local tr, fx = add_track_fx("probe", BENCH); log("BENCH insert fx=" .. tostring(fx))
 end
+
+-- X-05c (GPT-M0-02/03): routing script v0.3 (plan / preview / apply) against a hostile project. Every pre-existing track is
+-- snapshotted before and after; any change not announced as [CHANGES EXISTING] in the preview is a FAIL.
+local function snap_track(tr)
+  local t = {}
+  local function g(k) return R.GetMediaTrackInfo_Value(tr, k) end
+  local _, nm = R.GetSetMediaTrackInfo_String(tr, "P_NAME", "", false)
+  t.name = nm; t.vol = g("D_VOL"); t.pan = g("D_PAN"); t.mute = g("B_MUTE"); t.depth = g("I_FOLDERDEPTH"); t.nch = g("I_NCHAN")
+  t.mainsend = g("B_MAINSEND"); t.mainsend_nch = g("C_MAINSEND_NCH"); t.fx = R.TrackFX_GetCount(tr); t.hw = R.GetTrackNumSends(tr, 1)
+  t.sends = {}
+  for s = 0, R.GetTrackNumSends(tr, 0) - 1 do
+    local d = R.GetTrackSendInfo_Value(tr, 0, s, "P_DESTTRACK")
+    t.sends[#t.sends + 1] = string.format("%s src=%d dst=%d mode=%d vol=%.3f mute=%d", R.GetTrackGUID(d), R.GetTrackSendInfo_Value(tr, 0, s, "I_SRCCHAN"),
+      R.GetTrackSendInfo_Value(tr, 0, s, "I_DSTCHAN"), R.GetTrackSendInfo_Value(tr, 0, s, "I_SENDMODE"), R.GetTrackSendInfo_Value(tr, 0, s, "D_VOL"), R.GetTrackSendInfo_Value(tr, 0, s, "B_MUTE"))
+  end
+  for k = 0, 5 do local lo = R.TrackFX_GetCount(tr) > 0 and R.TrackFX_GetPinMappings(tr, 0, 1, k) or 0; t["pin" .. k] = lo end
+  return t
+end
+local function snap_all() local m = {}; for i = 0, R.CountTracks(0) - 1 do local tr = R.GetTrack(0, i); m[R.GetTrackGUID(tr)] = snap_track(tr) end; return m end
+local function diff(a, b)
+  local out = {}
+  for guid, ta in pairs(a) do
+    local tb = b[guid]
+    if not tb then out[#out + 1] = guid .. " DELETED"
+    else
+      for k, v in pairs(ta) do
+        if k == "sends" then
+          local sa, sb = table.concat(ta.sends, ";"), table.concat(tb.sends, ";")
+          if sb:sub(1, #sa) ~= sa then out[#out + 1] = ta.name .. ": existing sends changed" elseif #sb > #sa then out[#out + 1] = ta.name .. ": sends ADDED (" .. (#tb.sends - #ta.sends) .. ")" end
+        elseif tb[k] ~= v then out[#out + 1] = string.format("%s: %s %s -> %s", ta.name, k, tostring(v), tostring(tb[k])) end
+      end
+    end
+  end
+  table.sort(out); return out
+end
+function jobs.x05c()
+  env_info(); new_project(48000)
+  local RS = dofile(R.GetResourcePath() .. "\\Scripts\\SamplerDudu_RoutingSync_v03.lua")
+  local function mk(name, depth) local i = R.CountTracks(0); R.InsertTrackAtIndex(i, true); local tr = R.GetTrack(0, i); R.GetSetMediaTrackInfo_String(tr, "P_NAME", name, true); R.SetMediaTrackInfo_Value(tr, "I_FOLDERDEPTH", depth); return tr end
+  -- hostile project: nested folders, the kit closes BOTH folders, a user reverb bus with a user send, a hardware send,
+  -- a decoy track with the same name as an output, and a track after everything
+  local outer = mk("OUTER FOLDER", 1); local inner = mk("INNER FOLDER", 1)
+  local kit = mk("Kit", -2); local fx = R.TrackFX_AddByName(kit, BENCH, false, -1)
+  set_param(kit, fx, "MultiOut", 1); set_param(kit, fx, "UsedAux", 3 / 16)
+  local verb = mk("USER REVERB", 0); local us = R.CreateTrackSend(kit, verb); R.SetTrackSendInfo_Value(kit, 0, us, "D_VOL", 0.3)
+  R.CreateTrackSend(kit, nil)   -- hardware send
+  mk("Probe Aux 1", 0); mk("LAST USER TRACK", 0)
+  local function step(label, track, approve)
+    local plan = RS.plan(track); local pv = RS.preview(plan)
+    for line in pv:gmatch("[^\n]+") do log(label, "PREVIEW", line) end
+    local before = snap_all(); local res = RS.apply(plan, approve); local after = snap_all()
+    log(label, "APPLY done=" .. tostring(res.done), "skipped=" .. tostring(res.skipped), "record=" .. tostring(res.record))
+    local announced = {}; for _, a in ipairs(plan.actions or {}) do if a.changesExisting and (approve or function(x) return x.kind == "required" end)(a) then announced[#announced + 1] = a.text end end
+    for _, d in ipairs(diff(before, after)) do log(label, "CHANGED", d) end
+    log(label, "ANNOUNCED_CHANGES " .. #announced, table.concat(announced, " || "))
+    return plan
+  end
+  step("S1-first-run", kit)
+  step("S2-rerun-no-change", kit)
+  -- user edits an output track and its send, then re-run
+  local o1 = R.GetTrack(0, 3); R.GetSetMediaTrackInfo_String(o1, "P_NAME", "MY KICK", true); R.SetMediaTrackInfo_Value(o1, "D_VOL", 0.5)
+  R.SetTrackSendInfo_Value(kit, 0, 2, "I_SENDMODE", 0)
+  step("S3-after-user-edits", kit)
+  -- extra send to the same destination + user pin remap on output pin 3
+  R.CreateTrackSend(kit, o1); R.TrackFX_SetPinMappings(kit, fx, 1, 2, 1 << 10, 0)
+  step("S4-extra-send-and-pin-remap", kit)
+  -- delete one created output track
+  local victim; for i = 0, R.CountTracks(0) - 1 do local tr = R.GetTrack(0, i); local _, n = R.GetSetMediaTrackInfo_String(tr, "P_NAME", "", false); if n == "Probe Aux 2" then victim = tr end end
+  if victim then R.DeleteTrack(victim) end
+  step("S5-output-track-deleted", kit)
+  -- duplicate an output track (copies its tag) and duplicate the instrument track (copies the plugin instance id)
+  R.SetOnlyTrackSelected(o1); R.Main_OnCommand(40062, 0)          -- Track: Duplicate tracks
+  step("S6-duplicated-output-track", kit)
+  R.SetOnlyTrackSelected(kit); R.Main_OnCommand(40062, 0)
+  local dup = R.GetSelectedTrack(0, 0)
+  log("S7 duplicate instrument", "guid=" .. R.GetTrackGUID(dup), "original=" .. R.GetTrackGUID(kit))
+  step("S7-duplicated-instrument", dup)
+  step("S8-original-after-duplicate", kit)
+  -- reduce outputs and accept the optional "(unused)" labels this time
+  set_param(kit, fx, "UsedAux", 1 / 16)
+  step("S9-fewer-outputs-labels-approved", kit, function(a) return true end)
+  local n0 = R.CountTracks(0); R.Main_OnCommand(ACT.UNDO, 0); log("UNDO tracks " .. n0 .. " -> " .. R.CountTracks(0))
+  for i = 0, R.CountTracks(0) - 1 do local tr = R.GetTrack(0, i); local t = snap_track(tr); log("FINAL", i, t.name, "depth=" .. t.depth, "nch=" .. t.nch, "sends=" .. #t.sends, "hw=" .. t.hw) end
+end
+
+-- production re-test variants: make with the JUCE 9 build; check the JUCE 9 project AND the JUCE 7 project from run 1
+function jobs.x02_make_prod() X02NAME = "x02_project_prod.rpp"; jobs.x02_make() end
+function jobs.x02_check_both() X02NAME = "x02_project_prod.rpp"; jobs.x02_check(); X02NAME = "x02_project.rpp"; jobs.x02_check() end
 
 function jobs.none() log("no job") end
 

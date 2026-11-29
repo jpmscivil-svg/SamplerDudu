@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <random>
 #include <vector>
+#include <cstdlib>
 
 static FILE* G = nullptr;
 static void P (const char* f, ...) { va_list a; va_start (a, f); vprintf (f, a); va_end (a); va_start (a, f); if (G) vfprintf (G, f, a); va_end (a); fflush (stdout); }
@@ -132,11 +133,11 @@ static Result run (int sr, int block, int stealsPerBurst, int burstEveryBlocks, 
 
 int main()
 {
-    buildSinc(); G = fopen ("x23_fade_tracker_stress.log", "w");
+    buildSinc(); G = fopen (getenv ("X23_QONLY") ? "x23_quality.log" : "x23_fade_tracker_stress.log", "w");
     P ("X-23 fade-tracker stress (cloud VM, single thread, -O2; indicative). 128-voice pool, per-pad limit 1, 5 ms fades, Sinc8, stereo, pitched.\n");
     P ("Budget = tracker work allowed per callback, in 'voice equivalents' (budget x block samples). Degradation = compress oldest fades into the current block.\n\n");
     const int BUDGET = 64, CAP = 512;
-    for (int sr : { 44100, 48000, 96000 })
+    if (! getenv ("X23_QONLY")) for (int sr : { 44100, 48000, 96000 })
     {
         std::vector<Src> srcs; for (int k = 0; k < 16; ++k) srcs.push_back (mk (sr, 7 + k));
         for (int block : { 32, 64, 128, 512 })
@@ -156,7 +157,7 @@ int main()
         }
     }
     // Quality: budgeted vs ideal on the worst sustained case, 48 kHz / 64
-    {
+    if (! getenv ("X23_QONLY")) {
         std::vector<Src> srcs; for (int k = 0; k < 16; ++k) srcs.push_back (mk (48000, 7 + k));
         for (int budget : { 16, 32, 64, 128 })
         {
@@ -166,6 +167,19 @@ int main()
             double e = 0, ref = 0; for (size_t i = 0; i < std::min (a.size(), b.size()); ++i) { e += (a[i] - b[i]) * (a[i] - b[i]); ref += a[i] * a[i]; }
             P ("QUALITY 48k/64 128 steals every block, budget=%3d: deviation from ideal fades %.1f dB, degraded=%lld, max sample step budgeted=%.3f\n",
                budget, 10 * std::log10 ((e + 1e-30) / (ref + 1e-30)), r.degraded, r.maxStep);
+        }
+    }
+    // Quality for realistic bursts (one burst of N simultaneous steals), budget 64, vs ideal unlimited fades
+    {
+        std::vector<Src> srcs; for (int k = 0; k < 16; ++k) srcs.push_back (mk (48000, 7 + k));
+        for (int block : { 32, 64, 512 }) for (int n : { 32, 64, 128 })
+        {
+            std::vector<float> a, b;
+            run (48000, block, n, 1 << 30, 1, 0.0, true, CAP, 64, &a, srcs);
+            auto r = run (48000, block, n, 1 << 30, 1, 0.0, false, CAP, 64, &b, srcs);
+            double e = 0, ref = 0; for (size_t i = 0; i < std::min (a.size(), b.size()); ++i) { e += (a[i] - b[i]) * (a[i] - b[i]); ref += a[i] * a[i]; }
+            P ("QUALITY-BURST 48k blk=%3d burst=%3d budget=64: deviation from ideal %.1f dB, fades shortened to 0.5 ms: %lld of %lld\n",
+               block, n, 10 * std::log10 ((e + 1e-30) / (ref + 1e-30)), r.degraded, r.steals);
         }
     }
     fclose (G);

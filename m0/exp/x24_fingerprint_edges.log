@@ -1,0 +1,16 @@
+PASS 16-bit WAV = 16-bit FLAC = 24-bit WAV = float WAV holding the same values (domain I24) | 5471e8c72af7
+PASS 32-bit integer PCM -> domain I32, differs from its 24-bit truncation | I32/I24
+PASS arbitrary float32 -> domain F32
+PASS arbitrary float64 -> domain F64
+PASS non-finite: different NaN payloads give one identity; count reported | nonfinite=2 domain=F32
+PASS empty.wav rejected with FingerprintError | empty audio
+PASS garbage.wav rejected with FingerprintError | undecodable: Error opening '/tmp/x24_etf_ha3c/garbage.wav': 
+PASS hdronly.wav rejected with FingerprintError | undecodable: Error opening '/tmp/x24_etf_ha3c/hdronly.wav': 
+PASS truncated data chunk: no silent full-length identity | digest differs (decoder reports shorter length)
+PASS explicit FL|FR mask = plain stereo (default layout)
+PASS different channel mask (side L/R) -> different identity | 0x600
+PASS 120 s stereo 24-bit file hashed with bounded memory | file 34.6 MB, peak Python heap 4.9 MB, 0.3 s, domain I24
+PASS edit preserving size+mtime: quick (size, mtime) key cannot see it; full digest does | head/tail 64 KB check also misses it
+PASS full digest is 64 hex characters; short() is display only
+
+14 passed, 0 failed
