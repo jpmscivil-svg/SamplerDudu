@@ -244,6 +244,22 @@ function jobs.m1_rand()
   autoload("kitA")
 end
 
+-- X-14 / N-1: portable standalone probe built with the production toolchain (marker file -> data\ beside the exe)
+function jobs.m1_x14()
+  local dir = WS .. "\\portable_app_prod"
+  local exe = dir .. "\\DuduPortableProbe.exe"
+  os.remove(dir .. "\\portable_probe_log.txt")
+  log("X14 launching", exe)
+  local r = R.ExecProcess('"' .. exe .. '"', -1); log("X14 ExecProcess", tostring(r))
+  local t = R.time_precise() + 10
+  while R.time_precise() < t do
+    local f = io.open(dir .. "\\portable_probe_log.txt"); if f then local d = f:read("a"); f:close(); if #d > 0 then for l in d:gmatch("[^\n]+") do log("X14", l) end break end end
+    coroutine.yield()
+  end
+  local k = R.ExecProcess('taskkill /IM DuduPortableProbe.exe /F', 5000); log("X14 taskkill", tostring(k))
+  local f = io.open(dir .. "\\data\\settings.json"); log("X14 data/settings.json exists=" .. tostring(f ~= nil)); if f then log("X14 settings", f:read("a")); f:close() end
+end
+
 function jobs.none() log("no job") end
 
 local function finish()
