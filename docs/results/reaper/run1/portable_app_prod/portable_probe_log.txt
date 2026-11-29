@@ -1,0 +1,11 @@
+exe=C:\Users\JPMSC\Documents\SamplerDudu-M0\portable_app_prod\DuduPortableProbe.exe
+portableMarker=1
+dataDir=C:\Users\JPMSC\Documents\SamplerDudu-M0\portable_app_prod\data
+dataDirCreated=1
+settingsWritten=1
+exeDirWritable=1
+user=JPMSC
+os=Windows 11
+cpu=Intel(R) Core(TM) i9-14900KS cores=24/32
+ramMB=97988
+time=2026-11-29T19:28:53.898Z

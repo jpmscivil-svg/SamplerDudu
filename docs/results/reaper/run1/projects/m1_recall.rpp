@@ -1,0 +1,362 @@
+<REAPER_PROJECT 0.1 "7.86/win64" 1795980337 0
+  RIPPLE 0 0
+  GROUPOVERRIDE 0 0 0 0
+  AUTOXFADE 129
+  ENVATTACH 3
+  POOLEDENVATTACH 0
+  TCPUIFLAGS 0
+  MIXERUIFLAGS 11 48 0
+  PEAKGAIN 1
+  FEEDBACK 0
+  PANLAW 1
+  PROJOFFS 0 0 0
+  MAXPROJLEN 0 0
+  GRID 3199 8 1 8 1 0 0 0
+  TIMEMODE 1 5 -1 30 0 0 -1 0
+  CURSOR 0
+  ZOOM 100 0 0
+  VZOOMEX 6 0
+  USE_REC_CFG 0
+  RECMODE 1
+  SMPTESYNC 0 30 100 40 1000 300 0 0 1 0 0
+  LOOP 0
+  LOOPGRAN 0 4
+  RECORD_PATH "Media" ""
+  <RECORD_CFG
+    ZXZhdxgAAQ==
+  >
+  <APPLYFX_CFG
+  >
+  RENDER_FILE "C:\Users\JPMSC\Documents\SamplerDudu-M0\renders\m1_recall_A.wav"
+  RENDER_FMT 0 2 0
+  RENDER_1X 0 0
+  RENDER_RANGE 1 0 0 0 1000
+  RENDER_RESAMPLE 3 0 1
+  RENDER_ADDTOPROJ 0
+  RENDER_STEMS 0
+  RENDER_DITHER 0
+  RENDER_TRIM 0.000001 0.000001 0 0
+  TIMELOCKMODE 1
+  TEMPOENVLOCKMODE 1
+  ITEMMIX 1
+  DEFPITCHMODE 589824 0
+  TAKELANE 1
+  SAMPLERATE 48000 1 0
+  <RENDER_CFG
+    ZXZhdxgAAQ==
+  >
+  LOCK 1
+  <METRONOME 6 2
+    VOL 0.25 0.125
+    BEATLEN 4
+    FREQ 1760 880 1
+    SAMPLES "" "" "" ""
+    SPLIGNORE 0 0
+    SPLDEF 2 660 "" 0 ""
+    SPLDEF 3 440 "" 0 ""
+    PATTERN 0 169
+    PATTERNSTR ABBB
+    MULT 1
+  >
+  GLOBAL_AUTO -1
+  TEMPO 120 4 4 0
+  PLAYRATE 1 0 0.25 4
+  SELECTION 0 0
+  SELECTION2 0 0
+  MASTERAUTOMODE 0
+  MASTERTRACKHEIGHT 0 0
+  MASTERPEAKCOL 16576
+  MASTERMUTESOLO 1
+  MASTERTRACKVIEW 0 0.6667 0.5 0.5 0 0 0 0 0 0 0 0 0 0 0
+  MASTERHWOUT 0 0 1 0 0 0 0 -1
+  MASTER_NCH 2 2
+  MASTER_VOLUME 0 0 -1 -1 1
+  MASTER_FX 1
+  MASTER_TRACKID {0AEBAE1A-9635-434E-93C3-EA090A5C0148}
+  MASTER_SEL 0
+  <MASTERPLAYSPEEDENV
+    EGUID {5A3E807B-963B-4D9B-9442-50EB30C45C40}
+    ACT 0 -1
+    VIS 0 1 1
+    LANEHEIGHT 0 0
+    ARM 0
+    DEFSHAPE 0 -1 -1
+  >
+  <TEMPOENVEX
+    EGUID {69B5445C-DC6A-4AEE-83F6-7393134D6229}
+    ACT 0 -1
+    VIS 1 0 1
+    LANEHEIGHT 0 0
+    ARM 0
+    DEFSHAPE 1 -1 -1
+  >
+  RULERHEIGHT 86 86
+  RULERLANE 1 4 "" 0 -1 0
+  RULERLANE 2 8 "" 0 -1 0
+  <PROJBAY
+  >
+  <TRACK {433B0973-C8E9-474B-8F94-CFEEB98EA72B}
+    NAME recall
+    PEAKCOL 16576
+    BEAT -1
+    AUTOMODE 0
+    PANLAWFLAGS 3
+    VOLPAN 1 0 -1 -1 1
+    MUTESOLO 0 0 0
+    IPHASE 0
+    PLAYOFFS 0 1
+    ISBUS 0 0
+    BUSCOMP 0 0 0 0 0
+    SHOWINMIX 1 0.6667 0.5 1 0.5 0 0 0 0
+    FIXEDLANES 9 0 0 0 0
+    SEL 0
+    REC 0 0 1 0 0 0 0 0
+    VU 64
+    TRACKHEIGHT 0 0 0 0 0 0 0
+    INQ 0 0 0 0.5 100 0 0 100
+    NCHAN 34
+    FX 1
+    TRACKID {433B0973-C8E9-474B-8F94-CFEEB98EA72B}
+    PERF 0
+    MIDIOUT -1 -1
+    MAINSEND 1 0
+    <FXCHAIN
+      SHOW 0
+      LASTSEL 0
+      DOCKED 0
+      BYPASS 0 0 0
+      <VST "VST3i: Sampler Dudu Test (DuduTest) (34 out)" "Sampler Dudu Test.vst3" 0 "" 1068942477{ABCDEF019182FAEB4475747453447474} ""
+        jcS2P+5e7f4AAAAAIgAAAAEAAAAAAAAAAgAAAAAAAAAEAAAAAAAAAAgAAAAAAAAAEAAAAAAAAAAgAAAAAAAAAEAAAAAAAAAAgAAAAAAAAAAAAQAAAAAAAAACAAAAAAAA
+        AAQAAAAAAAAACAAAAAAAAAAQAAAAAAAAACAAAAAAAAAAQAAAAAAAAACAAAAAAAAAAAABAAAAAAAAAAIAAAAAAAAABAAAAAAAAAAIAAAAAAAAABAAAAAAAAAAIAAAAAAA
+        AABAAAAAAAAAAIAAAAAAAAAAAAEAAAAAAAAAAgAAAAAAAAAEAAAAAAAAAAgAAAAAAAAAEAAAAAAAAAAgAAAAAAAAAEAAAAAAAAAAgAAAAAAAAAAAAQAAAAAAAAACAAAA
+        mgoAAAEAAAD//wAA
+        igoAAAEAAABTQU1QTEVSRFVEVS1TVEFURS0xAERVRFUtUk9VVElORy1WMXsiaW5zdGFuY2UiOiI1YmVkMDFhNjJiMGI0MjJhYjNmNTIyODY4OTdlZTgxMSIsIm91dHMi
+        Olt7ImNoIjozLCJuYW1lIjoiRHVkdSAxIGtpY2siLCJjb2xvciI6IiNlNDU3MmUifSx7ImNoIjo1LCJuYW1lIjoiRHVkdSAyIGhhdF9jIiwiY29sb3IiOiIjMjlhM2Qx
+        In1dfURVRFUtRU5EADViZWQwMWE2MmIwYjQyMmFiM2Y1MjI4Njg5N2VlODExAEAJAAAAAAAAeJztm21vHLcRx79KoNe1MsPhY94VNtK0iNuiRvOmMoohZ2gdfA/qPbgx
+        DH/3DldyvJfacuy0B9mRLEC3JI+7t8Of///hzr06e77Yn33z1auzvtmueLw8k4Mczkfz774627VLXfEPut0tNmvrRGtb80rHOBvy+zFmyS83h/FOcna04t1et4+qHcM5
+        TA0//rBZNN1ZS/TW8K8DLxf7l2OKy8WzyzHFdvs33en+z5v9mPnBOMsVy3jHP16dLdaiP47pjs7dno83ts1yc9iOlt6jpp5ltF7ZJT3eyDRys9Ynl5v9zYXq9k37C11u
+        2riMcXpey2b1pmerV9uNHNqiLnV6m9rY6QM98OcFAYBidAiFUpgudP3TZ90f7Gy6WuyOWh7qev+2xSZ7outxjNOxrl9MAeD9ntvzx28HXm6WMjsUbfap3h7vDrs9L9Y/
+        zbPVpfJOpxFkQ16P23O5ea5/2G4OVzf372qzfPn9YjXFfMTCAnc1xW7c8tVhuv2dlzsdJ7B7OztcW3BuIrK+jhPF6RS8XutyzP/66ZubfDNux6urpU6f7or3l+PmPvzm
+        4uLvOxtxcfGnvz5+8vDi4tGmHVbjDl1cPJnGbx/ZAnzwGC4uVnhxcT2HdY6Qn/+bX5xdf9Yx2fn51zfdX897+2Kp3/FuOl9JFDx01cItUhEWpggtBx98zaE1CNgik9MI
+        VbPX0jkzafTgKbg4Lae2GlOlnDhCTzmrBlDJpYfmGjbJFUKPtRfHkJQ7ZAet2yzgfIniq9YgPF3a1hbwFPtkZ5iW3nQrvbd1NYXx5n5OY0YILcjb/U30dC1v8Ogs+sf1
+        bDmMhr8c9rOWra3b7W4e0We2XmZk/vdqtbX5/eZmNdjr7xbjtUuvn9qVvAXx+D+B9tydnsTry/0No5dOjZ67nT33LvgCV6ISW/CcUigeitfcajBwkLVYKwkW6slTqQAu
+        KdjoWBF9MtDcDD7vfcvJGJNaW8kQpr9Y7Je5J1IXJPZkb3fim01n/EGCnAzwxuiP4HPehfAB+Nwdhc/N4Nuteat3DT5/nsr4cZQgQvDpS0cxnxLFKeTvR/Goe45iJ44t
+        g9Sk1fTLeaxSWcRWiwK5os377i1y3ehKMYlIEwHICIYV0AzFaEyZ1HWqDZUCREVnABieKmD0ArssoqhGo9o/NPwwVR+dTcT+GEWCHMtnqoP0cxTvhfD09JWT03eLEh73
+        H/HHvURicCKmhbk106dOw4SW5LvzMaqjIKEjhJqQfcmVoKlgM1NZZMYfmrdMPWgwB9kS9hIEYjA1TI5DaiEoxqLMVXJMMXA3CSxMJpTRDG2Nx/wlnz9XKfQz/i55/892
+        j98H8MPb8HOfgJ+fLZX/P35TkN9P31H3HL6KxXn2zEWSpXoca+g+52DKJugoc/OWHlIDO/TSs8OCPWlryYbkoDP4wIUiEWv0TczdRDSd7NBFSCp6W/zmb+1PHNa0VtdC
+        yWISZ5kgYIVajuCbaPtMxS/8DL7NL4Pv2fio9+T9D8jDU5O3uZ28zTszQMvOSi4Apj7gDQNTqe6yNqqmd6QJQ04M5hGBpYhj7Y2kK1ZMJmPz7RdlIMTKpnBdE5uC5uZd
+        h6xF1cSylCQcxQj0qZkh5cpULQOsYia1KXz09stdlb04I2+/WeG96v0a0/lJ7LlTsjdi/H705r3HhpPFlQYmcLUZIjFSDRF8dWDSpbU1zT6S+UgzkEG5h0jgqTITZwc8
+        I6+n6JJNp56Lr1Bqowwtc/CU0ZTTo4aeLaOkEm1KMbCrJYUoUAWx6EfvvdxVzUvH5N2ne6cnj05M3i3J3rx3Th5wAVfNR4JjY8Vn85XmNF0g9S6X7jtB4KqUoLQSGqfs
+        wTUfq0pzeb7V0tlhFIfSpwSxQ/KEKXFuLL17ctksqkfKY6c1Ncw2MUZKEnMhFvnorZa7qnn5mDy6J+/XkAefQp4/MXl0K3n0LvIkpGZ8QIfKrSD3knz0XpEjqIkYJ2qS
+        ERR6pmD20bK0Kr57EyryHmbkkQ8x+QY9dLOjlKir5GgulWozv0kFTf/IjC2VDFJ6jFlTCZRrGGOP3eYv2WS5q5pXZuRtF3LnHjf8BsgLpyRvxPj95M175+T58TzOTJ+5
+        y+65VtWUXYmWpoGjXrwpHw2/id4ywGoJnKmZSE09moNMOifP7CqEmLuNymPXBFrVll3snQiBNWLo1ILrVDyZgDafSsy1pgxlbMh89A7LXdU8hBl6bWt3+j7VOz18J61x
+        uY7y+/E77p8D2CCzMydoS6J350WFg6tdKDrXhIK1+FYzD43qlrCx9+JM9EwQe+kZZwAGtAywpxwqG7CpVUlmZIOhGoWy2EtHpZu9pNgQk3QMCD36YChm7R+/0XJXpQ/n
+        hS7Trb/P+E4P4EkrXa6j/AEA3/2Ar8moCdOuAYMDqGYsI5VSU+1sFLhqJhG0l4xEHWQUipGY+WyRzIuGeaGZuUyfemjFhcBNsCiSZCmutNyLzYmWSNqYbooHo9SMzK72
+        DrG5nvRYAT/nWhecF7u0y8Wa7/k7OX8nLW+ZgnwLfvPuozLPNpjrXrojLDlIYsfRa0zRtE9L9SHkYikeGCujvnN4UBEthkstcb7bqULNMkXkgImJFCgFRGeuNteOxTEx
+        qrMcshZnLlcg2Ek5BluIakravpjyFjyqbzG+dpf3+J0cv9PWt0xRvqW+5ah/DiBr7YXU5VIcVrODdsAqhl/sJRWXLP0LiaQ1qWSmEzMDoHlR8N5ywfmDPsJQqWfni+V1
+        LZp71eRb7OORPImDGiNjd0V7bIoIYTxvN6uaqxubOfWLqW/BeYFLW/LVPX6nxi/MlsoJ1M9ifIv4zXrn6KUIXnv2rAw55NTNVqbWOEqgGtk1jcGxSCHL/cAsqjVDdDG6
+        1DrkeqR9JWouKtHGpx6r55a9Z7ZXjUsUs61Yeh+nCSDdwCXViGo6lxiP0fucq1twXt6yXazuyTs5eSetb7EQ37bpuXoXd64ZJdi8MCdiFzyOYs5ixKipW3JmRaWawywZ
+        4tjGtNzNpdCjREITxvmeJ6RiGSIiMpqTrVGUc/PXjwmvC0BLMo7Fp+gZsfbUMCZmRTtf4PRZ17YM8gyjw7Npvb0a3yv8djFF9uMDyoe9LSyW8/ElxjffYVTetstvbcHf
+        rJ2n0yW8+UrjGZzbGj97/fo/qQatetg446lCVY08dlVBEYfd41qVk5Ty32ZCLJ+dsMAyPmBFAAAAAAAAAABKVUNFUHJpdmF0ZURhdGEAAQFCeXBhc3MAAQEDAB0AAAAA
+        AAAASlVDRVByaXZhdGVEYXRhAAAAAAAAAAA=
+        AAAAAAAA
+      >
+      MULTIFXLINK 0
+      PRESETNAME Kit
+      FLOATPOS 0 0 0 0
+      FXID {CFCA80EE-0271-47D3-AE67-5789CF8EA290}
+      WAK 0 0
+    >
+    <ITEM
+      POSITION 0
+      SNAPOFFS 0
+      LENGTH 8
+      LOOP 1
+      ALLTAKES 0
+      FADEIN 1 0 0 1 0 0 0 1 0 0 1 0 0
+      FADEOUT 1 0 0 1 0 0 0 1 0 0 1 0 0
+      MUTE 0 0
+      SEL 0
+      IGUID {45554A02-2AA1-4377-9C1D-F9C12D4F7680}
+      IID 3
+      NAME ""
+      VOLPAN 1 0 1 -1
+      SOFFS 0 0
+      PLAYRATE 1 1 0 -1 0 0.0025
+      CHANMODE 0
+      GUID {A279CBE4-4F7D-4349-8F85-7E175C84E052}
+      <SOURCE MIDI
+        HASDATA 1 960 QN
+        CCINTERP 32
+        POOLEDEVTS {71456DB5-508F-4D6A-8A74-5737210E88F6}
+        E 0 90 24 3c
+        E 153 80 24 00
+        E 39 90 29 43
+        E 153 80 29 00
+        E 39 90 2e 4a
+        E 153 80 2e 00
+        E 39 90 33 51
+        E 153 80 33 00
+        E 39 90 28 58
+        E 153 80 28 00
+        E 39 90 2d 5f
+        E 153 80 2d 00
+        E 39 90 32 66
+        E 153 80 32 00
+        E 39 90 27 6d
+        E 153 80 27 00
+        E 39 90 2c 74
+        E 153 80 2c 00
+        E 39 90 31 3f
+        E 153 80 31 00
+        E 39 90 26 46
+        E 153 80 26 00
+        E 39 90 2b 4d
+        E 153 80 2b 00
+        E 39 90 30 54
+        E 153 80 30 00
+        E 39 90 25 5b
+        E 153 80 25 00
+        E 39 90 2a 62
+        E 153 80 2a 00
+        E 39 90 2f 69
+        E 153 80 2f 00
+        E 39 90 24 70
+        E 153 80 24 00
+        E 39 90 29 77
+        E 153 80 29 00
+        E 39 90 2e 42
+        E 153 80 2e 00
+        E 39 90 33 49
+        E 153 80 33 00
+        E 39 90 28 50
+        E 153 80 28 00
+        E 39 90 2d 57
+        E 153 80 2d 00
+        E 39 90 32 5e
+        E 153 80 32 00
+        E 39 90 27 65
+        E 153 80 27 00
+        E 39 90 2c 6c
+        E 153 80 2c 00
+        E 39 90 31 73
+        E 153 80 31 00
+        E 39 90 26 3e
+        E 153 80 26 00
+        E 39 90 2b 45
+        E 153 80 2b 00
+        E 39 90 30 4c
+        E 153 80 30 00
+        E 39 90 25 53
+        E 153 80 25 00
+        E 39 90 2a 5a
+        E 153 80 2a 00
+        E 39 90 2f 61
+        E 153 80 2f 00
+        E 39 90 24 68
+        E 153 80 24 00
+        E 39 90 29 6f
+        E 153 80 29 00
+        E 39 90 2e 76
+        E 153 80 2e 00
+        E 39 90 33 41
+        E 153 80 33 00
+        E 39 90 28 48
+        E 153 80 28 00
+        E 39 90 2d 4f
+        E 153 80 2d 00
+        E 39 90 32 56
+        E 153 80 32 00
+        E 39 90 27 5d
+        E 153 80 27 00
+        E 39 90 2c 64
+        E 153 80 2c 00
+        E 39 90 31 6b
+        E 153 80 31 00
+        E 39 90 26 72
+        E 153 80 26 00
+        E 39 90 2b 3d
+        E 153 80 2b 00
+        E 39 90 30 44
+        E 153 80 30 00
+        E 39 90 25 4b
+        E 153 80 25 00
+        E 39 90 2a 52
+        E 153 80 2a 00
+        E 39 90 2f 59
+        E 153 80 2f 00
+        E 39 90 24 60
+        E 153 80 24 00
+        E 39 90 29 67
+        E 153 80 29 00
+        E 39 90 2e 6e
+        E 153 80 2e 00
+        E 39 90 33 75
+        E 153 80 33 00
+        E 39 90 28 40
+        E 153 80 28 00
+        E 39 90 2d 47
+        E 153 80 2d 00
+        E 39 90 32 4e
+        E 153 80 32 00
+        E 39 90 27 55
+        E 153 80 27 00
+        E 39 90 2c 5c
+        E 153 80 2c 00
+        E 39 90 31 63
+        E 153 80 31 00
+        E 39 90 26 6a
+        E 153 80 26 00
+        E 39 90 2b 71
+        E 153 80 2b 00
+        E 39 90 30 3c
+        E 153 80 30 00
+        E 39 90 25 43
+        E 153 80 25 00
+        E 39 90 2a 4a
+        E 153 80 2a 00
+        E 39 90 2f 51
+        E 153 80 2f 00
+        E 39 90 24 58
+        E 153 80 24 00
+        E 39 90 29 5f
+        E 153 80 29 00
+        E 39 90 2e 66
+        E 153 80 2e 00
+        E 39 90 33 6d
+        E 153 80 33 00
+        E 39 90 28 74
+        E 153 80 28 00
+        E 39 90 2d 3f
+        E 153 80 2d 00
+        E 39 90 32 46
+        E 153 80 32 00
+        E 39 90 27 4d
+        E 153 80 27 00
+        E 39 90 2c 54
+        E 153 80 2c 00
+        E 39 90 31 5b
+        E 153 80 31 00
+        E 39 90 26 62
+        E 153 80 26 00
+        E 39 90 2b 69
+        E 153 80 2b 00
+        E 39 90 30 70
+        E 153 80 30 00
+        E 39 90 25 77
+        E 153 80 25 00
+        E 39 90 2a 42
+        E 153 80 2a 00
+        E 39 90 2f 49
+        E 153 80 2f 00
+        E 39 b0 7b 00
+        CCINTERP 32
+        CHASE_CC_TAKEOFFS 1
+        GUID {23C444D2-5B1A-4E70-8C74-5C7BB640BC18}
+        IGNTEMPO 0 120 4 4
+        SRCCOLOR 2
+        EVTFILTER 0 -1 -1 -1 -1 0 0 0 0 -1 -1 -1 -1 0 -1 0 -1 -1
+      >
+    >
+  >
+>
