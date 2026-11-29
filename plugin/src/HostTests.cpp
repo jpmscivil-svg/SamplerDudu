@@ -768,3 +768,136 @@ TEST (host, beta_h01_kit_edits_of_parameter_mirrored_fields_survive_a_save)
     CHECK (p->waitForLoads (10000));
     CHECK (std::abs (p->params().getRawParameterValue (sdp::padParamId (3, "level"))->load() + 12.0f) < 0.02f);
 }
+
+// ------------------------------------------------------------------------------------------------ beta: WS-B presets (host)
+namespace
+{
+float playNote (sdp::Processor& p, int note)
+{
+    p.setNonRealtime (true); p.reset();
+    auto out = run (p, 12, 256, [note] (int b, juce::MidiBuffer& m) { if (b == 0) m.addEvent (juce::MidiMessage::noteOn (1, note, (juce::uint8) 110), 0); });
+    float mx = 0; for (int c = 0; c < out.getNumChannels(); ++c) mx = std::max (mx, out.getMagnitude (c, 0, out.getNumSamples()));
+    return mx;
+}
+juce::File freshDir (const juce::String& n) { auto d = sdt::tempDir().getChildFile (n); d.deleteRecursively(); d.createDirectory(); return d; }
+}
+
+TEST (host, beta_b_pad_copy_paste_between_instances_and_pad_presets)   // T-PRE-H01
+{
+    const auto dir = freshDir ("hb_pad");
+    sdp::Processor::userDataDirForTests = dir.getChildFile ("userdata");
+    auto snare = sdt::writeWav ("hb_snare.wav", { sdt::noiseBurst (9600, 31) }, 48000, 24);
+    auto a = makeProc(), b = makeProc();
+    a->assignFiles ({ snare.getFullPathName() }, 1, false); CHECK (a->waitForLoads (10000));
+    a->editKit ([] (Kit& k) { k.pads[1].name = "Snare"; k.pads[1].output = 3; k.pads[1].fx.push_back ([] { Slot s; s.type = "sat"; s.params.set ("driveDb", 6.0); return s; }()); });
+    CHECK (a->waitForLoads (10000));
+    const auto text = a->copyPadText (1);
+    CHECK (text.contains ("dudu.pad"));
+    juce::String err;
+    CHECK (b->pastePadText (6, text, false, err)); CHECK (b->waitForLoads (10000));
+    const auto bk = b->getKit();
+    CHECK (bk.pads[6].name == "Snare" && bk.pads[6].fx.size() == 1 && bk.pads[6].output == 0 && bk.pads[6].notes[0].note == 42);   // routing + notes kept
+    CHECK (b->getLayerStates()[6][0].status == SampleStatus::Ok);
+    CHECK (playNote (*b, 42) > 0.01f);
+    CHECK (! b->pastePadText (6, "not a pad", false, err) && err.isNotEmpty());
+    // pad preset file: save from A, load into B pad 9 with routing
+    CHECK (a->savePadPreset (1, dir.getChildFile ("Snare.dudupad"), true, err));
+    CHECK (b->loadPadPreset (9, dir.getChildFile ("Snare.dudupad"), true, err)); CHECK (b->waitForLoads (10000));
+    CHECK (b->getKit().pads[9].output == 3 && b->getKit().pads[9].notes[0].note == 45);
+    // dropping preset files on a pad
+    b->assignFiles ({ dir.getChildFile ("Snare.dudupad").getFullPathName() }, 12, false); CHECK (b->waitForLoads (10000));
+    CHECK (b->getKit().pads[12].name == "Snare" && b->getKit().pads[12].output == 0);
+    sdp::Processor::userDataDirForTests = juce::File();
+}
+
+TEST (host, beta_b_fx_presets_and_builtin_midi_maps)   // T-PRE-H02
+{
+    auto p = makeProc();
+    p->editKit ([] (Kit& k) { k.pads[0].filter = { FilterType::LowPass, 900.0, 0.2 }; Slot s; s.type = "comp"; k.pads[0].fx = { s }; });
+    const auto dir = freshDir ("hb_fx"); juce::String err;
+    CHECK (p->saveFxPreset (0, dir.getChildFile ("Crush.dudufx"), err));
+    CHECK (p->loadFxPreset (sdp::Processor::FxTarget::Pad, 5, dir.getChildFile ("Crush.dudufx"), err));
+    CHECK (p->loadFxPreset (sdp::Processor::FxTarget::Bus, 2, dir.getChildFile ("Crush.dudufx"), err));
+    CHECK (p->loadFxPreset (sdp::Processor::FxTarget::Master, 0, dir.getChildFile ("Crush.dudufx"), err));
+    CHECK (! p->loadFxPreset (sdp::Processor::FxTarget::Bus, 99, dir.getChildFile ("Crush.dudufx"), err));
+    const auto k = p->getKit();
+    CHECK (k.pads[5].fx.size() == 1 && k.pads[5].filter.type == FilterType::LowPass && k.buses[2].fx.size() == 1 && k.masterFx.size() == 1);
+    CHECK (std::abs (p->params().getRawParameterValue (sdp::padParamId (5, "cutoff"))->load() - 900.0f) < 0.1f);   // mirrored parameter follows
+    // GetGood (GGD map): snare on 37, kick 36; pads beyond the 18 roles keep their notes
+    auto smp = sdt::writeWav ("hb_map.wav", { sdt::noiseBurst (4800, 33) }, 48000, 24);
+    p->assignFiles ({ smp.getFullPathName() }, 1, false); CHECK (p->waitForLoads (10000));
+    juce::StringArray un;
+    CHECK (p->applyBuiltinMidiMap ("ggd-halpern-ggd", MapAssign::ByPadOrder, un));
+    sdt::note ("unassigned", un.joinIntoString (" | "));
+    CHECK (p->getKit().pads[1].notes[0].note == 37 && p->getKit().pads[20].notes[0].note == 56);
+    CHECK (playNote (*p, 37) > 0.01f && playNote (*p, 38) == 0.0f);
+    CHECK (p->saveMidiMap (dir.getChildFile ("GGD.dudumap"), err));
+    p->newKit(); CHECK (p->waitForLoads (10000));
+    CHECK (p->loadMidiMap (dir.getChildFile ("GGD.dudumap"), err) && p->getKit().pads[1].notes[0].note == 37);
+}
+
+TEST (host, beta_b_collect_and_monolith_play_without_the_originals_and_recall)   // T-PRE-H03
+{
+    const auto dir = freshDir ("hb_mono");
+    sdp::Processor::userDataDirForTests = dir.getChildFile ("userdata");
+    const auto srcDir = dir.getChildFile ("src"); srcDir.createDirectory();
+    auto kick = srcDir.getChildFile ("kick.wav"); sdt::writeWav ("hb_kick.wav", { sdt::noiseBurst (9600, 41) }, 44100, 24).copyFileTo (kick);
+    auto hat = srcDir.getChildFile ("hat.wav"); sdt::writeWav ("hb_hat.wav", { sdt::noiseBurst (9600, 42) }, 48000, 16).copyFileTo (hat);
+    auto p = makeProc();
+    p->assignFiles ({ kick.getFullPathName(), hat.getFullPathName() }, 0, false); CHECK (p->waitForLoads (10000));
+    p->editKit ([] (Kit& k) { k.name = "Mono"; });
+    juce::String err;
+    CHECK (p->saveKit (dir.getChildFile ("Mono.dudukitz"), err)); sdt::note ("saveErr", err);
+    CollectReport cr;
+    auto c = makeProc(); c->assignFiles ({ kick.getFullPathName(), hat.getFullPathName() }, 0, false); CHECK (c->waitForLoads (10000));
+    c->editKit ([] (Kit& k) { k.name = "Collected"; });
+    CHECK (c->collectKit (dir.getChildFile ("Collected"), cr, err)); CHECK (c->waitForLoads (10000));
+    CHECK (cr.copied == 2 && c->getKitFile() == dir.getChildFile ("Collected/Collected.dudukit"));
+    CHECK (juce::File (c->getKit().pads[0].layers[0].sample.absPath).isAChildOf (dir.getChildFile ("Collected")));
+    juce::MemoryBlock cstate; c->getStateInformation (cstate);
+    // originals gone: both still play
+    kick.deleteFile(); hat.deleteFile();
+    auto q = makeProc(); CHECK (q->loadKit (dir.getChildFile ("Mono.dudukitz"), err)); CHECK (q->waitForLoads (10000));
+    CHECK (q->getLayerStates()[0][0].status == SampleStatus::Ok && q->getLayerStates()[1][0].status == SampleStatus::Ok);
+    CHECK (playNote (*q, 36) > 0.01f && playNote (*q, 37) > 0.01f);
+    juce::MemoryBlock qstate; q->getStateInformation (qstate);
+    { auto r = makeProc(); r->setStateInformation (cstate.getData(), (int) cstate.getSize()); CHECK (r->getLayerStates()[0][0].status == SampleStatus::Ok); }
+    // project recall after the monolith cache was wiped: re-extracted from the archive
+    dir.getChildFile ("userdata/Monolith cache").deleteRecursively();
+    auto r = makeProc(); r->setStateInformation (qstate.getData(), (int) qstate.getSize());
+    CHECK (r->getLayerStates()[0][0].status == SampleStatus::Ok && r->getLayerStates()[1][0].status == SampleStatus::Ok);
+    CHECK (playNote (*r, 36) > 0.01f);
+    sdp::Processor::userDataDirForTests = juce::File();
+}
+
+TEST (host, beta_b_undo_redo_and_backup_recovery)   // T-PRE-H04
+{
+    auto p = makeProc();
+    CHECK (! p->canUndo());
+    p->editKit ([] (Kit& k) { k.pads[2].levelDb = -9; k.name = "A"; });
+    p->editKit ([] (Kit& k) { k.name = "B"; k.pads[2].filter.cutoffHz = 3000; });
+    p->editKit ([] (Kit&) {});   // no change: no undo step
+    CHECK (p->canUndo());
+    CHECK (p->undo()); CHECK (p->waitForLoads (10000));
+    CHECK (p->getKit().name == "A" && p->getKit().pads[2].filter.cutoffHz == 20000.0);
+    CHECK (std::abs (p->params().getRawParameterValue (sdp::padParamId (2, "cutoff"))->load() - 20000.0f) < 1.0f);
+    CHECK (p->undo()); CHECK (p->waitForLoads (10000));
+    CHECK (p->getKit().name != "A" && std::abs (p->params().getRawParameterValue (sdp::padParamId (2, "level"))->load()) < 0.02f);
+    CHECK (! p->undo());
+    CHECK (p->redo() && p->redo()); CHECK (p->waitForLoads (10000));
+    CHECK (p->getKit().name == "B" && std::abs (p->params().getRawParameterValue (sdp::padParamId (2, "level"))->load() + 9.0f) < 0.02f);
+    p->editKit ([] (Kit& k) { k.name = "C"; }); CHECK (! p->canRedo());
+    juce::MemoryBlock st; p->getStateInformation (st); p->setStateInformation (st.getData(), (int) st.getSize());
+    CHECK (! p->canUndo());   // project load: host undo owns history
+    // damaged kit file: loaded from its backup, user told, damaged file left alone
+    const auto dir = freshDir ("hb_recover"); juce::String err;
+    CHECK (p->saveKit (dir.getChildFile ("K.dudukit"), err));
+    p->editKit ([] (Kit& k) { k.name = "D"; });
+    CHECK (p->saveKit (dir.getChildFile ("K.dudukit"), err));
+    dir.getChildFile ("K.dudukit").replaceWithText ("{\"format\": \"dudu.kit\", ");
+    auto q = makeProc(); err = {};
+    CHECK (q->loadKit (dir.getChildFile ("K.dudukit"), err));
+    sdt::note ("recoveryMessage", err);
+    CHECK (q->getKit().name == "C" && err.contains ("backup") && q->getRecoveredFrom().getFileName() == "K.dudukit.bak");
+    CHECK (dir.getChildFile ("K.dudukit").loadFileAsString() == "{\"format\": \"dudu.kit\", ");
+}

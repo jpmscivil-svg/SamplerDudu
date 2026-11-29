@@ -4,6 +4,7 @@
 #pragma once
 #include "Stats.h"
 #include "sd/Engine.h"
+#include "sd/Presets.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <map>
@@ -75,6 +76,28 @@ public:
     juce::StringArray getSearchFolders() const;
     void setListening (bool on) { eng.setListening (on); }
 
+    // ---- WS-B presets (UI thread). Every change goes through editKit, so it is undoable and keeps parameters coherent.
+    bool savePadPreset (int pad, const juce::File& f, bool withRouting, juce::String& error);
+    bool loadPadPreset (int pad, const juce::File& f, bool withRouting, juce::String& error);
+    juce::String copyPadText (int pad);                                  // pad JSON (as put on the OS clipboard)
+    bool pastePadText (int pad, const juce::String& text, bool withRouting, juce::String& error);
+    void copyPadToClipboard (int pad);
+    bool pastePadFromClipboard (int pad, bool withRouting, juce::String& error);
+    enum class FxTarget { Pad, Bus, Master };
+    bool saveFxPreset (int pad, const juce::File& f, juce::String& error);
+    bool loadFxPreset (FxTarget target, int index, const juce::File& f, juce::String& error);
+    bool saveMidiMap (const juce::File& f, juce::String& error);
+    bool loadMidiMap (const juce::File& f, juce::String& error);
+    bool applyBuiltinMidiMap (const juce::String& id, sd::MapAssign how, juce::StringArray& unassigned);
+    bool collectKit (const juce::File& folder, sd::CollectReport& report, juce::String& error);   // then plays the collected copy
+    juce::File getRecoveredFrom() const { const juce::ScopedLock sl (lock); return recoveredFrom; }
+    // internal undo/redo of kit edits (host undo still covers host state)
+    bool canUndo() const; bool canRedo() const;
+    bool undo(); bool redo();
+    static constexpr int kMaxUndo = 100;
+    static juce::File userDataDir();                // %APPDATA%\Sampler Dudu (never "Documents", 13 §8)
+    static juce::File userDataDirForTests;          // host tests: overrides userDataDir() when set
+
     // test hook: wait for async loads (message thread pump not required)
     bool waitForLoads (int timeoutMs);
     // any non-audio thread: wait (bounded) for running sample loads and apply finished ones; true when none is left
@@ -108,6 +131,12 @@ private:
     void kitToParams (const sd::Kit& k);
     void paramsToKit (sd::Kit& k) const;
     void kitToParamsChanged (const sd::Kit& before, const sd::Kit& after);   // BETA-H-01
+    void replaceKit (sd::Kit k);                   // undo/redo: whole kit, parameters follow
+    bool openMonolithKit (const juce::File& f, sd::Kit& k, sd::LoadReport& rep);
+    juce::CriticalSection undoLock;
+    std::vector<sd::Kit> undoStack, redoStack;     // guarded by undoLock
+    juce::File monolithCache;                      // guarded by lock: extracted samples of a .dudukitz kit (searched)
+    juce::File recoveredFrom;                      // guarded by lock: backup used when the kit file was unreadable
     void timerCallback() override;
     void handleAsyncUpdate() override;
     std::vector<LoadResult> completed;             // guarded by lock

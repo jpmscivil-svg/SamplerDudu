@@ -1,4 +1,5 @@
 #include "Processor.h"
+#include "sd/Presets.h"
 #include "Editor.h"
 #include "sd/RtCheck.h"
 
@@ -371,6 +372,7 @@ void Processor::startLoadImpl (Kit* given, const std::function<void (Kit&)>* cha
         gen = ++generation;
         kitDir = kitFile.getParentDirectory();
         for (auto& f : searchFolders) search.add (juce::File (f));
+        if (monolithCache != juce::File()) search.add (monolithCache);
     }
     if (synchronous) { applyLoad (runLoad (std::move (k), gen, verifyAll, kitDir, search, std::move (reuse))); return; }
     ++pendingJobs;
@@ -491,6 +493,157 @@ void Processor::editKit (const std::function<void (Kit&)>& change)
     Kit before, after;
     startEdit ([&] (Kit& k) { paramsToKit (k); before = k; change (k); after = k; });
     kitToParamsChanged (before, after);
+    if (kitToJson (before, {}) != kitToJson (after, {}))
+    {
+        const juce::ScopedLock ul (undoLock);
+        undoStack.push_back (std::move (before));
+        if ((int) undoStack.size() > kMaxUndo) undoStack.erase (undoStack.begin());
+        redoStack.clear();
+    }
+}
+
+void Processor::replaceKit (Kit k)
+{
+    kitToParams (k);
+    startLoad (std::move (k), false, false);   // samples still in memory are reused, nothing is re-verified
+}
+
+bool Processor::canUndo() const { const juce::ScopedLock ul (undoLock); return ! undoStack.empty(); }
+bool Processor::canRedo() const { const juce::ScopedLock ul (undoLock); return ! redoStack.empty(); }
+
+bool Processor::undo()
+{
+    Kit cur = getKit(); paramsToKit (cur);
+    Kit target;
+    { const juce::ScopedLock ul (undoLock); if (undoStack.empty()) return false; target = std::move (undoStack.back()); undoStack.pop_back(); redoStack.push_back (std::move (cur)); }
+    replaceKit (std::move (target));
+    return true;
+}
+
+bool Processor::redo()
+{
+    Kit cur = getKit(); paramsToKit (cur);
+    Kit target;
+    { const juce::ScopedLock ul (undoLock); if (redoStack.empty()) return false; target = std::move (redoStack.back()); redoStack.pop_back(); undoStack.push_back (std::move (cur)); }
+    replaceKit (std::move (target));
+    return true;
+}
+
+juce::File Processor::userDataDirForTests;
+juce::File Processor::userDataDir()
+{
+    if (userDataDirForTests != juce::File()) return userDataDirForTests;
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Sampler Dudu");
+}
+
+bool Processor::openMonolithKit (const juce::File& f, Kit& k, LoadReport& rep)
+{
+    juce::File cache;
+    if (! openMonolith (f, userDataDir().getChildFile ("Monolith cache"), k, rep, {}, &cache)) return false;
+    const juce::ScopedLock sl (lock);
+    monolithCache = cache;
+    return true;
+}
+
+// ------------------------------------------------------------------------------------------------ WS-B presets
+bool Processor::savePadPreset (int pad, const juce::File& f, bool withRouting, juce::String& error)
+{
+    if (pad < 0 || pad >= kMaxPads) { error = "no such pad"; return false; }
+    Kit k = getKit(); paramsToKit (k);
+    if (! k.pads[(size_t) pad].used) { error = "the pad is empty"; return false; }
+    return sd::savePadPreset (k.pads[(size_t) pad], f, withRouting, error);
+}
+
+bool Processor::loadPadPreset (int pad, const juce::File& f, bool withRouting, juce::String& error)
+{
+    PadPreset pp; LoadReport rep;
+    if (pad < 0 || pad >= kMaxPads) { error = "no such pad"; return false; }
+    if (! sd::loadPadPreset (f, pp, rep)) { error = rep.fatal; return false; }
+    editKit ([&] (Kit& k) { applyPadPreset (k, pad, pp, withRouting); });
+    if (! rep.padErrors.isEmpty()) error = rep.padErrors.joinIntoString ("\n");   // loaded, with notes
+    return true;
+}
+
+juce::String Processor::copyPadText (int pad)
+{
+    if (pad < 0 || pad >= kMaxPads) return {};
+    Kit k = getKit(); paramsToKit (k);
+    return k.pads[(size_t) pad].used ? padToClipboardText (k.pads[(size_t) pad]) : juce::String();
+}
+
+bool Processor::pastePadText (int pad, const juce::String& text, bool withRouting, juce::String& error)
+{
+    PadPreset pp; LoadReport rep;
+    if (pad < 0 || pad >= kMaxPads) { error = "no such pad"; return false; }
+    if (! padFromClipboardText (text, pp, rep)) { error = rep.fatal; return false; }
+    editKit ([&] (Kit& k) { applyPadPreset (k, pad, pp, withRouting); });
+    return true;
+}
+
+void Processor::copyPadToClipboard (int pad) { const auto t = copyPadText (pad); if (t.isNotEmpty()) juce::SystemClipboard::copyTextToClipboard (t); }
+bool Processor::pastePadFromClipboard (int pad, bool withRouting, juce::String& error) { return pastePadText (pad, juce::SystemClipboard::getTextFromClipboard(), withRouting, error); }
+
+bool Processor::saveFxPreset (int pad, const juce::File& f, juce::String& error)
+{
+    if (pad < 0 || pad >= kMaxPads) { error = "no such pad"; return false; }
+    Kit k = getKit(); paramsToKit (k);
+    const auto json = fxPresetToJson (fxPresetFromPad (k.pads[(size_t) pad]));
+    juce::TemporaryFile tmp (f);
+    if (! tmp.getFile().replaceWithText (json, false, false, "\n") || ! tmp.overwriteTargetFileWithTemporary()) { error = "could not write " + f.getFullPathName(); return false; }
+    return true;
+}
+
+bool Processor::loadFxPreset (FxTarget target, int index, const juce::File& f, juce::String& error)
+{
+    FxPreset fp; LoadReport rep;
+    if (! f.existsAsFile() || ! fxPresetFromJson (f.loadFileAsString(), fp, rep)) { error = rep.fatal.isNotEmpty() ? rep.fatal : "file not found"; return false; }
+    if ((target == FxTarget::Pad && (index < 0 || index >= kMaxPads)) || (target == FxTarget::Bus && (index < 0 || index >= kMaxBuses))) { error = "no such target"; return false; }
+    editKit ([&] (Kit& k)
+    {
+        if (target == FxTarget::Pad) applyFxPreset (k.pads[(size_t) index], fp);
+        else if (target == FxTarget::Bus) applyFxPresetToChain (k.buses[(size_t) index].fx, fp);
+        else applyFxPresetToChain (k.masterFx, fp);
+    });
+    return true;
+}
+
+bool Processor::saveMidiMap (const juce::File& f, juce::String& error)
+{
+    const auto json = midiMapToJson (midiMapFromKit (getKit(), f.getFileNameWithoutExtension()));
+    juce::TemporaryFile tmp (f);
+    if (! tmp.getFile().replaceWithText (json, false, false, "\n") || ! tmp.overwriteTargetFileWithTemporary()) { error = "could not write " + f.getFullPathName(); return false; }
+    return true;
+}
+
+bool Processor::loadMidiMap (const juce::File& f, juce::String& error)
+{
+    MidiMap m; LoadReport rep;
+    if (! f.existsAsFile() || ! midiMapFromJson (f.loadFileAsString(), m, rep)) { error = rep.fatal.isNotEmpty() ? rep.fatal : "file not found"; return false; }
+    editKit ([&] (Kit& k) { applyMidiMap (k, m); });
+    if (! rep.padErrors.isEmpty()) error = rep.padErrors.joinIntoString ("\n");
+    return true;
+}
+
+bool Processor::applyBuiltinMidiMap (const juce::String& id, MapAssign how, juce::StringArray& unassigned)
+{
+    MidiMap m;
+    if (! builtinMidiMap (id, getKit(), how, m, unassigned)) return false;
+    editKit ([&] (Kit& k) { applyMidiMap (k, m); });
+    return true;
+}
+
+bool Processor::collectKit (const juce::File& folder, CollectReport& report, juce::String& error)
+{
+    const juce::ScopedLock stl (stateLock);
+    settleLoads (settleTimeoutMs());
+    Kit k = getKit(); paramsToKit (k);
+    Kit out;
+    const bool ok = sd::collectKit (k, folder, report, &out);
+    if (! report.kitFile.existsAsFile()) { error = report.errors.joinIntoString ("\n"); return false; }
+    { const juce::ScopedLock sl (lock); kitFile = report.kitFile; readOnly = false; monolithCache = juce::File(); }
+    startLoad (std::move (out), false, false);
+    if (! ok) error = report.errors.joinIntoString ("\n");
+    return true;
 }
 
 void Processor::kitToParamsChanged (const Kit& a, const Kit& b)
@@ -521,10 +674,19 @@ void Processor::newKit()
 
 bool Processor::loadKit (const juce::File& f, juce::String& error)
 {
-    Kit k; LoadReport rep;
-    if (! loadKitFile (f, k, rep)) { error = rep.fatal; return false; }
+    Kit k; LoadReport rep; juce::File from;
+    if (f.hasFileExtension ("dudukitz"))
+    {
+        if (! openMonolithKit (f, k, rep)) { error = rep.fatal; return false; }
+    }
+    else
+    {
+        if (! loadKitWithRecovery (f, k, rep, from)) { error = rep.fatal; return false; }
+        const juce::ScopedLock sl (lock); monolithCache = juce::File();
+    }
+    if (from != juce::File()) error = rep.padErrors[0];   // loaded from a backup: tell the user (returns true)
     kitToParams (k);
-    { const juce::ScopedLock sl (lock); kitFile = f; readOnly = rep.readOnlyNewerSchema; lastReport = rep; }
+    { const juce::ScopedLock sl (lock); kitFile = f; readOnly = rep.readOnlyNewerSchema; lastReport = rep; recoveredFrom = from; }
     startLoad (std::move (k), true, false);
     return true;
 }
@@ -539,9 +701,17 @@ bool Processor::saveKit (const juce::File& f, juce::String& error)
     paramsToKit (k);
     markUnverified (k);
     if (readOnly && f == kitFile) { error = "this kit was written by a newer version and is read-only – use Save As"; return false; }
-    if (! saveKitFile (k, f, error)) return false;
+    if (f.hasFileExtension ("dudukitz"))
+    {
+        if (f.existsAsFile()) f.copyFileTo (f.withFileExtension ("dudukitz.bak"));
+        CollectReport rep;
+        if (! writeMonolith (k, f, error, &rep)) return false;
+        if (! rep.missing.isEmpty() || ! rep.changed.isEmpty())
+            error = "saved without " + juce::String (rep.missing.size() + rep.changed.size()) + " missing or changed sample(s)";
+    }
+    else if (! saveKitWithBackups (k, f, error)) return false;
     const juce::ScopedLock sl (lock);
-    kitFile = f;
+    kitFile = f; recoveredFrom = juce::File();
     return true;
 }
 
@@ -550,7 +720,10 @@ void Processor::assignFiles (const juce::StringArray& files, int pad, bool asLay
     juce::StringArray audio;
     for (auto& f : files)
     {
-        if (juce::File (f).hasFileExtension ("dudukit")) { juce::String e; loadKit (juce::File (f), e); return; }
+        if (juce::File (f).hasFileExtension ("dudukit;dudukitz")) { juce::String e; loadKit (juce::File (f), e); return; }
+        if (juce::File (f).hasFileExtension ("dudupad")) { juce::String e; loadPadPreset (juce::jmax (0, pad), juce::File (f), false, e); return; }
+        if (juce::File (f).hasFileExtension ("dudufx")) { juce::String e; loadFxPreset (FxTarget::Pad, juce::jmax (0, pad), juce::File (f), e); return; }
+        if (juce::File (f).hasFileExtension ("dudumap")) { juce::String e; loadMidiMap (juce::File (f), e); return; }
         if (juce::File (f).hasFileExtension ("wav;aif;aiff;flac")) audio.add (f);
     }
     if (audio.isEmpty()) return;
@@ -662,7 +835,15 @@ void Processor::setStateInformation (const void* d, int size)
         kitFile = juce::File (extra.getProperty ("kitFile", "").toString());
         searchFolders.clear();
         if (auto* a = extra.getProperty ("searchFolders", {}).getArray()) for (auto& v : *a) searchFolders.add (v.toString());
-        readOnly = rep.readOnlyNewerSchema; lastReport = rep;
+        readOnly = rep.readOnlyNewerSchema; lastReport = rep; monolithCache = juce::File();
+    }
+    { const juce::ScopedLock ul (undoLock); undoStack.clear(); redoStack.clear(); }   // the host's undo owns project history
+    // a kit opened from a monolith plays extracted copies: make sure they exist (re-extracted from the archive if the
+    // cache was cleared) and are searched
+    if (kitFile.hasFileExtension ("dudukitz") && kitFile.existsAsFile())
+    {
+        Kit mk; LoadReport mr;
+        if (! openMonolithKit (kitFile, mk, mr)) { const juce::ScopedLock sl (lock); lastReport.padErrors.add ("the kit's monolith could not be opened: " + mr.fatal); }
     }
     if (duringSetStateForTests) duringSetStateForTests();
     kitToParams (k);
