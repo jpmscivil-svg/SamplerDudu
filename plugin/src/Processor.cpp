@@ -1,0 +1,421 @@
+#include "Processor.h"
+#include "Editor.h"
+#include "sd/RtCheck.h"
+
+namespace sdp
+{
+using namespace sd;
+
+juce::String padParamId (int pad, const char* what) { return "p" + juce::String (pad + 1).paddedLeft ('0', 2) + "_" + what; }
+
+juce::AudioProcessor::BusesProperties Processor::buses()
+{
+    auto b = BusesProperties().withOutput ("Main", juce::AudioChannelSet::stereo(), true);
+    for (int i = 1; i <= kNumAux; ++i) b = b.withOutput ("Out " + juce::String (i + 1), juce::AudioChannelSet::stereo(), true);
+    return b;
+}
+
+juce::AudioProcessorValueTreeState::ParameterLayout Processor::createLayout()
+{
+    juce::AudioProcessorValueTreeState::ParameterLayout l;
+    auto db = [] (float v, int) { return v <= -95.99f ? juce::String ("-inf dB") : juce::String (v, 1) + " dB"; };
+    const juce::NormalisableRange<float> levelRange (-96.0f, 12.0f, 0.01f, 3.0f);
+    l.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { kMasterId, 1 }, "Master", levelRange, 0.0f,
+                                                        juce::AudioParameterFloatAttributes().withStringFromValueFunction (db)));
+    for (int p = 0; p < kV1Pads; ++p)
+    {
+        const auto n = "Pad " + juce::String (p + 1) + " ";
+        l.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { padParamId (p, "level"), 1 }, n + "Level", levelRange, 0.0f,
+                                                            juce::AudioParameterFloatAttributes().withStringFromValueFunction (db)));
+        l.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { padParamId (p, "pan"), 1 }, n + "Pan", juce::NormalisableRange<float> (-1.0f, 1.0f, 0.001f), 0.0f,
+                                                            juce::AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int)
+                                                            { return std::abs (v) < 0.005f ? juce::String ("C") : (v < 0 ? "L" : "R") + juce::String (juce::roundToInt (std::abs (v) * 100)); })));
+        l.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { padParamId (p, "tune"), 1 }, n + "Tune", juce::NormalisableRange<float> (-48.0f, 48.0f, 0.01f), 0.0f,
+                                                            juce::AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return juce::String (v, 2) + " st"; })));
+        l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { padParamId (p, "mute"), 1 }, n + "Mute", false));
+        l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { padParamId (p, "solo"), 1 }, n + "Solo", false));
+    }
+    return l;
+}
+
+Processor::Processor() : juce::AudioProcessor (buses()), apvts (*this, nullptr, "SamplerDudu", createLayout())
+{
+    EngineParamPtrs pp;
+    for (int p = 0; p < kV1Pads; ++p)
+        pp.pad[(size_t) p] = { apvts.getRawParameterValue (padParamId (p, "level")), apvts.getRawParameterValue (padParamId (p, "pan")),
+                               apvts.getRawParameterValue (padParamId (p, "tune")), apvts.getRawParameterValue (padParamId (p, "mute")),
+                               apvts.getRawParameterValue (padParamId (p, "solo")) };
+    pp.masterDb = apvts.getRawParameterValue (kMasterId);
+    eng.setParams (pp);
+    instanceId = juce::Uuid().toString();
+    kit = Kit::makeDefault();
+    startLoad (kit, true, true);
+    startTimerHz (4);
+}
+
+Processor::~Processor()
+{
+    stopTimer();
+    cancelPendingUpdate();
+    pool.removeAllJobs (true, 10000);
+}
+
+juce::AudioProcessorEditor* Processor::createEditor() { return new Editor (*this); }
+
+bool Processor::isBusesLayoutSupported (const BusesLayout& l) const
+{
+    if (l.outputBuses.isEmpty() || l.getMainOutputChannelSet() != juce::AudioChannelSet::stereo()) return false;
+    for (int i = 1; i < l.outputBuses.size(); ++i)
+        if (! l.outputBuses[i].isDisabled() && l.outputBuses[i] != juce::AudioChannelSet::stereo()) return false;
+    return l.inputBuses.isEmpty();
+}
+
+void Processor::prepareToPlay (double sr, int maxBlock)
+{
+    rate = sr;
+    eng.prepare (sr, maxBlock);
+    cbStats.prevStartMs = -1;
+}
+
+void Processor::releaseResources() { eng.releaseResources(); }
+void Processor::reset() { eng.lifecycleReset(); }
+
+void Processor::setNonRealtime (bool nr) noexcept
+{
+    const bool was = nonRealtime.exchange (nr);
+    juce::AudioProcessor::setNonRealtime (nr);
+    if (was != nr) eng.lifecycleReset();   // offline render start/end (spec 13 §4.8)
+}
+
+void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+{
+    juce::ScopedNoDenormals noDenormals;
+    sd::rt::ScopedRealtime rtScope;   // allocation/lock detector covers the whole callback (test builds)
+    const double t0 = juce::Time::getMillisecondCounterHiRes();
+    const int n = buffer.getNumSamples();
+    Transport t;
+    t.wallClockMs = t0;
+    if (auto* ph = getPlayHead())
+        if (auto pos = ph->getPosition())
+        {
+            if (auto ts = pos->getTimeInSamples()) { t.hasPosition = true; t.timeInSamples = *ts; }
+            t.playing = pos->getIsPlaying(); t.looping = pos->getIsLooping();
+            if (auto ppq = pos->getPpqPosition()) { t.hasPpq = true; t.ppq = *ppq; }
+            if (auto bpm = pos->getBpm()) t.bpm = *bpm;
+            if (auto lp = pos->getLoopPoints()) { t.hasLoop = true; t.loopStartPpq = lp->ppqStart; t.loopEndPpq = lp->ppqEnd; }
+        }
+    std::array<float*, kNumOutputs> L {}, R {};
+    auto main = getBusBuffer (buffer, false, 0);
+    L[0] = main.getWritePointer (0); R[0] = main.getWritePointer (1);
+    for (int o = 1; o < kNumOutputs; ++o)
+    {
+        L[(size_t) o] = L[0]; R[(size_t) o] = R[0];
+        if (o < getBusCount (false))
+            if (auto* bus = getBus (false, o); bus != nullptr && bus->isEnabled() && bus->getNumberOfChannels() > 0)
+            {
+                auto b = getBusBuffer (buffer, false, o);
+                L[(size_t) o] = b.getWritePointer (0); R[(size_t) o] = b.getNumChannels() > 1 ? b.getWritePointer (1) : L[(size_t) o];
+            }
+    }
+    eng.process (L.data(), R.data(), n, midi, t);
+    midi.clear();
+    cbStats.record (t0, (juce::Time::getMillisecondCounterHiRes() - t0) * 1000.0, n, rate, nonRealtime.load (std::memory_order_relaxed));
+}
+
+void Processor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+{
+    std::array<float*, kNumOutputs> L {}, R {};
+    auto main = getBusBuffer (buffer, false, 0);
+    L[0] = main.getWritePointer (0); R[0] = main.getWritePointer (1);
+    for (int o = 1; o < kNumOutputs; ++o) { L[(size_t) o] = L[0]; R[(size_t) o] = R[0]; }
+    for (int ch = 2; ch < buffer.getNumChannels(); ++ch) buffer.clear (ch, 0, buffer.getNumSamples());
+    eng.processBypassed (L.data(), R.data(), buffer.getNumSamples());
+    midi.clear();
+}
+
+// ------------------------------------------------------------------------------------------------ params <-> kit
+void Processor::kitToParams (const Kit& k)
+{
+    auto set = [this] (const juce::String& id, float v) { if (auto* p = apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (v)); };
+    set (kMasterId, (float) k.masterDb);
+    for (int p = 0; p < kV1Pads; ++p)
+    {
+        const auto& pd = k.pads[(size_t) p];
+        set (padParamId (p, "level"), (float) pd.levelDb); set (padParamId (p, "pan"), (float) pd.pan); set (padParamId (p, "tune"), (float) pd.tuneSemis);
+        set (padParamId (p, "mute"), pd.mute ? 1.0f : 0.0f); set (padParamId (p, "solo"), pd.solo ? 1.0f : 0.0f);
+    }
+}
+
+void Processor::paramsToKit (Kit& k) const
+{
+    auto get = [this] (const juce::String& id) { return apvts.getRawParameterValue (id)->load(); };
+    k.masterDb = get (kMasterId);
+    for (int p = 0; p < kV1Pads; ++p)
+    {
+        auto& pd = k.pads[(size_t) p];
+        pd.levelDb = get (padParamId (p, "level")); pd.pan = get (padParamId (p, "pan")); pd.tuneSemis = get (padParamId (p, "tune"));
+        pd.mute = get (padParamId (p, "mute")) > 0.5f; pd.solo = get (padParamId (p, "solo")) > 0.5f;
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ loading
+Processor::LoadResult Processor::runLoad (Kit k, std::uint64_t gen, bool verifyAll, juce::File kitDir, juce::Array<juce::File> search,
+                                          std::map<juce::String, std::shared_ptr<const SampleData>> reuse)
+{
+    LoadResult r; r.generation = gen;
+    r.data.resize (kMaxPads); r.states.resize (kMaxPads);
+    for (int p = 0; p < kMaxPads; ++p)
+    {
+        auto& pd = k.pads[(size_t) p];
+        if (! pd.used) continue;
+        r.data[(size_t) p].resize (pd.layers.size()); r.states[(size_t) p].resize (pd.layers.size());
+        for (size_t li = 0; li < pd.layers.size(); ++li)
+        {
+            auto& ref = pd.layers[li].sample;
+            auto& st = r.states[(size_t) p][li];
+            const auto key = ref.absPath + "|" + ref.pcmDigest;
+            if (! verifyAll && ref.pcmDigest.isNotEmpty())
+                if (auto it = reuse.find (key); it != reuse.end() && it->second != nullptr)
+                { r.data[(size_t) p][li] = it->second; st.status = SampleStatus::Ok; st.file = ref.absPath; continue; }
+            auto rr = resolveSample (ref, kitDir, search);
+            st.status = rr.status; st.message = rr.decoded.message; st.file = rr.file.getFullPathName(); st.unverified = rr.decoded.unverified;
+            if (rr.status == SampleStatus::Ok)
+            {
+                r.data[(size_t) p][li] = rr.decoded.data;
+                if (rr.file.getFullPathName() != ref.absPath)
+                    st.message = "found at " + rr.file.getFullPathName();
+                ref.absPath = rr.file.getFullPathName();
+                ref.pcmDigest = rr.decoded.fp.digest; ref.fileHash = rr.decoded.fileHash;
+                ref.frames = rr.decoded.frames; ref.rate = rr.decoded.rate; ref.channels = rr.decoded.fileChannels;
+            }
+            else if (rr.status == SampleStatus::Changed)
+                st.message = "the file's audio differs from the audio saved in the kit – not used. Accept it or locate the original.";
+            else if (rr.status == SampleStatus::Missing)
+                st.message = "not found (tried " + juce::String (rr.tried.size()) + " locations)";
+        }
+    }
+    r.kit = std::move (k);
+    return r;
+}
+
+void Processor::startLoad (Kit k, bool verifyAll, bool synchronous)
+{
+    std::map<juce::String, std::shared_ptr<const SampleData>> reuse;
+    juce::File kitDir; juce::Array<juce::File> search;
+    std::uint64_t gen;
+    {
+        const juce::ScopedLock sl (lock);
+        for (int p = 0; p < kMaxPads && p < (int) data.size(); ++p)
+            for (size_t li = 0; li < data[(size_t) p].size() && li < liveKit.pads[(size_t) p].layers.size(); ++li)
+                if (data[(size_t) p][li] != nullptr)
+                {
+                    const auto& ref = liveKit.pads[(size_t) p].layers[li].sample;
+                    reuse[ref.absPath + "|" + ref.pcmDigest] = data[(size_t) p][li];
+                }
+        kit = k;                       // the UI sees the edit immediately
+        gen = ++generation;
+        kitDir = kitFile.getParentDirectory();
+        for (auto& f : searchFolders) search.add (juce::File (f));
+    }
+    if (synchronous) { applyLoad (runLoad (std::move (k), gen, verifyAll, kitDir, search, std::move (reuse))); return; }
+    ++pendingJobs;
+    pool.addJob ([this, k = std::move (k), gen, verifyAll, kitDir, search, reuse = std::move (reuse)]() mutable
+    {
+        auto r = runLoad (std::move (k), gen, verifyAll, kitDir, search, std::move (reuse));
+        { const juce::ScopedLock sl (lock); completed.push_back (std::move (r)); }
+        --pendingJobs;
+        triggerAsyncUpdate();
+    });
+}
+
+void Processor::handleAsyncUpdate()
+{
+    std::vector<LoadResult> done;
+    { const juce::ScopedLock sl (lock); done.swap (completed); }
+    for (auto& r : done) applyLoad (std::move (r));
+}
+
+bool Processor::waitForLoads (int timeoutMs)
+{
+    const auto end = juce::Time::getMillisecondCounter() + (juce::uint32) timeoutMs;
+    while (pendingJobs.load() > 0 && juce::Time::getMillisecondCounter() < end) juce::Thread::sleep (2);
+    handleUpdateNowIfNeeded();
+    handleAsyncUpdate();
+    return pendingJobs.load() == 0;
+}
+
+void Processor::applyLoad (LoadResult r)
+{
+    {
+        const juce::ScopedLock sl (lock);
+        if (r.generation != generation) return;   // superseded by a newer edit or load
+        // keep the newest UI-side kit fields; take the resolved sample references from the load
+        kit = r.kit; liveKit = r.kit;
+        data = std::move (r.data); states = std::move (r.states);
+    }
+    publishSnapshot();
+    sendChangeMessage();
+}
+
+void Processor::publishSnapshot()
+{
+    std::unique_ptr<KitSnapshot> s;
+    { const juce::ScopedLock sl (lock); s = buildSnapshot (liveKit, data); }
+    eng.publish (std::move (s));
+    eng.collectGarbage();
+}
+
+void Processor::timerCallback() { eng.collectGarbage(); }
+
+// ------------------------------------------------------------------------------------------------ editor API
+Kit Processor::getKit() const { const juce::ScopedLock sl (lock); return kit; }
+std::vector<std::vector<LayerState>> Processor::getLayerStates() const { const juce::ScopedLock sl (lock); return states; }
+std::shared_ptr<const SampleData> Processor::getLayerData (int pad, int layer) const
+{
+    const juce::ScopedLock sl (lock);
+    if (pad < 0 || pad >= (int) data.size() || layer < 0 || layer >= (int) data[(size_t) pad].size()) return {};
+    return data[(size_t) pad][(size_t) layer];
+}
+LoadReport Processor::getLastReport() const { const juce::ScopedLock sl (lock); return lastReport; }
+
+void Processor::editKit (const std::function<void (Kit&)>& change)
+{
+    Kit k = getKit();
+    change (k);
+    // apply synchronously when every sample is already in memory (no file access), otherwise load in the background
+    bool allInMemory = pendingJobs.load() == 0;
+    {
+        const juce::ScopedLock sl (lock);
+        std::map<juce::String, bool> have;
+        for (int p = 0; p < kMaxPads && p < (int) data.size(); ++p)
+            for (size_t li = 0; li < data[(size_t) p].size() && li < liveKit.pads[(size_t) p].layers.size(); ++li)
+                if (data[(size_t) p][li]) have[liveKit.pads[(size_t) p].layers[li].sample.absPath + "|" + liveKit.pads[(size_t) p].layers[li].sample.pcmDigest] = true;
+        for (auto& pd : k.pads)
+            if (pd.used)
+                for (auto& l : pd.layers)
+                    if (! have.count (l.sample.absPath + "|" + l.sample.pcmDigest)) allInMemory = false;
+    }
+    startLoad (std::move (k), false, allInMemory);
+}
+
+void Processor::newKit()
+{
+    Kit k = Kit::makeDefault();
+    kitToParams (k);
+    { const juce::ScopedLock sl (lock); kitFile = juce::File(); readOnly = false; lastReport = {}; }
+    startLoad (k, true, true);
+}
+
+bool Processor::loadKit (const juce::File& f, juce::String& error)
+{
+    Kit k; LoadReport rep;
+    if (! loadKitFile (f, k, rep)) { error = rep.fatal; return false; }
+    kitToParams (k);
+    { const juce::ScopedLock sl (lock); kitFile = f; readOnly = rep.readOnlyNewerSchema; lastReport = rep; }
+    startLoad (std::move (k), true, false);
+    return true;
+}
+
+bool Processor::saveKit (const juce::File& f, juce::String& error)
+{
+    Kit k = getKit();
+    paramsToKit (k);
+    if (readOnly && f == kitFile) { error = "this kit was written by a newer version and is read-only – use Save As"; return false; }
+    if (! saveKitFile (k, f, error)) return false;
+    const juce::ScopedLock sl (lock);
+    kitFile = f;
+    return true;
+}
+
+void Processor::assignFiles (const juce::StringArray& files, int pad, bool asLayers)
+{
+    juce::StringArray audio;
+    for (auto& f : files)
+    {
+        if (juce::File (f).hasFileExtension ("dudukit")) { juce::String e; loadKit (juce::File (f), e); return; }
+        if (juce::File (f).hasFileExtension ("wav;aif;aiff;flac")) audio.add (f);
+    }
+    if (audio.isEmpty()) return;
+    editKit ([&] (Kit& k)
+    {
+        for (int i = 0; i < audio.size(); ++i)
+        {
+            const int p = asLayers ? pad : pad + i;
+            if (p < 0 || p >= kMaxPads) break;
+            auto& pd = k.pads[(size_t) p];
+            if (! pd.used) { pd = Pad(); pd.used = true; pd.notes = { { juce::jmin (127, 36 + p), 0 } }; }
+            Layer l; l.sample.absPath = audio[i];
+            if (asLayers) { if ((int) pd.layers.size() < kMaxLayers) pd.layers.push_back (l); }
+            else { pd.layers = { l }; pd.name = juce::File (audio[i]).getFileNameWithoutExtension(); }
+        }
+        if (asLayers && pad >= 0 && pad < kMaxPads && k.pads[(size_t) pad].name.startsWith ("Pad ")) k.pads[(size_t) pad].name = juce::File (audio[0]).getFileNameWithoutExtension();
+    });
+}
+
+void Processor::relinkLayer (int pad, int layer, const juce::File& f)
+{
+    editKit ([&] (Kit& k)
+    {
+        if (pad < 0 || pad >= kMaxPads || layer < 0 || layer >= (int) k.pads[(size_t) pad].layers.size()) return;
+        auto& s = k.pads[(size_t) pad].layers[(size_t) layer].sample;
+        s = SampleRef(); s.absPath = f.getFullPathName();   // a deliberately chosen file defines a new identity
+    });
+}
+
+void Processor::acceptChangedAudio (int pad, int layer)
+{
+    editKit ([&] (Kit& k)
+    {
+        if (pad < 0 || pad >= kMaxPads || layer < 0 || layer >= (int) k.pads[(size_t) pad].layers.size()) return;
+        auto& s = k.pads[(size_t) pad].layers[(size_t) layer].sample;
+        s.pcmDigest = {}; s.fileHash = {};
+    });
+}
+
+void Processor::setSearchFolders (const juce::StringArray& folders)
+{
+    { const juce::ScopedLock sl (lock); searchFolders = folders; }
+    startLoad (getKit(), true, false);   // retry everything that is missing
+}
+
+juce::StringArray Processor::getSearchFolders() const { const juce::ScopedLock sl (lock); return searchFolders; }
+
+// ------------------------------------------------------------------------------------------------ host state
+void Processor::getStateInformation (juce::MemoryBlock& dest)
+{
+    Kit k = getKit();
+    paramsToKit (k);
+    auto* extra = new juce::DynamicObject();
+    {
+        const juce::ScopedLock sl (lock);
+        extra->setProperty ("kitFile", kitFile.getFullPathName());
+        juce::Array<juce::var> sf; for (auto& f : searchFolders) sf.add (f);
+        extra->setProperty ("searchFolders", sf);
+        extra->setProperty ("version", SD_VERSION_STRING);
+    }
+    dest = encodeState (k, instanceId, juce::var (extra));
+}
+
+void Processor::setStateInformation (const void* d, int size)
+{
+    Kit k; juce::String id; juce::var extra; LoadReport rep;
+    if (! decodeState (d, (size_t) juce::jmax (0, size), k, id, extra, rep))
+    {
+        const juce::ScopedLock sl (lock);
+        lastReport = rep;   // keep the current kit; the UI shows the error
+        return;
+    }
+    {
+        const juce::ScopedLock sl (lock);
+        if (id.isNotEmpty()) instanceId = id;
+        kitFile = juce::File (extra.getProperty ("kitFile", "").toString());
+        searchFolders.clear();
+        if (auto* a = extra.getProperty ("searchFolders", {}).getArray()) for (auto& v : *a) searchFolders.add (v.toString());
+        readOnly = rep.readOnlyNewerSchema; lastReport = rep;
+    }
+    kitToParams (k);
+    startLoad (std::move (k), true, true);   // synchronous: a render straight after project load must hear every pad
+}
+} // namespace sdp
+
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new sdp::Processor(); }

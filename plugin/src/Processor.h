@@ -1,0 +1,119 @@
+// Sampler Dudu – AudioProcessor. One instance = one whole kit (spec 13 §2).
+// Threads: the audio thread only touches sd::Engine. The message thread owns the Kit; loads run on a worker thread
+// and are applied on the message thread. getStateInformation never touches the audio thread.
+#pragma once
+#include "Stats.h"
+#include "sd/Engine.h"
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_audio_utils/juce_audio_utils.h>
+#include <map>
+
+namespace sdp
+{
+// Frozen parameter IDs (append-only). VST3 parameter IDs are derived from these strings; REAPER binds automation to them.
+juce::String padParamId (int pad, const char* what);   // "p01_level" … "p64_solo"
+inline const char* kMasterId = "master";
+
+struct LayerState { sd::SampleStatus status = sd::SampleStatus::Missing; juce::String message; juce::String file; bool unverified = false; };
+
+class Processor : public juce::AudioProcessor, public juce::ChangeBroadcaster, private juce::Timer, private juce::AsyncUpdater
+{
+public:
+    Processor();
+    ~Processor() override;
+
+    // AudioProcessor
+    const juce::String getName() const override { return "Sampler Dudu"; }
+    bool acceptsMidi() const override { return true; }
+    bool producesMidi() const override { return false; }
+    double getTailLengthSeconds() const override { return 0; }
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram (int) override {}
+    const juce::String getProgramName (int) override { return "Kit"; }
+    void changeProgramName (int, const juce::String&) override {}
+    bool hasEditor() const override { return true; }
+    juce::AudioProcessorEditor* createEditor() override;
+    bool isBusesLayoutSupported (const BusesLayout&) const override;
+    void prepareToPlay (double sampleRate, int maxBlock) override;
+    void releaseResources() override;
+    void reset() override;
+    void setNonRealtime (bool) noexcept override;
+    using juce::AudioProcessor::processBlock;
+    using juce::AudioProcessor::processBlockBypassed;
+    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void processBlockBypassed (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void getStateInformation (juce::MemoryBlock&) override;
+    void setStateInformation (const void*, int) override;
+
+    // ---- message thread API (editor)
+    juce::AudioProcessorValueTreeState& params() { return apvts; }
+    sd::Engine& engine() { return eng; }
+    const CallbackStats& callbackStats() const { return cbStats; }
+    sd::Kit getKit() const;                                             // copy
+    std::vector<std::vector<LayerState>> getLayerStates() const;
+    std::shared_ptr<const sd::SampleData> getLayerData (int pad, int layer) const;   // for the waveform view
+    sd::LoadReport getLastReport() const;
+    juce::File getKitFile() const { return kitFile; }
+    juce::String getInstanceId() const { return instanceId; }
+    bool isReadOnlyKit() const { return readOnly; }
+    bool isLoading() const { return pendingJobs.load() > 0; }
+
+    void editKit (const std::function<void (sd::Kit&)>& change);        // non-sample edits apply at once; new samples load async
+    void newKit();
+    bool loadKit (const juce::File& f, juce::String& error);            // async sample load
+    bool saveKit (const juce::File& f, juce::String& error);
+    void assignFiles (const juce::StringArray& files, int pad, bool asLayers);
+    void relinkLayer (int pad, int layer, const juce::File& f);
+    void acceptChangedAudio (int pad, int layer);
+    void setSearchFolders (const juce::StringArray& folders);
+    juce::StringArray getSearchFolders() const;
+    void setListening (bool on) { eng.setListening (on); }
+
+    // test hook: wait for async loads (message thread pump not required)
+    bool waitForLoads (int timeoutMs);
+
+private:
+    struct LoadResult
+    {
+        std::uint64_t generation = 0;
+        sd::Kit kit;
+        std::vector<std::vector<std::shared_ptr<const sd::SampleData>>> data;
+        std::vector<std::vector<LayerState>> states;
+    };
+    void startLoad (sd::Kit k, bool verifyAll, bool synchronous);
+    LoadResult runLoad (sd::Kit k, std::uint64_t gen, bool verifyAll, juce::File kitDir, juce::Array<juce::File> search,
+                        std::map<juce::String, std::shared_ptr<const sd::SampleData>> reuse);
+    void applyLoad (LoadResult r);
+    void publishSnapshot();
+    void kitToParams (const sd::Kit& k);
+    void paramsToKit (sd::Kit& k) const;
+    void timerCallback() override;
+    void handleAsyncUpdate() override;
+    std::vector<LoadResult> completed;             // guarded by lock
+    static juce::AudioProcessor::BusesProperties buses();
+    juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+
+    juce::AudioProcessorValueTreeState apvts;
+    sd::Engine eng;
+    CallbackStats cbStats;
+
+    mutable juce::CriticalSection lock;            // guards kit/data/states/report (never taken on the audio thread)
+    sd::Kit kit;
+    std::vector<std::vector<std::shared_ptr<const sd::SampleData>>> data;
+    std::vector<std::vector<LayerState>> states;
+    sd::LoadReport lastReport;
+    juce::File kitFile;
+    juce::String instanceId;
+    juce::StringArray searchFolders;
+    bool readOnly = false;
+    std::uint64_t generation = 0;
+    std::atomic<int> pendingJobs { 0 };
+    juce::ThreadPool pool { juce::ThreadPoolOptions{}.withThreadName ("Sampler Dudu loader").withNumberOfThreads (1) };
+    std::atomic<bool> nonRealtime { false };
+    double rate = 48000;
+
+    sd::Kit liveKit;                               // the kit that `data` and the published snapshot belong to
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Processor)
+};
+} // namespace sdp

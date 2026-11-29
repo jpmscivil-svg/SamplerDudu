@@ -1,0 +1,156 @@
+// Sampler Dudu – front panel (M1: functional and styled; spec 13 §7).
+#pragma once
+#include "Processor.h"
+
+namespace sdp
+{
+class Editor;
+
+struct Theme
+{
+    static juce::Colour bg()      { return juce::Colour (0xff121419); }
+    static juce::Colour panel()   { return juce::Colour (0xff1b1e25); }
+    static juce::Colour panel2()  { return juce::Colour (0xff232731); }
+    static juce::Colour line()    { return juce::Colour (0xff2e3340); }
+    static juce::Colour text()    { return juce::Colour (0xffe6e8ee); }
+    static juce::Colour dim()     { return juce::Colour (0xff8a91a3); }
+    static juce::Colour accent()  { return juce::Colour (0xfff2b134); }
+    static juce::Colour accent2() { return juce::Colour (0xff3fd0c9); }
+    static juce::Colour bad()     { return juce::Colour (0xffe4572e); }
+    static juce::Colour warn()    { return juce::Colour (0xfff28c28); }
+};
+
+class LnF : public juce::LookAndFeel_V4
+{
+public:
+    LnF();
+    void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos, float start, float end, juce::Slider&) override;
+    void drawLinearSlider (juce::Graphics&, int x, int y, int w, int h, float pos, float minPos, float maxPos, juce::Slider::SliderStyle, juce::Slider&) override;
+    void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool over, bool down) override;
+    void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool over, bool down) override;
+    void drawComboBox (juce::Graphics&, int w, int h, bool down, int bx, int by, int bw, int bh, juce::ComboBox&) override;
+    juce::Font getComboBoxFont (juce::ComboBox&) override { return juce::Font (juce::FontOptions (13.0f)); }
+    juce::Font getTextButtonFont (juce::TextButton&, int) override { return juce::Font (juce::FontOptions (13.0f, juce::Font::bold)); }
+    juce::Font getLabelFont (juce::Label&) override { return juce::Font (juce::FontOptions (13.0f)); }
+};
+
+// ---------------------------------------------------------------------------------------------- pad grid
+class PadGrid : public juce::Component, public juce::FileDragAndDropTarget
+{
+public:
+    explicit PadGrid (Editor& e) : ed (e) {}
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    bool isInterestedInFileDrag (const juce::StringArray&) override { return true; }
+    void fileDragMove (const juce::StringArray&, int x, int y) override { dropPad = padAt ({ x, y }); repaint(); }
+    void fileDragExit (const juce::StringArray&) override { dropPad = -1; repaint(); }
+    void filesDropped (const juce::StringArray& files, int x, int y) override;
+    int padAt (juce::Point<int>) const;
+    juce::Rectangle<float> padBounds (int pad) const;
+    int columns() const;
+    int rows() const;
+    std::array<float, sd::kMaxPads> flash {};
+    int dropPad = -1, pressedPad = -1;
+private:
+    Editor& ed;
+};
+
+// ---------------------------------------------------------------------------------------------- waveform
+class Waveform : public juce::Component
+{
+public:
+    explicit Waveform (Editor& e) : ed (e) {}
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void setData (std::shared_ptr<const sd::SampleData> d);
+private:
+    Editor& ed;
+    std::shared_ptr<const sd::SampleData> data;
+    std::vector<float> peaksMin, peaksMax;
+    int dragging = 0;   // 1 start, 2 end
+    juce::int64 dragStart = 0, dragEnd = 0;
+    float xOf (juce::int64 frame) const;
+    juce::int64 frameAt (float x) const;
+};
+
+// ---------------------------------------------------------------------------------------------- editor
+class Editor : public juce::AudioProcessorEditor, private juce::ChangeListener, private juce::Timer
+{
+public:
+    explicit Editor (Processor&);
+    ~Editor() override;
+    void paint (juce::Graphics&) override {}
+    void paintRoot (juce::Graphics&);
+    void resized() override;
+
+    Processor& proc;
+    sd::Kit kit;                                   // UI copy, refreshed from the processor
+    std::vector<std::vector<LayerState>> states;
+    int selectedPad = 0, selectedLayer = 0;
+    void selectPad (int p);
+    void selectLayer (int l);
+    void edit (const std::function<void (sd::Pad&)>& f);
+    void editLayer (const std::function<void (sd::Layer&)>& f);
+    int padStatus (int pad) const;                 // 0 ok/empty, 1 changed/unverified, 2 missing/unreadable
+    static juce::String noteName (int n);
+    void refreshForShots() { refreshFromProcessor(); }
+    void showLoadDialog();
+    void showSaveDialog (bool saveAs);
+
+private:
+    void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    void timerCallback() override;
+    void refreshFromProcessor();
+    void refreshPadControls();
+    void attachPadParams();
+    void layoutPadPanel (juce::Rectangle<int>);
+    void addLayerFromChooser();
+
+    LnF lnf;
+    // top bar
+    juce::TextButton bNew { "New" }, bLoad { "Load" }, bSave { "Save" }, bSaveAs { "Save As" }, bFind { "Find missing" };
+    juce::Label kitName;
+    juce::ComboBox layoutBox, qualityBox;
+    juce::Slider master { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> masterAtt;
+    juce::Label stats;
+    // grid
+    PadGrid grid { *this };
+    // pad panel
+    juce::Label padName, padTitle;
+    juce::TextButton bColour { "" }, bPlay { "Play" };
+    juce::ToggleButton tMute { "Mute" }, tSolo { "Solo" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> muteAtt, soloAtt;
+    juce::Slider kLevel, kPan, kTune, kVel;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> levelAtt, panAtt, tuneAtt;
+    juce::Label lLevel, lPan, lTune, lVel;
+    Waveform wave { *this };
+    juce::ListBox layerList;
+    struct LayerModel;
+    std::unique_ptr<LayerModel> layerModel;
+    juce::TextButton bAddLayer { "+ Layer" }, bRemoveLayer { "Remove" }, bLocate { "Locate" }, bAccept { "Accept audio" };
+    juce::Slider sFadeIn, sFadeOut, sGain, sLTune, sVelLo, sVelHi;
+    juce::Label lFadeIn, lFadeOut, lGain, lLTune, lVelLo, lVelHi;
+    juce::ToggleButton tReverse { "Reverse layer" };
+    juce::Slider sA, sH, sD, sS, sR;
+    juce::Label lA, lH, lD, lS, lR, lEnv;
+    juce::ComboBox playMode, layerMode, randomMode, chokeBox, polyBox, outputBox, noteBox, chanBox;
+    juce::Label lPlay, lLayerMode, lRandom, lChoke, lPoly, lOutput, lNote, lChan;
+    juce::TextButton bLearn { "Learn" };
+    // MIDI strip
+    juce::ToggleButton tListen { "Listen" };
+    juce::Label midiLog, message;
+    juce::StringArray recentNotes;
+    int learnPad = -1;
+    std::array<std::uint64_t, sd::kMaxPads> lastActivity {};
+    bool refreshing = false;
+    int tick = 0;
+    std::unique_ptr<juce::FileChooser> chooser;
+    juce::Rectangle<int> topArea, gridArea, panelArea, stripArea;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Editor)
+};
+} // namespace sdp

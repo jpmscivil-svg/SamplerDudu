@@ -1,0 +1,27 @@
+# Sampler Dudu VST3. Identity is frozen from v0.1.0: company "Dudu", manufacturer code Dudu, plugin code SDud.
+juce_add_plugin(SamplerDudu
+  COMPANY_NAME "Dudu" PLUGIN_MANUFACTURER_CODE Dudu PLUGIN_CODE SDud
+  FORMATS VST3 PRODUCT_NAME "Sampler Dudu" VERSION ${PROJECT_VERSION}
+  IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT FALSE IS_MIDI_EFFECT FALSE EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+  VST3_CATEGORIES Instrument Sampler Drum COPY_PLUGIN_AFTER_BUILD FALSE VST3_AUTO_MANIFEST FALSE)
+target_sources(SamplerDudu PRIVATE src/Processor.cpp src/Editor.cpp src/Stats.cpp)
+target_compile_definitions(SamplerDudu PUBLIC JUCE_VST3_EMULATE_MIDI_CC_WITH_PARAMETERS=0 JUCE_STRICT_REFCOUNTEDPOINTER=1
+  JUCE_FORCE_USE_LEGACY_PARAM_IDS=0 JUCE_USE_FLAC=1 JUCE_USE_OGGVORBIS=0)
+target_link_libraries(SamplerDudu PRIVATE sd_core juce::juce_audio_utils
+  PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
+# Tools that drive the real AudioProcessor/editor. They reuse the plugin's compiled shared code (no second JUCE build).
+function(sd_tool target)
+  add_executable(${target} ${ARGN})
+  target_compile_definitions(${target} PRIVATE $<TARGET_PROPERTY:SamplerDudu,COMPILE_DEFINITIONS> SD_TEST_DATA="${CMAKE_SOURCE_DIR}/tests/data")
+  target_include_directories(${target} PRIVATE $<TARGET_PROPERTY:SamplerDudu,INCLUDE_DIRECTORIES> ${CMAKE_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/src)
+  target_compile_features(${target} PRIVATE cxx_std_20)
+  target_link_libraries(${target} PRIVATE SamplerDudu)
+  if(MSVC)
+    target_compile_options(${target} PRIVATE /bigobj)
+  endif()
+endfunction()
+# Screenshot tool: renders the real editor offscreen at 840 / 1120 / 1680 px (methodology snapshot widths)
+sd_tool(SamplerDuduShots src/Shots.cpp)
+# Host harness: params, state, buses, lifecycle, RT checks on the real processor
+sd_tool(SamplerDuduHostTests src/HostTests.cpp ${CMAKE_SOURCE_DIR}/tests/RtHooks.cpp ${CMAKE_SOURCE_DIR}/tests/TestMain.cpp ${CMAKE_SOURCE_DIR}/tests/TestUtil.cpp)
