@@ -331,8 +331,13 @@ local function diff(a, b)
     else
       for k, v in pairs(ta) do
         if k == "sends" then
-          local sa, sb = table.concat(ta.sends, ";"), table.concat(tb.sends, ";")
-          if sb:sub(1, #sa) ~= sa then out[#out + 1] = ta.name .. ": existing sends changed" elseif #sb > #sa then out[#out + 1] = ta.name .. ": sends ADDED (" .. (#tb.sends - #ta.sends) .. ")" end
+          -- compare as multisets (REAPER may list sends in destination-track order, so order is not meaningful)
+          local cnt = {}
+          for _, x in ipairs(ta.sends) do cnt[x] = (cnt[x] or 0) + 1 end
+          for _, x in ipairs(tb.sends) do cnt[x] = (cnt[x] or 0) - 1 end
+          for x, c in pairs(cnt) do
+            if c > 0 then out[#out + 1] = ta.name .. ": send REMOVED/CHANGED " .. x elseif c < 0 then out[#out + 1] = ta.name .. ": send added " .. x end
+          end
         elseif tb[k] ~= v then out[#out + 1] = string.format("%s: %s %s -> %s", ta.name, k, tostring(v), tostring(tb[k])) end
       end
     end
