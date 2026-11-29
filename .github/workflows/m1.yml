@@ -6,7 +6,7 @@ name: m1
 
 on:
   push:
-    branches: [ m1-dev, v0.1.1-dev ]
+    branches: [ m1-dev, v0.1.1-dev, v0.1.2-dev, beta-dev ]
     paths: [ "core/**", "plugin/**", "tests/**", "tools/**", "CMakeLists.txt", ".github/workflows/m1.yml" ]
   workflow_dispatch:
 
