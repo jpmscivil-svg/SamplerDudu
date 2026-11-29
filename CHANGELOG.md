@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.1.1 (M1 corrective) – fixes for GPT's independent M1 review – development build for independent review
+
+Corrective release for findings GPT-M1-01 … 14 (`docs/FINDINGS.md`). No new features; M1 scope unchanged; kit format,
+host state and the 321 parameter IDs are unchanged (v0.1.0 projects and kits open as before).
+
+**Fixed (each reproduced first on v0.1.0 with a regression test)**
+- All Notes Off / All Sound Off act on their own MIDI channel only (GPT-M1-01).
+- A pad mapped twice to the same note (any channel + a specific channel) is hit once per MIDI event (GPT-M1-02).
+- Layered pads: a hit counts towards the pad's polyphony while any of its layers sounds (GPT-M1-03).
+- A hit that cannot sound (missing sample, no layer for the velocity) no longer chokes or steals other audio (GPT-M1-04).
+- Kit edits applied from two threads can no longer leave an older kit audible (revisioned, serialised publication) (GPT-M1-05).
+- Saving the project while a sample is loading stores the committed kit with complete sample identity (GPT-M1-06).
+- A pad routed to a disabled output is silent (it was mixed into the main output) and the pad shows "OUT n OFF" (GPT-M1-09).
+
+**Changed**
+- Faster voice rendering: same results, CPU-specific SRC kernels chosen at start-up (AVX / SSE2 / scalar, identical bits).
+  High-quality renders differ from v0.1.0 by rounding only (−139 dB) (GPT-M1-10).
+- Pads whose pitch/sample-rate ratio exceeds the validated anti-aliasing range show "SRC>4" (GPT-M1-12).
+- Host resets still discard old audio (VST3 contract); they are now classified and measured (GPT-M1-07/08).
+
+**Diagnostics (test identity only)**: transport/reset recorder (TRANSPORT lines with cut level), message-thread cost of
+maintenance and editor refresh, SRC kernel name, new REAPER jobs `m1_trans` (transitions, 120 loop wraps) and `m1_cpu11`.
+
 ## v0.1.0 (M1) – playable kit and recall – development build for independent review
 
 First production code of Sampler Dudu (VST3, Windows; also builds on Linux for CI). Not a release.
