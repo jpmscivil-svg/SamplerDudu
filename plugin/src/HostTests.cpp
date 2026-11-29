@@ -1,5 +1,6 @@
 // Host harness: drives the real sdp::Processor like a host does (T-ID-1 model part, state recall, missing/changed samples,
 // buses, lifecycle, bypass, offline, allocation/lock detection on the whole processBlock).
+#include "Editor.h"
 #include "Processor.h"
 #include "TestUtil.h"
 #include "sd/RtCheck.h"
@@ -207,4 +208,117 @@ TEST (host, kit_file_save_load_with_relative_paths)
     CHECK (q->waitForLoads (10000));
     CHECK (q->getLayerStates()[3][0].status == SampleStatus::Ok);
     CHECK (q->getKit().pads[3].layers[0].sample.absPath == moved.getChildFile ("samples/portable.wav").getFullPathName());
+}
+
+TEST (host, e11_e14_latency_zero_and_offline_equals_realtime)   // E-11, E-14
+{
+    auto f = sdt::writeWav ("e14.wav", { sdt::noiseBurst (20000, 31), sdt::noiseBurst (20000, 32) }, 44100, 24);
+    auto renderWith = [&] (bool offline)
+    {
+        auto p = makeProc (48000, 256);
+        CHECK (p->getLatencySamples() == 0);
+        p->assignFiles ({ f.getFullPathName() }, 0, false);
+        CHECK (p->waitForLoads (10000));
+        p->setNonRealtime (offline);
+        p->prepareToPlay (48000, 256);
+        return run (*p, 60, 256, [] (int b, juce::MidiBuffer& m) { if (b % 7 == 0) m.addEvent (juce::MidiMessage::noteOn (1, 36, (juce::uint8) (40 + b)), b % 256); });
+    };
+    const auto a = renderWith (false), b = renderWith (true);
+    bool same = true;
+    for (int c = 0; c < 2; ++c) for (int i = 0; i < a.getNumSamples(); ++i) same &= a.getSample (c, i) == b.getSample (c, i);
+    CHECK (same && a.getMagnitude (0, 0, a.getNumSamples()) > 0.01f);
+}
+
+TEST (host, s07_sources_never_modified_and_e12_state_changes_while_playing)   // T-S07, E-12
+{
+    auto f1 = sdt::writeWav ("s07a.wav", { sdt::noiseBurst (30000, 41) }, 48000, 24);
+    auto f2 = sdt::writeWav ("s07b.wav", { sdt::noiseBurst (30000, 42), sdt::noiseBurst (30000, 43) }, 44100, 16);
+    auto hashOf = [] (const juce::File& f) { return decodeSample (f, false).fileHash; };
+    const auto h1 = hashOf (f1), h2 = hashOf (f2);
+    const auto t1 = f1.getLastModificationTime(), t2 = f2.getLastModificationTime();
+    auto p = makeProc (48000, 128);
+    p->assignFiles ({ f1.getFullPathName(), f2.getFullPathName() }, 0, false);
+    CHECK (p->waitForLoads (10000));
+    juce::MemoryBlock st; p->getStateInformation (st);
+    const auto a0 = sd::rt::allocations.load(), l0 = sd::rt::locks.load();
+    for (int b = 0; b < 300; ++b)
+    {
+        juce::MidiBuffer m; if (b % 3 == 0) { m.addEvent (juce::MidiMessage::noteOn (1, 36 + b % 2, (juce::uint8) 100), 1); }
+        juce::AudioBuffer<float> buf (p->getTotalNumOutputChannels(), 128); buf.clear();
+        { sd::rt::ScopedNonRealtime off; }   // (buffers are allocated outside the realtime scope)
+        p->processBlock (buf, m);
+        // message-thread work between callbacks: edits (start/end, fades, reverse, tune), state set, kit edits
+        if (b % 10 == 0) p->editKit ([b] (Kit& k) { auto& l = k.pads[0].layers[0]; l.start = b * 10; l.end = 20000 + b; l.fadeOutMs = 3; l.reverse = (b / 10) % 2 == 1; l.tuneSemis = b % 5; });
+        if (b % 37 == 0) p->setStateInformation (st.getData(), (int) st.getSize());
+        if (b % 53 == 0) p->editKit ([] (Kit& k) { k.pads[1].chokeGroup = 2; k.pads[0].chokeGroup = 2; });
+    }
+    if (sd::rt::hooksActive())
+    {
+        sdt::note ("allocations", (juce::int64) (sd::rt::allocations.load() - a0)); sdt::note ("locks", (juce::int64) (sd::rt::locks.load() - l0));
+        CHECK (sd::rt::allocations.load() == a0 && sd::rt::locks.load() == l0);
+    }
+    juce::String err; CHECK (p->saveKit (sdt::tempDir().getChildFile ("s07.dudukit"), err));
+    CHECK (hashOf (f1) == h1 && hashOf (f2) == h2 && f1.getLastModificationTime() == t1 && f2.getLastModificationTime() == t2);
+}
+
+TEST (ui, listen_and_learn_headless)   // T-M01, M02, M04, M05, M06, M07, M08 (UI logic driven without a window)
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto p = makeProc();
+    p->editKit ([] (Kit& k) { k.pads[6].notes = { { 36, 0 } }; });   // note 36 shared by pads 1 and 7
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
+    auto* e = dynamic_cast<sdp::Editor*> (ed.get());
+    auto ev = [] (int n, int ch = 1) { ListenEvent x { (std::uint8_t) n, (std::uint8_t) ch, 100, 1 }; return x; };
+    e->selectPad (10); e->clearPinForTests();
+    e->onMidiEvent (ev (40));                                  // pad 5 (note 40)
+    CHECK (e->selectedPad == 4);                               // T-M01
+    CHECK (e->midiStripText().contains ("40 E1 ch1 v100"));     // T-M07: number, name, channel, velocity
+    e->onMidiEvent (ev (36));
+    CHECK (e->selectedPad == 0 && e->midiStripText().contains ("x2"));   // T-M04: shared note -> lowest pad, xN shown
+    e->noteUserInteraction();                                  // T-M02: user is working on the panel
+    e->onMidiEvent (ev (41));
+    CHECK (e->selectedPad == 0);
+    e->clearPinForTests(); e->onMidiEvent (ev (41));
+    CHECK (e->selectedPad == 5);
+    e->onMidiEvent (ev (100));                                 // T-M05: unmapped note
+    CHECK (e->canAssignLast() && e->midiStripText().contains ("unmapped"));
+    e->selectPad (40); e->assignLastNoteToSelected();
+    CHECK (e->kit.pads[40].used && e->kit.pads[40].notes.size() == 1 && e->kit.pads[40].notes[0].note == 100);
+    // T-M06: Learn assigns, advances, and asks Move/Share on a conflict
+    e->selectPad (2); e->startLearn (true);
+    e->onMidiEvent (ev (70, 3));
+    CHECK (e->kit.pads[2].notes[0].note == 70 && e->kit.pads[2].notes[0].channel == 3 && e->selectedPad == 3 && e->isLearning());
+    e->onMidiEvent (ev (36));                                  // used by pads 1 and 7
+    CHECK (e->hasLearnConflict());
+    e->resolveLearnConflict (true);                            // Move
+    CHECK (e->kit.pads[3].notes[0].note == 36 && e->kit.pads[0].notes.empty() && e->kit.pads[6].notes.empty());
+    e->startLearn (false); CHECK (! e->isLearning());
+    p->waitForLoads (5000);
+    CHECK (p->getKit().pads[3].notes[0].note == 36 && p->getKit().pads[2].notes[0].note == 70);
+    // T-M08: no Listen FIFO traffic once the editor is closed
+    ed.reset();
+    juce::AudioBuffer<float> buf (p->getTotalNumOutputChannels(), 256); juce::MidiBuffer m; m.addEvent (juce::MidiMessage::noteOn (1, 40, (juce::uint8) 100), 0);
+    p->processBlock (buf, m);
+    ListenEvent got[4];
+    CHECK (p->engine().readListen (got, 4) == 0);
+}
+
+TEST (host, browse_previous_next_random_sample_in_folder)
+{
+    const auto dir = sdt::tempDir().getChildFile ("browse"); dir.createDirectory();
+    for (int i = 0; i < 4; ++i) sdt::writeWav ("browse_" + juce::String (i) + ".wav", { sdt::noiseBurst (2000, (unsigned) (60 + i)) }, 48000, 16).moveFileTo (dir.getChildFile ("snare " + juce::String (i + 1) + ".wav"));
+    auto p = makeProc();
+    p->assignFiles ({ dir.getChildFile ("snare 2.wav").getFullPathName() }, 0, false);
+    CHECK (p->waitForLoads (5000));
+    p->editKit ([] (Kit& k) { k.pads[0].layers[0].fadeOutMs = 12; k.pads[0].layers[0].end = 500; });
+    CHECK (p->browseSample (0, 0, +1).getFileName() == "snare 3.wav");
+    CHECK (p->browseSample (0, 0, +1).getFileName() == "snare 4.wav");
+    CHECK (p->browseSample (0, 0, +1).getFileName() == "snare 1.wav");   // wraps
+    CHECK (p->browseSample (0, 0, -1).getFileName() == "snare 4.wav");
+    const auto r = p->browseSample (0, 0, 0);
+    CHECK (r.existsAsFile() && r.getFileName() != "snare 4.wav");
+    CHECK (p->waitForLoads (5000));
+    const auto k = p->getKit();
+    CHECK (k.pads[0].layers[0].fadeOutMs == 12 && k.pads[0].layers[0].end == -1 && k.pads[0].name == r.getFileNameWithoutExtension());
+    CHECK (p->getLayerStates()[0][0].status == SampleStatus::Ok);
 }

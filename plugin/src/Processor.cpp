@@ -444,6 +444,28 @@ void Processor::relinkLayer (int pad, int layer, const juce::File& f)
     });
 }
 
+juce::File Processor::browseSample (int pad, int layer, int direction)
+{
+    const Kit k = getKit();
+    if (pad < 0 || pad >= kMaxPads || layer < 0 || layer >= (int) k.pads[(size_t) pad].layers.size()) return {};
+    const juce::File cur (k.pads[(size_t) pad].layers[(size_t) layer].sample.absPath);
+    auto files = cur.getParentDirectory().findChildFiles (juce::File::findFiles, false, "*.wav;*.aif;*.aiff;*.flac");
+    if (files.isEmpty()) return {};
+    std::sort (files.begin(), files.end(), [] (const juce::File& a, const juce::File& b) { return a.getFileName().compareNatural (b.getFileName()) < 0; });
+    int i = files.indexOf (cur);
+    if (direction == 0 && files.size() > 1) { int r; do r = juce::Random::getSystemRandom().nextInt (files.size()); while (r == i); i = r; }
+    else i = i < 0 ? 0 : (i + direction + files.size()) % files.size();
+    const auto next = files[i];
+    editKit ([&] (Kit& kk)
+    {
+        auto& l = kk.pads[(size_t) pad].layers[(size_t) layer];
+        l.sample = SampleRef(); l.sample.absPath = next.getFullPathName();
+        l.start = 0; l.end = -1;   // a different file: the trim no longer applies; fades, gain, tune, velocity stay
+        if (layer == 0) kk.pads[(size_t) pad].name = next.getFileNameWithoutExtension();
+    });
+    return next;
+}
+
 void Processor::acceptChangedAudio (int pad, int layer)
 {
     editKit ([&] (Kit& k)

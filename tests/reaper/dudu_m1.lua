@@ -1,0 +1,241 @@
+-- Sampler Dudu M1 – REAPER job harness (promoted from m0/reaper/dudu_m0.lua). Runs ONLY inside Joao's isolated portable
+-- test REAPER (Documents\SamplerDudu-M0\Reaper). Started by Scripts\__startup.lua when Scripts\dudu_job.txt names a job.
+-- Uses the TEST identity "Sampler Dudu Test" (autoload kit, sub-block timing, stats log) and checks the product
+-- identity "Sampler Dudu" only for scanning, parameters and I/O. Logs: Documents\SamplerDudu-M0\logs.
+local R = reaper
+local WS = os.getenv("USERPROFILE") .. "\\Documents\\SamplerDudu-M0"
+local M1 = WS .. "\\m1"
+local LOGDIR = WS .. "\\logs"
+local PROJ = WS .. "\\projects"
+local JOB = (io.open(R.GetResourcePath() .. "\\Scripts\\dudu_job.txt") or { read = function() return "none" end, close = function() end })
+local job = JOB:read("l") or "none"; if JOB.close then JOB:close() end
+local logf = io.open(LOGDIR .. "\\reaper_m1_" .. (job:gsub("[:,]", "_")) .. ".log", "a")
+local function log(...) local t = { ... } for i = 1, #t do t[i] = tostring(t[i]) end
+  logf:write(os.date("%Y-%m-%dT%H:%M:%S "), string.format("%.3f ", R.time_precise()), table.concat(t, " "), "\n"); logf:flush() end
+-- ISOLATION GUARD: refuse to do anything unless running from the dedicated portable test REAPER.
+do
+  local expect = (WS .. "\\Reaper"):lower()
+  local res = R.GetResourcePath():lower(); local ini = R.get_ini_file():lower()
+  logf:write("ISOLATION resource=" .. res .. " ini=" .. ini .. "\n"); logf:flush()
+  if res ~= expect or ini ~= expect .. "\\reaper.ini" then
+    logf:write("ISOLATION FAIL – aborting without any change\n"); logf:close(); R.Main_OnCommand(40004, 0); return
+  end
+  logf:write("ISOLATION OK\n"); logf:flush()
+end
+local ACT = { QUIT = 40004, RENDER = 42230 }
+local TEST = "VST3:Sampler Dudu Test (DuduTest)"
+local PROD = "VST3:Sampler Dudu (Dudu)"
+
+local function copyfile(a, b) local f = io.open(a, "rb"); local d = f:read("a"); f:close(); f = io.open(b, "wb"); f:write(d); f:close() end
+local function writefile(p, s) local f = io.open(p, "w"); f:write(s); f:close() end
+local function autoload(kitname) copyfile(M1 .. "\\kits\\" .. kitname .. ".dudukit", M1 .. "\\autoload.dudukit"); log("AUTOLOAD", kitname) end
+local function bench(sub) writefile(M1 .. "\\bench.txt", "sub=" .. sub .. "\n"); log("BENCH sub=" .. sub) end
+local function env_info()
+  local _, mode = R.GetAudioDeviceInfo("MODE", ""); local _, bs = R.GetAudioDeviceInfo("BSIZE", ""); local _, sr = R.GetAudioDeviceInfo("SRATE", "")
+  log("ENV reaper=" .. R.GetAppVersion(), "resource=" .. R.GetResourcePath(), "audioMode=" .. tostring(mode), "bsize=" .. tostring(bs), "srate=" .. tostring(sr))
+end
+local function mute_master() local m = R.GetMasterTrack(0); R.SetMediaTrackInfo_Value(m, "D_VOL", 0); R.SetMediaTrackInfo_Value(m, "B_MUTE", 1) end
+local EMPTY = PROJ .. "\\_empty_template.rpp"
+do local f = io.open(EMPTY, "w"); f:write('<REAPER_PROJECT 0.1 "7.86/x64" 0\n  SAMPLERATE 48000 0 0\n>\n'); f:close() end
+local function new_project(sr)
+  R.Main_openProject("noprompt:" .. EMPTY); mute_master()
+  if sr then R.GetSetProjectInfo(0, "PROJECT_SRATE", sr, true); R.GetSetProjectInfo(0, "PROJECT_SRATE_USE", 1, true) end
+end
+local function add_track_fx(name, fxname, nch)
+  local idx = R.CountTracks(0); R.InsertTrackAtIndex(idx, true); local tr = R.GetTrack(0, idx)
+  R.GetSetMediaTrackInfo_String(tr, "P_NAME", name, true)
+  if nch then R.SetMediaTrackInfo_Value(tr, "I_NCHAN", nch) end
+  local fx = R.TrackFX_AddByName(tr, fxname, false, -1)
+  log("ADDFX", name, fxname, "->", fx, "numParams=" .. (fx >= 0 and R.TrackFX_GetNumParams(tr, fx) or -1))
+  return tr, fx
+end
+local function param_by_name(tr, fx, nm)
+  for i = 0, R.TrackFX_GetNumParams(tr, fx) - 1 do local _, n = R.TrackFX_GetParamName(tr, fx, i, ""); if n == nm then return i end end
+end
+local function midi_item(tr, len_s, fill)
+  local item = R.CreateNewMIDIItemInProj(tr, 0, len_s, false); local take = R.GetActiveTake(item); fill(take); R.MIDI_Sort(take); return item, take
+end
+local function ppq(take, t) return R.MIDI_GetPPQPosFromProjTime(take, t) end
+local function note(take, t, len, n, vel) R.MIDI_InsertNote(take, false, false, ppq(take, t), ppq(take, t + len), 0, n, vel, true) end
+local function save(name) local p = PROJ .. "\\" .. name; R.Main_SaveProjectEx(0, p, 0); return p end
+local function render(fname, srate)
+  R.GetSetProjectInfo_String(0, "RENDER_FILE", WS .. "\\renders", true)
+  R.GetSetProjectInfo_String(0, "RENDER_PATTERN", fname, true)
+  R.GetSetProjectInfo_String(0, "RENDER_FORMAT", "ZXZhdxgAAQ==", true)   -- WAV 24-bit
+  R.GetSetProjectInfo(0, "RENDER_BOUNDSFLAG", 1, true); R.GetSetProjectInfo(0, "RENDER_SETTINGS", 0, true)
+  R.GetSetProjectInfo(0, "RENDER_SRATE", srate or 48000, true); R.GetSetProjectInfo(0, "RENDER_CHANNELS", 2, true)
+  os.remove(WS .. "\\renders\\" .. fname .. ".wav")   -- fixed names: remove a previous file so no overwrite prompt appears
+  local m = R.GetMasterTrack(0); R.SetMediaTrackInfo_Value(m, "B_MUTE", 0); R.SetMediaTrackInfo_Value(m, "D_VOL", 1)
+  local t0 = R.time_precise(); R.Main_OnCommand(ACT.RENDER, 0); local dt = R.time_precise() - t0
+  mute_master()
+  log("RENDER", fname, "srate=" .. (srate or 48000), string.format("seconds=%.3f", dt)); return dt
+end
+local co
+local function wait(sec) local t = R.time_precise() + sec; while R.time_precise() < t do coroutine.yield() end end
+local function close_project() R.Main_openProject("noprompt:" .. EMPTY); wait(0.5) end   -- destroys instances: they write FINAL stats
+
+local jobs = {}
+
+-- Scan + identity: product and test bundles load; parameter list, I/O
+function jobs.m1_scan()
+  env_info(); new_project(48000)
+  for _, id in ipairs({ PROD, TEST }) do
+    local tr, fx = add_track_fx("scan", id, 34)
+    if fx >= 0 then
+      local n = R.TrackFX_GetNumParams(tr, fx)
+      for _, i in ipairs({ 0, 1, 2, 3, 4, 5, n - 4, n - 3, n - 2, n - 1 }) do local _, nm = R.TrackFX_GetParamName(tr, fx, i, ""); log("PARAM", i, nm) end
+      local _, inP, outP = R.TrackFX_GetIOSize(tr, fx); log("IOSIZE", id, "in=" .. inP, "out=" .. outP)
+      local _, ident = R.TrackFX_GetNamedConfigParm(tr, fx, "fx_ident"); log("IDENT", id, tostring(ident))
+    end
+  end
+  close_project()
+end
+
+-- T-ID-1: automation and values follow parameter IDs through save/reopen (real 64-pad parameter set)
+function jobs.m1_tid()
+  env_info(); autoload("kitA"); bench(0); new_project(48000)
+  local tr, fx = add_track_fx("tid", TEST, 34)
+  local p5 = param_by_name(tr, fx, "Pad 5 Level"); local p7 = param_by_name(tr, fx, "Pad 7 Tune"); local p3 = param_by_name(tr, fx, "Pad 3 Pan")
+  log("INDEX Pad5Level=" .. tostring(p5), "Pad7Tune=" .. tostring(p7), "Pad3Pan=" .. tostring(p3))
+  local e5 = R.GetFXEnvelope(tr, fx, p5, true); R.InsertEnvelopePoint(e5, 0.0, 0.2, 0, 0, false, true); R.InsertEnvelopePoint(e5, 3.0, 0.8, 0, 0, false, true); R.Envelope_SortPoints(e5)
+  local e7 = R.GetFXEnvelope(tr, fx, p7, true); R.InsertEnvelopePoint(e7, 0.0, 0.5, 0, 0, false, true); R.InsertEnvelopePoint(e7, 3.0, 0.75, 0, 0, false, true); R.Envelope_SortPoints(e7)
+  R.TrackFX_SetParamNormalized(tr, fx, p3, 0.25)
+  midi_item(tr, 4, function(t) for k = 0, 15 do note(t, 0.2 * k, 0.1, 36 + k, 100) end end)
+  local p = save("m1_tid.rpp"); log("SAVED", p)
+  for line in io.lines(p) do if line:find("PARMENV") or line:find("<VST") then log("RPP", line) end end
+  close_project()
+  R.Main_openProject("noprompt:" .. p); log("REOPENED", p)
+  tr = R.GetTrack(0, 0); fx = 0
+  for e = 0, R.CountTrackEnvelopes(tr) - 1 do
+    local env = R.GetTrackEnvelope(tr, e); local _, en = R.GetEnvelopeName(env, ""); local _, fi, pi = R.Envelope_GetParentTrack(env)
+    local _, pn = R.TrackFX_GetParamName(tr, fi, pi, "")
+    log("ENVELOPE", en, "paramIndex=" .. tostring(pi), "paramNameNow=" .. tostring(pn), "points=" .. R.CountEnvelopePoints(env))
+  end
+  local _, pn3 = R.TrackFX_GetParamName(tr, fx, p3, ""); log("VALUE", pn3, string.format("%.3f", R.TrackFX_GetParamNormalized(tr, fx, p3)))
+  close_project()
+end
+
+-- Recall: render, save, change the autoload kit, reopen, render again (state must win; synchronous load before rendering)
+function jobs.m1_recall()
+  env_info(); autoload("kitA"); bench(0); new_project(48000)
+  local tr, fx = add_track_fx("recall", TEST, 34)
+  R.TrackFX_SetParamNormalized(tr, fx, param_by_name(tr, fx, "Pad 1 Level"), 0.6)
+  R.TrackFX_SetParamNormalized(tr, fx, param_by_name(tr, fx, "Pad 3 Tune"), 0.55)
+  midi_item(tr, 8, function(t) for k = 0, 79 do note(t, 0.1 * k, 0.08, 36 + (k * 5) % 16, 60 + (k * 7) % 60) end end)
+  render("m1_recall_A", 48000)
+  local p = save("m1_recall.rpp"); log("SAVED", p)
+  close_project()
+  autoload("kitB")   -- a fresh instance would load kitB; the project state must override it
+  R.Main_openProject("noprompt:" .. p); log("REOPENED", p)
+  render("m1_recall_B", 48000)
+  close_project()
+  autoload("kitA")
+end
+
+-- T-DISC (REAPER): ordinary playback, seeks, loop wraps, stop/start, bypass while playing, bypass while stopped (live
+-- input via the virtual keyboard on an armed, monitored track), offline render
+function jobs.m1_disc()
+  env_info(); autoload("kitA"); bench(0); new_project(48000)
+  local tr, fx = add_track_fx("disc", TEST, 34)
+  midi_item(tr, 40, function(t) for k = 0, 399 do note(t, 0.1 * k, 0.07, 36 + k % 16, 90) end end)
+  local function A(s) log("ACTION", s) end
+  R.SetEditCurPos(0, false, false); R.OnPlayButton(); A("play"); wait(3.0)
+  A("ordinary_end")
+  R.SetEditCurPos(10, false, true); A("seek1"); wait(2.0)
+  R.SetEditCurPos(20, false, true); A("seek2"); wait(2.0)
+  R.GetSet_LoopTimeRange(true, true, 25, 27, false); R.GetSetRepeat(1)
+  R.SetEditCurPos(25, false, true); A("seek3_into_loop"); wait(5.2); A("loop_end")
+  R.GetSetRepeat(0)
+  R.OnStopButton(); A("stop1"); wait(1.0)
+  R.SetEditCurPos(5, false, false); R.OnPlayButton(); A("start2"); wait(2.0)
+  R.OnStopButton(); A("stop2"); wait(0.5)
+  R.OnPlayButton(); A("start3"); wait(2.0)
+  R.TrackFX_SetEnabled(tr, fx, false); A("bypass_playing"); wait(1.0)
+  R.TrackFX_SetEnabled(tr, fx, true); A("unbypass_playing"); wait(2.0)
+  R.OnStopButton(); A("stop3"); wait(1.0)
+  R.SetMediaTrackInfo_Value(tr, "I_RECINPUT", 4096 + (62 << 5)); R.SetMediaTrackInfo_Value(tr, "I_RECMON", 1); R.SetMediaTrackInfo_Value(tr, "I_RECARM", 1)
+  A("armed_vkb"); wait(0.5)
+  R.StuffMIDIMessage(0, 0x90, 36, 100); A("live_note_on"); wait(0.4); R.StuffMIDIMessage(0, 0x80, 36, 0); wait(0.3)
+  R.StuffMIDIMessage(0, 0x90, 41, 100); A("live_note_on_gate"); wait(0.2)
+  R.TrackFX_SetEnabled(tr, fx, false); A("bypass_stopped"); wait(1.0)
+  R.TrackFX_SetEnabled(tr, fx, true); A("unbypass_stopped"); wait(0.5)
+  R.StuffMIDIMessage(0, 0x80, 41, 0); R.StuffMIDIMessage(0, 0x90, 38, 100); A("live_note_after"); wait(0.5)
+  R.SetMediaTrackInfo_Value(tr, "I_RECARM", 0); R.SetMediaTrackInfo_Value(tr, "I_RECMON", 0)
+  render("m1_disc_render", 48000); A("rendered")
+  wait(0.5); close_project()
+end
+
+-- T-PERF-1 / CPU per 64-sample call: 32 pads, 64 voices, 44.1 kHz samples at 48 kHz (sinc path), High and Draft;
+-- then 8 s real-time playback at the device block size (separate measurement: process time vs period while playing)
+local function dense(t, len)
+  for step = 0, math.floor(len * 8) - 1 do for p = 0, 31, 2 do note(t, step / 8 + p * 0.0005, 0.05, 36 + p, 90 + (p % 30)) end end
+end
+function jobs.m1_perf()
+  env_info(); bench(64)
+  for _, k in ipairs({ "kitP", "kitPdraft" }) do
+    autoload(k); new_project(48000)
+    local tr = add_track_fx("perf_" .. k, TEST, 34)
+    midi_item(tr, 20, function(t) dense(t, 20) end)
+    render("m1_perf_" .. k, 48000)
+    close_project()
+  end
+  bench(0); autoload("kitP"); new_project(48000)
+  local tr = add_track_fx("perf_rt", TEST, 34)
+  midi_item(tr, 20, function(t) dense(t, 20) end)
+  R.SetEditCurPos(0, false, false); R.OnPlayButton(); log("ACTION realtime_play"); wait(8.0); R.OnStopButton(); log("ACTION realtime_stop"); wait(0.5)
+  close_project()
+end
+
+-- T-FADE (REAPER): steal bursts (64 pads retriggered together every 50 ms), 1 and 4 instances, 64- and 128-sample
+-- pieces, project rates 44.1 / 48 / 96 kHz
+local function bursts(t, len) for b = 0, math.floor(len / 0.05) - 1 do for p = 0, 63 do note(t, b * 0.05, 0.03, p, 100) end end end
+function jobs.m1_fade()
+  env_info(); autoload("kitF")
+  for _, cfg in ipairs({ { 64, 1, 48000 }, { 64, 4, 48000 }, { 128, 4, 48000 }, { 64, 1, 44100 }, { 64, 1, 96000 } }) do
+    bench(cfg[1]); new_project(cfg[3])
+    for i = 1, cfg[2] do local tr = add_track_fx("fade" .. i, TEST, 34); midi_item(tr, 10, function(t) bursts(t, 10) end) end
+    render(string.format("m1_fade_sub%d_x%d_%d", cfg[1], cfg[2], cfg[3]), cfg[3])
+    close_project()
+  end
+  bench(0); autoload("kitA")
+end
+
+-- T-RAND-1 (REAPER): reproducible random and round robin, renders at 48 kHz (twice), 44.1 kHz and 96 kHz
+function jobs.m1_rand()
+  env_info(); autoload("kitR"); bench(0)
+  local times = {}; local t = 0.2
+  for k = 1, 96 do t = t + (50 + (k * 37) % 450) / 1000; times[k] = t end
+  for _, sr in ipairs({ 48000, 48000, 44100, 96000 }) do
+    new_project(sr)
+    local tr = add_track_fx("rand", TEST, 34)
+    midi_item(tr, times[#times] + 1, function(tk) for k = 1, #times do note(tk, times[k], 0.02, 36, 100); note(tk, times[k], 0.02, 37, 100) end end)
+    render(string.format("m1_rand_%d_%s", sr, os.date("%H%M%S")), sr)
+    close_project(); wait(1.1)
+  end
+  local f = io.open(LOGDIR .. "\\m1_rand_times.txt", "w"); for k = 1, #times do f:write(string.format("%.3f\n", times[k])) end; f:close()
+  autoload("kitA")
+end
+
+function jobs.none() log("no job") end
+
+local function finish()
+  log("JOB DONE", job)
+  local f = io.open(R.GetResourcePath() .. "\\Scripts\\dudu_job.txt", "w"); f:write("none\n"); f:close()
+  logf:close()
+  R.Main_openProject("noprompt:" .. EMPTY)
+  R.Main_OnCommand(ACT.QUIT, 0)
+end
+co = coroutine.create(function()
+  local list = job:match("^suite:(.+)$")
+  local names = {}
+  if list then for name in list:gmatch("[^,]+") do names[#names + 1] = name end else names[1] = job end
+  for _, name in ipairs(names) do
+    log("START job=" .. name)
+    local ok, err = pcall(jobs[name] or jobs.none); if not ok then log("ERROR", name, err) end
+    log("END job=" .. name)
+    R.Main_openProject("noprompt:" .. EMPTY)
+  end
+  finish()
+end)
+local function step() if coroutine.status(co) ~= "dead" then local ok, err = coroutine.resume(co); if not ok then log("COROUTINE ERROR", err); finish() return end R.defer(step) end end
+log("START " .. job); step()

@@ -146,3 +146,19 @@ TEST (audio, sample_store_shares_identical_audio)
     a = {}; b = {};
     CHECK (SampleStore::get().liveCount() <= live);
 }
+
+TEST (audio, metadata_only_change_keeps_identity)   // T-S05
+{
+    auto f = sdt::writeWav ("tagged.wav", { sdt::noiseBurst (4800, 21) }, 48000, 24);
+    const auto before = decodeSample (f);
+    // append a LIST/INFO chunk (as a tagging tool would) and fix the RIFF size
+    juce::MemoryBlock mb; f.loadFileAsData (mb);
+    const char info[] = "LIST\x12\0\0\0INFOINAM\x06\0\0\0Snare\0";
+    mb.append (info, sizeof (info) - 1);
+    const auto riff = (juce::uint32) (mb.getSize() - 8);
+    std::memcpy ((char*) mb.getData() + 4, &riff, 4);
+    f.replaceWithData (mb.getData(), mb.getSize());
+    const auto after = decodeSample (f);
+    CHECK (after.status == SampleStatus::Ok);
+    CHECK (after.fp.digest == before.fp.digest && after.fileHash != before.fileHash);
+}

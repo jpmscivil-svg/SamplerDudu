@@ -275,3 +275,84 @@ TEST (engine, sub_block_event_range_matches_small_blocks)
     const auto a = render (false), b = render (true);
     CHECK (a.size() == b.size() && a == b);
 }
+
+TEST (engine, e01_sample_accurate_trigger_every_block_size)   // E-01
+{
+    int checked = 0, wrong = 0;
+    for (int bs = 1; bs <= 1024; bs = bs < 64 ? bs + 1 : bs * 2 + (bs % 3))
+    {
+        sdt::Harness h (48000, bs);
+        auto k = sdt::kitWithPads (1);
+        h.engine.publish (sdt::snap (k, { { dc (64, 0.5f) } }));
+        const int target = 3 * bs + (bs > 1 ? bs / 2 : 0);   // absolute sample of the note
+        for (int pos = 0; pos < target + 2 * bs + 64;)
+        {
+            if (target >= pos && target < pos + bs) h.noteOn (36, 100, target - pos);
+            h.runBlock(); pos += bs;
+        }
+        ++checked; if (firstNonZero (h.outL) != (size_t) target) ++wrong;
+        if (bs > 1024) break;
+    }
+    sdt::note ("blockSizesChecked", checked);
+    CHECK (wrong == 0);
+}
+
+TEST (engine, e03_steal_and_choke_steps_bounded_by_the_fade)   // E-03 (click detector threshold fixed in advance)
+{
+    for (int budget : { 64, 0 })   // 0 forces the 0.5 ms shortened fade on every tracker
+    {
+        EngineConfig cfg; cfg.trackerBudgetVoices = budget;
+        sdt::Harness h (48000, 64, cfg);
+        auto k = sdt::kitWithPads (2);
+        k.pads[0].polyLimit = 1; k.pads[0].velSens = 0;
+        h.engine.publish (sdt::snap (k, { { dc (48000, 0.5f) }, { dc (10, 0.0f) } }));
+        h.noteOn (36); h.run (640);
+        k.pads[0].layers[0] = k.pads[0].layers[0];
+        h.engine.publish (sdt::snap (k, { { dc (48000, 0.0f) }, { dc (10, 0.0f) } }));   // the new hit is silent: only the fade is heard
+        h.runBlock();
+        h.noteOn (36, 100, 17); h.run (640);
+        const float allowed = 0.5f / (budget == 0 ? 24.0f : 240.0f) * 1.001f + 1e-6f;
+        float maxStep = 0; for (size_t i = 1; i < h.outL.size(); ++i) maxStep = std::max (maxStep, std::abs (h.outL[i] - h.outL[i - 1]));
+        sdt::note ("maxStep_budget" + juce::String (budget), maxStep);
+        CHECK (maxStep <= allowed);
+        CHECK (h.outL.back() == 0.0f);
+    }
+}
+
+TEST (engine, e04_global_and_per_pad_limits_under_burst)   // E-04
+{
+    sdt::Harness h (48000, 64);
+    auto k = sdt::kitWithPads (64); k.maxVoices = 64;
+    std::vector<std::vector<std::shared_ptr<const SampleData>>> s;
+    for (int i = 0; i < 64; ++i) { k.pads[(size_t) i].polyLimit = 2; k.pads[(size_t) i].notes = { { i, 0 } }; s.push_back ({ dc (48000) }); }
+    h.engine.publish (sdt::snap (k, s));
+    int maxV = 0;
+    for (int r = 0; r < 6; ++r) { for (int i = 0; i < 64; ++i) h.noteOn (i, 100, r % 64); h.runBlock(); maxV = std::max (maxV, h.engine.activeVoices()); }
+    sdt::note ("maxVoices", maxV); sdt::note ("steals", (juce::int64) h.engine.stats().steals.load());
+    CHECK (maxV == 64);
+    CHECK (h.engine.stats().hardCuts.load() == 0);
+}
+
+TEST (engine, e10_pitch_within_one_cent_across_rates)   // E-10
+{
+    double worstCents = 0;
+    for (double host : { 44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0 })
+        for (double src : { 44100.0, 48000.0, 96000.0 })
+            for (float tune : { 0.0f, 7.0f, -5.0f })
+            {
+                sdt::Harness h (host, 512);
+                h.params.pad[0].tune = tune;
+                auto k = sdt::kitWithPads (1);
+                h.engine.publish (sdt::snap (k, { { sdt::makeData (sdt::sine ((int) (src * 3), 1000.0, src, 0.5f), {}, src) } }));
+                h.noteOn (36, 127); h.run ((int) host);
+                // frequency from interpolated zero crossings over the steady part
+                const auto& x = h.outL; std::vector<double> zc;
+                for (size_t i = (size_t) (host * 0.05); i + 1 < (size_t) (host * 0.95); ++i)
+                    if (x[i] <= 0 && x[i + 1] > 0) zc.push_back ((double) i + (double) x[i] / ((double) x[i] - (double) x[i + 1]));
+                const double f = (zc.size() - 1) / ((zc.back() - zc.front()) / host);
+                const double expect = 1000.0 * std::pow (2.0, tune / 12.0);
+                worstCents = std::max (worstCents, std::abs (1200.0 * std::log2 (f / expect)));
+            }
+    sdt::note ("worstCents", worstCents);
+    CHECK (worstCents <= 1.0);
+}

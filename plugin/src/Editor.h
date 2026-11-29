@@ -97,6 +97,17 @@ public:
     int padStatus (int pad) const;                 // 0 ok/empty, 1 changed/unverified, 2 missing/unreadable
     static juce::String noteName (int n);
     void refreshForShots() { refreshFromProcessor(); }
+    // MIDI Listen / Learn (spec 07 §7, tests T-M01…M08). Public so the headless UI harness can drive them.
+    void onMidiEvent (const sd::ListenEvent& e);
+    void startLearn (bool on);
+    void resolveLearnConflict (bool move);
+    void assignLastNoteToSelected();
+    void noteUserInteraction() { lastInteractionMs = juce::Time::getMillisecondCounterHiRes(); }
+    void clearPinForTests() { lastInteractionMs = 0; }
+    bool isLearning() const { return learnPad >= 0; }
+    bool hasLearnConflict() const { return conflictNote >= 0; }
+    bool canAssignLast() const { return lastUnmapped >= 0; }
+    juce::String midiStripText() const { return midiLog.getText(); }
     void showLoadDialog();
     void showSaveDialog (bool saveAs);
 
@@ -140,6 +151,11 @@ private:
     juce::ComboBox playMode, layerMode, randomMode, chokeBox, polyBox, outputBox, noteBox, chanBox;
     juce::Label lPlay, lLayerMode, lRandom, lChoke, lPoly, lOutput, lNote, lChan;
     juce::TextButton bLearn { "Learn" };
+    juce::TextButton bPrev { "<" }, bNext { ">" }, bRand { "?" };
+    juce::TextButton bAssign { "Assign to pad" }, bMove { "Move" }, bShare { "Share" };
+    double lastInteractionMs = 0, learnArmedMs = 0;
+    int lastUnmapped = -1, lastUnmappedCh = 0, conflictNote = -1, conflictCh = 0;
+    void mouseDown (const juce::MouseEvent&) override { noteUserInteraction(); }
     // MIDI strip
     juce::ToggleButton tListen { "Listen" };
     juce::Label midiLog, message;

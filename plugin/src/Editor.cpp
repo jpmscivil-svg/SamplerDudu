@@ -232,7 +232,18 @@ void Waveform::paint (juce::Graphics& g)
     if (data == nullptr || ed.selectedLayer >= (int) pd.layers.size())
     {
         g.setColour (Theme::dim()); g.setFont (juce::Font (juce::FontOptions (12.0f)));
-        g.drawText (pd.layers.empty() ? "Drop an audio file on a pad (Shift+drop adds layers)" : "Sample not loaded", getLocalBounds(), juce::Justification::centred);
+        juce::String why = "Drop an audio file on a pad (Shift+drop adds layers)";
+        if (ed.selectedLayer < (int) pd.layers.size())
+        {
+            why = juce::File (pd.layers[(size_t) ed.selectedLayer].sample.absPath).getFileName() + " – not loaded";
+            if ((size_t) ed.selectedPad < ed.states.size() && (size_t) ed.selectedLayer < ed.states[(size_t) ed.selectedPad].size())
+            {
+                const auto& st = ed.states[(size_t) ed.selectedPad][(size_t) ed.selectedLayer];
+                why = juce::File (pd.layers[(size_t) ed.selectedLayer].sample.absPath).getFileName() + ": " + statusText (st.status) + (st.message.isNotEmpty() ? "\n" + st.message : juce::String());
+            }
+            g.setColour (Theme::warn());
+        }
+        g.drawFittedText (why, getLocalBounds().reduced (12), juce::Justification::centred, 3);
         return;
     }
     const auto& l = pd.layers[(size_t) ed.selectedLayer];
@@ -432,8 +443,18 @@ Editor::Editor (Processor& owner) : juce::AudioProcessorEditor (owner), proc (ow
     combo (chanBox, lChan, "CHANNEL"); chanBox.addItem ("Any", 1); for (int c = 1; c <= 16; ++c) chanBox.addItem (juce::String (c), c + 1);
     chanBox.onChange = [this] { if (refreshing) return; const int c = chanBox.getSelectedId() - 1; edit ([c] (Pad& p) { if (p.notes.empty()) p.notes.push_back ({ 36, c }); else p.notes[0].channel = c; }); };
     add (bLearn); bLearn.setClickingTogglesState (true);
-    bLearn.onClick = [this] { learnPad = bLearn.getToggleState() ? selectedPad : -1; message.setText (learnPad >= 0 ? "Learn: play a note to assign it to pad " + juce::String (learnPad + 1) : "", juce::dontSendNotification); };
+    bLearn.onClick = [this] { startLearn (bLearn.getToggleState()); };
 
+    for (auto* b : { &bPrev, &bNext, &bRand }) add (*b);
+    bPrev.setTooltip ("Previous sample in this folder"); bNext.setTooltip ("Next sample in this folder"); bRand.setTooltip ("Random sample from this folder");
+    bPrev.onClick = [this] { proc.browseSample (selectedPad, selectedLayer, -1); };
+    bNext.onClick = [this] { proc.browseSample (selectedPad, selectedLayer, +1); };
+    bRand.onClick = [this] { proc.browseSample (selectedPad, selectedLayer, 0); };
+    for (auto* b : { &bAssign, &bMove, &bShare }) { add (*b); b->setVisible (false); }
+    bAssign.onClick = [this] { assignLastNoteToSelected(); };
+    bMove.onClick = [this] { resolveLearnConflict (true); };
+    bShare.onClick = [this] { resolveLearnConflict (false); };
+    root->addMouseListener (this, true);   // any click or drag pins the selection (T-M02)
     add (tListen); tListen.setToggleState (true, juce::dontSendNotification);
     add (midiLog); setupLabel (midiLog, "MIDI: waiting for notes", 11.5f);
     add (message); setupLabel (message, "", 11.5f, Theme::warn()); message.setJustificationType (juce::Justification::centredRight);
@@ -502,8 +523,11 @@ void Editor::resized()
     // strip
     auto st = stripArea.reduced (12, 7);
     tListen.setBounds (st.removeFromLeft (64)); st.removeFromLeft (10);
-    midiLog.setBounds (st.removeFromLeft (330)); st.removeFromLeft (8);
-    stats.setBounds (st.removeFromLeft (200));
+    midiLog.setBounds (st.removeFromLeft (330)); st.removeFromLeft (6);
+    auto act = st.removeFromLeft (190);
+    bAssign.setBounds (act.removeFromLeft (110)); 
+    bMove.setBounds (bAssign.getBounds().withWidth (60)); bShare.setBounds (bMove.getBounds().translated (64, 0));
+    stats.setBounds (st.removeFromLeft (190));
     message.setBounds (st);
 }
 
@@ -526,6 +550,9 @@ void Editor::layoutPadPanel (juce::Rectangle<int> r)
     r.removeFromTop (6);
     auto lr = r.removeFromTop (72);
     auto lb = lr.removeFromRight (92);
+    auto br = lr.removeFromLeft (24);
+    for (auto* b : { &bPrev, &bNext, &bRand }) { b->setBounds (br.removeFromTop (23)); br.removeFromTop (1); }
+    lr.removeFromLeft (4);
     layerList.setBounds (lr.withTrimmedRight (6));
     for (auto* b : { &bAddLayer, &bRemoveLayer, &bLocate, &bAccept }) { b->setBounds (lb.removeFromTop (17)); lb.removeFromTop (1); }
     r.removeFromTop (6);
@@ -583,8 +610,8 @@ void Editor::refreshFromProcessor()
     juce::String m;
     if (! rep.ok) m << "Could not load state: " << rep.fatal << "   ";
     if (proc.isReadOnlyKit()) m << "Kit from a newer version: read-only (use Save As)   ";
-    if (missing > 0) m << missing << " pad(s) with missing samples – use Locate or Find missing   ";
-    if (changed > 0) m << changed << " pad(s) whose audio changed on disk – Accept or Locate   ";
+    if (missing > 0) m << missing << (missing == 1 ? " pad missing samples" : " pads missing samples") << " (Locate / Find missing)   ";
+    if (changed > 0) m << changed << (changed == 1 ? " pad changed on disk" : " pads changed on disk") << " (Accept / Locate)   ";
     if (m.isEmpty() && rep.padErrors.size() > 0) m << rep.padErrors[0];
     message.setText (m.trim(), juce::dontSendNotification);
     grid.repaint(); repaint();
@@ -627,6 +654,7 @@ void Editor::refreshPadControls()
         c->setEnabled (hasLayer);
     LayerState st;
     if ((size_t) selectedPad < states.size() && (size_t) selectedLayer < states[(size_t) selectedPad].size()) st = states[(size_t) selectedPad][(size_t) selectedLayer];
+    for (auto* b : { &bPrev, &bNext, &bRand }) b->setEnabled (hasLayer);
     bLocate.setEnabled (hasLayer); bAccept.setEnabled (hasLayer && st.status == SampleStatus::Changed);
     sA.setValue (p.env.attackMs, juce::dontSendNotification); sH.setValue (p.env.holdMs, juce::dontSendNotification);
     sD.setValue (p.env.decayMs, juce::dontSendNotification); sS.setValue (p.env.sustain, juce::dontSendNotification); sR.setValue (p.env.releaseMs, juce::dontSendNotification);
@@ -660,6 +688,7 @@ void Editor::selectLayer (int l) { if (l == selectedLayer) return; selectedLayer
 
 void Editor::edit (const std::function<void (Pad&)>& f)
 {
+    noteUserInteraction();
     const int p = selectedPad;
     auto apply = [p, f] (Kit& k) { auto& pd = k.pads[(size_t) p]; if (! pd.used) { pd.used = true; if (pd.notes.empty()) pd.notes.push_back ({ juce::jmin (127, 36 + p), 0 }); } f (pd); };
     apply (kit);
@@ -727,6 +756,89 @@ void Editor::showSaveDialog (bool saveAs)
     });
 }
 
+void Editor::onMidiEvent (const ListenEvent& e)
+{
+    if (! e.isOn) return;
+    // pads mapped to this note/channel
+    juce::Array<int> pads;
+    for (int p = 0; p < kMaxPads; ++p)
+        if (kit.pads[(size_t) p].used)
+            for (auto& nm : kit.pads[(size_t) p].notes)
+                if (nm.note == e.note && (nm.channel == 0 || nm.channel == e.channel)) { pads.add (p); break; }
+    juce::String entry = juce::String (e.note) + " " + noteName (e.note) + " ch" + juce::String (e.channel) + " v" + juce::String (e.velocity);
+    if (pads.size() > 1) entry << " x" << pads.size();
+    if (pads.isEmpty()) entry << " (unmapped)";
+    recentNotes.insert (0, entry);
+    if (recentNotes.size() > 5) recentNotes.removeRange (5, 100);
+    midiLog.setText ("MIDI  " + recentNotes.joinIntoString ("   "), juce::dontSendNotification);
+    if (learnPad >= 0)
+    {
+        const int other = pads.isEmpty() ? -1 : (pads[0] == learnPad && pads.size() > 1 ? pads[1] : pads[0]);
+        if (other >= 0 && other != learnPad)
+        {   // T-M06: the note is already used by another pad – ask Move or Share
+            conflictNote = e.note; conflictCh = e.channel;
+            message.setText (noteName (e.note) + " is used by pad " + juce::String (other + 1) + ": Move it to pad " + juce::String (learnPad + 1) + " or Share?", juce::dontSendNotification);
+            bMove.setVisible (true); bShare.setVisible (true); bAssign.setVisible (false);
+            return;
+        }
+        conflictNote = e.note; conflictCh = e.channel;
+        resolveLearnConflict (false);
+        return;
+    }
+    lastUnmapped = pads.isEmpty() ? e.note : -1; lastUnmappedCh = e.channel;
+    bAssign.setVisible (pads.isEmpty()); bMove.setVisible (false); bShare.setVisible (false);
+    if (pads.isEmpty()) bAssign.setButtonText ("Assign to pad " + juce::String (selectedPad + 1));
+    // T-M01/M02/M04: Listen follows the lowest mapped pad unless the user is working on the panel (pinning, 1 s)
+    const bool pinned = juce::ModifierKeys::currentModifiers.isAnyMouseButtonDown()
+                        || juce::Time::getMillisecondCounterHiRes() - lastInteractionMs < 1000.0
+                        || padName.isBeingEdited() || kitName.isBeingEdited();
+    if (tListen.getToggleState() && ! pads.isEmpty() && ! pinned && pads[0] != selectedPad) selectPad (pads[0]);
+}
+
+void Editor::startLearn (bool on)
+{
+    learnPad = on ? selectedPad : -1;
+    learnArmedMs = juce::Time::getMillisecondCounterHiRes();
+    conflictNote = -1; bMove.setVisible (false); bShare.setVisible (false);
+    bLearn.setToggleState (on, juce::dontSendNotification);
+    message.setText (on ? "Learn: play a note for pad " + juce::String (learnPad + 1) + " (then the next pad; click Learn to stop)" : "", juce::dontSendNotification);
+}
+
+void Editor::resolveLearnConflict (bool move)
+{
+    if (learnPad < 0 || conflictNote < 0) return;
+    const int note = conflictNote, ch = conflictCh, lp = learnPad;
+    auto apply = [note, ch, lp, move] (Kit& k)
+    {
+        if (move)
+            for (int p = 0; p < kMaxPads; ++p)
+                if (p != lp) { auto& ns = k.pads[(size_t) p].notes; ns.erase (std::remove_if (ns.begin(), ns.end(), [&] (const NoteMap& m) { return m.note == note; }), ns.end()); }
+        auto& pd = k.pads[(size_t) lp];
+        if (! pd.used) pd.used = true;
+        pd.notes = { { note, ch } };
+    };
+    apply (kit);
+    proc.editKit (apply);
+    conflictNote = -1; bMove.setVisible (false); bShare.setVisible (false);
+    // the Learn sequence advances to the next pad and stays armed (T-M06)
+    const int next = (lp + 1) % kit.layout;
+    selectPad (next);
+    learnPad = next; learnArmedMs = juce::Time::getMillisecondCounterHiRes();
+    message.setText ("Pad " + juce::String (lp + 1) + " plays " + noteName (note) + " ch" + juce::String (ch) + ".  Learn: next pad " + juce::String (next + 1), juce::dontSendNotification);
+    grid.repaint();
+}
+
+void Editor::assignLastNoteToSelected()
+{
+    if (lastUnmapped < 0) return;
+    const int note = lastUnmapped, ch = lastUnmappedCh, p = selectedPad;
+    auto apply = [note, ch, p] (Kit& k) { auto& pd = k.pads[(size_t) p]; if (! pd.used) pd.used = true; pd.notes = { { note, ch } }; };
+    apply (kit); proc.editKit (apply);
+    lastUnmapped = -1; bAssign.setVisible (false);
+    message.setText ("Pad " + juce::String (p + 1) + " plays " + noteName (note), juce::dontSendNotification);
+    refreshPadControls(); grid.repaint();
+}
+
 void Editor::timerCallback()
 {
     bool any = false;
@@ -739,25 +851,8 @@ void Editor::timerCallback()
     if (any) grid.repaint();
     ListenEvent ev[64];
     const int n = proc.engine().readListen (ev, 64);
-    for (int i = 0; i < n; ++i)
-    {
-        if (! ev[i].isOn) continue;
-        recentNotes.insert (0, noteName (ev[i].note) + " ch" + juce::String (ev[i].channel) + " v" + juce::String (ev[i].velocity));
-        if (recentNotes.size() > 6) recentNotes.removeRange (6, 100);
-        if (learnPad >= 0)
-        {
-            const int note = ev[i].note, ch = ev[i].channel, lp = learnPad;
-            proc.editKit ([note, ch, lp] (Kit& k) { auto& pd = k.pads[(size_t) lp]; if (! pd.used) pd.used = true; pd.notes = { { note, ch } }; });
-            message.setText ("Pad " + juce::String (lp + 1) + " now plays on " + noteName (note) + " ch" + juce::String (ch), juce::dontSendNotification);
-            learnPad = -1; bLearn.setToggleState (false, juce::dontSendNotification);
-        }
-        else if (tListen.getToggleState())
-            for (int p = 0; p < kit.layout; ++p)
-                for (auto& nm : kit.pads[(size_t) p].notes)
-                    if (kit.pads[(size_t) p].used && nm.note == ev[i].note && (nm.channel == 0 || nm.channel == ev[i].channel) && p != selectedPad) { selectPad (p); goto selected; }
-    selected:;
-    }
-    if (n > 0) midiLog.setText ("MIDI  " + recentNotes.joinIntoString ("   "), juce::dontSendNotification);
+    for (int i = 0; i < n; ++i) onMidiEvent (ev[i]);
+    if (learnPad >= 0 && juce::Time::getMillisecondCounterHiRes() - learnArmedMs > 10000.0) startLearn (false);   // T-M06 timeout
     if (++tick % 10 == 0)
     {
         const auto& cs = proc.callbackStats();

@@ -65,6 +65,7 @@ public:
     bool saveKit (const juce::File& f, juce::String& error);
     void assignFiles (const juce::StringArray& files, int pad, bool asLayers);
     void relinkLayer (int pad, int layer, const juce::File& f);
+    juce::File browseSample (int pad, int layer, int direction);         // -1 previous, +1 next, 0 random file in the same folder
     void acceptChangedAudio (int pad, int layer);
     void setSearchFolders (const juce::StringArray& folders);
     juce::StringArray getSearchFolders() const;
