@@ -78,6 +78,14 @@ private:
     juce::Label title;
     juce::TextButton bAdd { "+ Add" }, bRemove { "Remove" }, bUp { "Up" }, bDown { "Down" }, bOn { "On" };
     juce::TextButton bLoad { "Load .dudufx" }, bSave { "Save .dudufx" };
+    // pad target: VOICE section (per-voice filter, pitch envelope, selected layer's crossfade / probability)
+    juce::ComboBox filterType;
+    juce::Slider cutoff, res, penvAmt, penvA, penvD, xfLo, xfHi, prob;
+    juce::OwnedArray<juce::Label> voiceLabels;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> cutoffAtt;
+    juce::Rectangle<int> voiceArea;
+    void editPad (const std::function<void (sd::Pad&)>& f);
+    void editLayer (const std::function<void (sd::Layer&)>& f);
     juce::OwnedArray<juce::TextButton> slotButtons;
     juce::OwnedArray<juce::Slider> knobs;
     juce::OwnedArray<juce::Label> knobLabels;

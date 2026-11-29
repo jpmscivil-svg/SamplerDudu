@@ -427,6 +427,27 @@ FxPanel::FxPanel (Editor& e) : ed (e)
         chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting, [this] (const juce::FileChooser& fc)
         { if (fc.getResult() != juce::File()) { juce::String err; ed.proc.saveFxPreset (index, fc.getResult().withFileExtension ("dudufx"), err); } });
     };
+    // VOICE section
+    addAndMakeVisible (filterType); filterType.addItem ("Filter off", 1); filterType.addItem ("Low-pass 12 dB", 2); filterType.addItem ("High-pass 12 dB", 3);
+    filterType.onChange = [this] { if (refreshing) return; const auto t = (FilterType) (filterType.getSelectedId() - 1); editPad ([t] (Pad& p) { p.filter.type = t; }); };
+    auto knob = [this] (juce::Slider& s, const char* label, double lo, double hi, double mid, const char* suffix, std::function<void (double)> set)
+    {
+        s.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag); s.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 62, 16);
+        if (set) { s.setRange (lo, hi, 0.0); if (mid > lo && mid < hi) s.setSkewFactorFromMidPoint (mid); s.setTextValueSuffix (suffix); s.setNumDecimalPlacesToDisplay (1);
+                   s.onDragEnd = [this, &s, set] { set (s.getValue()); }; s.onValueChange = [this, &s, set] { if (! refreshing && ! s.isMouseButtonDown()) set (s.getValue()); }; }
+        addAndMakeVisible (s);
+        auto* l = voiceLabels.add (new juce::Label ({}, label)); l->setFont (juce::Font (juce::FontOptions (10.0f))); l->setJustificationType (juce::Justification::centred);
+        l->setColour (juce::Label::textColourId, Theme::dim()); addAndMakeVisible (*l);
+    };
+    knob (cutoff, "Cutoff", 0, 0, 0, "", {});   // range, skew and value come from the automatable parameter (attachment)
+    knob (res, "Resonance", 0.0, 1.0, 0.0, "", [this] (double v) { editPad ([v] (Pad& p) { p.filter.resonance = v; }); });
+    knob (penvAmt, "Pitch env (st)", -24.0, 24.0, 0.0, " st", [this] (double v) { editPad ([v] (Pad& p) { p.pitchEnv.amountSemis = v; }); });
+    knob (penvA, "Env attack", 0.0, 500.0, 20.0, " ms", [this] (double v) { editPad ([v] (Pad& p) { p.pitchEnv.attackMs = v; }); });
+    knob (penvD, "Env decay", 0.0, 2000.0, 100.0, " ms", [this] (double v) { editPad ([v] (Pad& p) { p.pitchEnv.decayMs = v; }); });
+    knob (xfLo, "Layer xfade low", 0.0, 60.0, 0.0, "", [this] (double v) { editLayer ([v] (Layer& l) { l.velFadeLo = (int) v; }); });
+    knob (xfHi, "Layer xfade high", 0.0, 60.0, 0.0, "", [this] (double v) { editLayer ([v] (Layer& l) { l.velFadeHi = (int) v; }); });
+    knob (prob, "Layer chance %", 0.0, 100.0, 0.0, " %", [this] (double v) { editLayer ([v] (Layer& l) { l.probability = v / 100.0; }); });
+    for (auto* s : { &xfLo, &xfHi }) { s->setNumDecimalPlacesToDisplay (0); s->setRange (0.0, 60.0, 1.0); }
     bLoad.onClick = [this]
     {
         chooser = std::make_unique<juce::FileChooser> ("Load processing preset", ed.proc.userDataDir().getChildFile ("Presets"), "*.dudufx");
@@ -439,7 +460,21 @@ FxPanel::FxPanel (Editor& e) : ed (e)
     };
 }
 
-void FxPanel::setTarget (Target t, int i) { target = t; index = i; selectedSlot = 0; refresh(); }
+void FxPanel::setTarget (Target t, int i)
+{
+    target = t; index = i; selectedSlot = 0;
+    cutoffAtt.reset();
+    if (t == Target::Pad && i >= 0 && i < kV1Pads) cutoffAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (ed.proc.params(), padParamId (i, "cutoff"), cutoff);
+    refresh();
+}
+
+void FxPanel::editPad (const std::function<void (Pad&)>& f) { if (target != Target::Pad) return; const int i = index; ed.proc.editKit ([&] (Kit& k) { f (k.pads[(size_t) i]); }); }
+void FxPanel::editLayer (const std::function<void (Layer&)>& f)
+{
+    if (target != Target::Pad) return;
+    const int i = index, l = ed.selectedLayer;
+    ed.proc.editKit ([&] (Kit& k) { if (l >= 0 && l < (int) k.pads[(size_t) i].layers.size()) f (k.pads[(size_t) i].layers[(size_t) l]); });
+}
 
 const std::vector<Slot>* FxPanel::chain() const
 {
@@ -519,6 +554,26 @@ void FxPanel::refresh()
         bOn.setButtonText (selectedSlot < (int) c->size() && ! (*c)[(size_t) selectedSlot].enabled ? "Off" : "On");
     }
     bSave.setEnabled (target == Target::Pad);
+    const bool padT = target == Target::Pad && index >= 0 && index < kMaxPads;
+    for (auto* c : std::initializer_list<juce::Component*> { &filterType, &cutoff, &res, &penvAmt, &penvA, &penvD, &xfLo, &xfHi, &prob }) c->setVisible (padT);
+    for (auto* l : voiceLabels) l->setVisible (padT);
+    if (padT)
+    {
+        const auto& p = ed.kit.pads[(size_t) index];
+        filterType.setSelectedId ((int) p.filter.type + 1, juce::dontSendNotification);
+        res.setValue (p.filter.resonance, juce::dontSendNotification);
+        penvAmt.setValue (p.pitchEnv.amountSemis, juce::dontSendNotification); penvA.setValue (p.pitchEnv.attackMs, juce::dontSendNotification); penvD.setValue (p.pitchEnv.decayMs, juce::dontSendNotification);
+        const bool hasLayer = ed.selectedLayer >= 0 && ed.selectedLayer < (int) p.layers.size();
+        for (auto* s : { &xfLo, &xfHi, &prob }) s->setEnabled (hasLayer);
+        if (hasLayer)
+        {
+            const auto& l = p.layers[(size_t) ed.selectedLayer];
+            xfLo.setValue (l.velFadeLo, juce::dontSendNotification); xfHi.setValue (l.velFadeHi, juce::dontSendNotification); prob.setValue (l.probability * 100.0, juce::dontSendNotification);
+        }
+        voiceLabels[5]->setText ("L" + juce::String (ed.selectedLayer + 1) + " xfade low", juce::dontSendNotification);
+        voiceLabels[6]->setText ("L" + juce::String (ed.selectedLayer + 1) + " xfade high", juce::dontSendNotification);
+        voiceLabels[7]->setText ("L" + juce::String (ed.selectedLayer + 1) + " chance %", juce::dontSendNotification);
+    }
     for (auto* b : { &bRemove, &bUp, &bDown, &bOn }) b->setEnabled (c != nullptr && ! c->empty());
     resized();
     refreshing = false;
@@ -528,6 +583,11 @@ void FxPanel::refresh()
 void FxPanel::paint (juce::Graphics& g)
 {
     g.setColour (Theme::panel()); g.fillRoundedRectangle (getLocalBounds().toFloat(), 8.0f);
+    if (! voiceArea.isEmpty())
+    {
+        g.setColour (Theme::line()); g.drawVerticalLine (voiceArea.getX() - 2, (float) voiceArea.getY(), (float) voiceArea.getBottom());
+        g.setColour (Theme::dim()); small (g, 10.0f, true); g.drawText ("VOICE (per voice, before the chain)", voiceArea.getX() + 8, voiceArea.getY(), 300, 14, juce::Justification::left);
+    }
     if (auto* c = chain(); c != nullptr && c->empty())
     { g.setColour (Theme::dim()); small (g, 12.0f); g.drawText ("No processing. \"+ Add\" inserts a block (an empty chain costs nothing).", getLocalBounds().withTrimmedTop (70), juce::Justification::centredTop); }
 }
@@ -541,6 +601,20 @@ void FxPanel::resized()
     bLoad.setBounds (top.removeFromRight (96)); top.removeFromRight (10);
     for (auto* b : { &bOn, &bDown, &bUp, &bRemove, &bAdd }) { b->setBounds (top.removeFromRight (b == &bRemove ? 64 : 48)); top.removeFromRight (4); }
     r.removeFromTop (6);
+    voiceArea = target == Target::Pad ? r.removeFromRight (330) : juce::Rectangle<int>();
+    if (! voiceArea.isEmpty())
+    {
+        auto v = voiceArea.reduced (8, 0);
+        v.removeFromTop (16);
+        filterType.setBounds (v.removeFromTop (24).removeFromLeft (150)); v.removeFromTop (4);
+        juce::Slider* ks[] = { &cutoff, &res, &penvAmt, &penvA, &penvD, &xfLo, &xfHi, &prob };
+        const int kw = v.getWidth() / 4, kh = 78;
+        for (int i = 0; i < 8; ++i)
+        {
+            const auto c = juce::Rectangle<int> (v.getX() + (i % 4) * kw, v.getY() + (i / 4) * kh, kw, kh);
+            voiceLabels[i]->setBounds (c.withHeight (14)); ks[i]->setBounds (c.withTrimmedTop (14).reduced (2, 0));
+        }
+    }
     auto slots = r.removeFromLeft (170);
     for (auto* b : slotButtons) { b->setBounds (slots.removeFromTop (24)); slots.removeFromTop (3); }
     r.removeFromLeft (10);

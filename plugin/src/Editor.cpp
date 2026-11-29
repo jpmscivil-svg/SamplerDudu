@@ -156,7 +156,12 @@ void PadGrid::paint (juce::Graphics& g)
         if (! p.notes.empty()) info << "  " << Editor::noteName (p.notes[0].note) << (p.notes[0].channel > 0 ? " ch" + juce::String (p.notes[0].channel) : juce::String());
         g.drawText (info, inner.removeFromBottom (small ? 12.0f : 14.0f).toNearestInt(), juce::Justification::centredLeft);
         juce::String tags;
-        if (p.output > 0) tags << "OUT " << (p.output + 1) << (ed.proc.isOutputEnabled (p.output) ? "  " : " OFF (silent)  ");   // GPT-M1-09
+        if (p.bus >= 0 && ed.kit.buses[(size_t) p.bus].used)   // beta: routed into a bus – show the bus, and its output if that is off
+        {
+            const auto& bu = ed.kit.buses[(size_t) p.bus];
+            tags << (bu.name.isNotEmpty() ? bu.name.toUpperCase().substring (0, 10) : "BUS " + juce::String (p.bus + 1)) << (ed.proc.isOutputEnabled (bu.output) ? "  " : " OFF (silent)  ");
+        }
+        else if (p.output > 0) tags << "OUT " << (p.output + 1) << (ed.proc.isOutputEnabled (p.output) ? "  " : " OFF (silent)  ");   // GPT-M1-09
         if (p.chokeGroup > 0) tags << "CH" << p.chokeGroup << "  ";
         if (p.layers.size() > 1) tags << p.layers.size() << "L";
         if (ed.padExceedsValidatedRatio (i)) tags << "  SRC>4";   // GPT-M1-12: outside the validated anti-aliasing range
@@ -445,7 +450,8 @@ Editor::Editor (Processor& owner) : juce::AudioProcessorEditor (owner), proc (ow
     auto combo = [&] (juce::ComboBox& c, juce::Label& l, const char* name) { add (c); add (l); setupLabel (l, name); };
     combo (playMode, lPlay, "PLAY"); playMode.addItem ("One-shot", 1); playMode.addItem ("Gate", 2);
     playMode.onChange = [this] { if (refreshing) return; const auto m = playMode.getSelectedId() == 2 ? PlayMode::Gate : PlayMode::OneShot; edit ([m] (Pad& p) { p.playMode = m; }); };
-    combo (layerMode, lLayerMode, "LAYERS"); layerMode.addItem ("Velocity / stack", 1); layerMode.addItem ("Round robin", 2); layerMode.addItem ("Random", 3);
+    combo (layerMode, lLayerMode, "LAYERS"); layerMode.addItem ("Velocity", 1); layerMode.addItem ("Round robin", 2); layerMode.addItem ("Random", 3);
+    layerMode.addItem ("Stack (all layers)", 4); layerMode.addItem ("Probability", 5);
     layerMode.onChange = [this] { if (refreshing) return; const auto m = (LayerMode) (layerMode.getSelectedId() - 1); edit ([m] (Pad& p) { p.layerMode = m; }); };
     combo (randomMode, lRandom, "RANDOM"); randomMode.addItem ("Reproducible", 1); randomMode.addItem ("Reproducible, no repeat", 2); randomMode.addItem ("Free", 3);
     randomMode.onChange = [this] { if (refreshing) return; const auto m = (RandomMode) (randomMode.getSelectedId() - 1); edit ([m] (Pad& p) { p.randomMode = m; }); };
