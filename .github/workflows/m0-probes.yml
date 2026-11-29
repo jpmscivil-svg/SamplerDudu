@@ -9,6 +9,9 @@ on:
       - ".github/workflows/m0-probes.yml"
   workflow_dispatch:
 
+permissions:
+  contents: write   # only to publish built probes to the m0-binaries branch (artifact storage is not reachable from Claude sessions)
+
 env:
   JUCE_VERSION: "9.0.6"   # pinned production JUCE; change deliberately
 
@@ -98,3 +101,20 @@ jobs:
           name: SamplerDudu-M0-probes-JUCE${{ env.JUCE_VERSION }}-MSVC
           path: dist/
           if-no-files-found: warn
+
+      - name: Publish probes to branch m0-binaries
+        if: success() && github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: |
+          $src = (Resolve-Path dist).Path
+          $pub = Join-Path $env:RUNNER_TEMP "pub"
+          New-Item -ItemType Directory -Force $pub | Out-Null
+          Copy-Item -Recurse "$src\*" $pub
+          Set-Location $pub
+          "Built by run ${{ github.run_id }} from ${{ github.sha }}" | Out-File -FilePath BUILD.txt
+          git init -q -b m0-binaries
+          git config user.name "github-actions"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "M0 probes built by run ${{ github.run_id }} from ${{ github.sha }}"
+          git push --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:m0-binaries
