@@ -1,0 +1,108 @@
+{"id": "kit.roundtrip_is_stable", "ok": true, "ms": 50.229999999981374, "values": {}, "failures": []}
+{"id": "kit.unknown_fields_and_library_namespace_survive", "ok": true, "ms": 18.100000000005821, "values": {}, "failures": []}
+{"id": "kit.corruption_is_reported_per_pad", "ok": true, "ms": 1.485000000015134, "values": {"errors": "pad 1: duplicate entry ignored | pad entry with invalid index 999 skipped | pad 3: invalid note map entry ignored | pad 3 layer 1: no sample path – skipped | pad 3 layer 2: end <= start – reset to full sample"}, "failures": []}
+{"id": "kit.newer_schema_opens_read_only", "ok": true, "ms": 0.649000000004889, "values": {}, "failures": []}
+{"id": "kit.migration_v0_fixture", "ok": true, "ms": 4.156000000017229, "values": {}, "failures": []}
+{"id": "kit.host_state_roundtrip_and_manifest", "ok": true, "ms": 31.807999999989988, "values": {"stateBytes": 1264}, "failures": []}
+{"id": "kit.file_save_is_atomic_with_backup", "ok": true, "ms": 27.385000000009313, "values": {}, "failures": []}
+{"id": "audio.fingerprint_golden_vectors_match_python_reference", "ok": true, "ms": 13.970000000001164, "values": {"matched": 12, "rejected": 6}, "failures": []}
+{"id": "audio.truncation_and_malformed_files_are_rejected_explicitly", "ok": true, "ms": 20.280999999988126, "values": {"wavCuts": 15, "wavCutsRejected": 15, "flacCuts": 7, "flacCutsRejected": 7}, "failures": []}
+{"id": "audio.decoded_playback_copy_matches_file", "ok": true, "ms": 0.927999999985332, "values": {}, "failures": []}
+{"id": "audio.changed_audio_with_same_size_and_mtime_is_not_substituted", "ok": true, "ms": 3.778999999980442, "values": {}, "failures": []}
+{"id": "audio.resolution_order_and_search_folders", "ok": true, "ms": 2.25700000001234, "values": {}, "failures": []}
+{"id": "audio.sample_store_shares_identical_audio", "ok": true, "ms": 1.774000000004889, "values": {}, "failures": []}
+{"id": "audio.metadata_only_change_keeps_identity", "ok": true, "ms": 2.356999999989057, "values": {}, "failures": []}
+{"id": "selection.hash_golden_vectors", "ok": true, "ms": 0.082999999984168, "values": {"vectors": "2130748aaac80268 9c87cd3ef4099e40 9107c42d8071925d f8c377921f9d04a6 99c2d008a5330223 "}, "failures": []}
+{"id": "selection.reproducible_random_same_live_after_seek_loop_and_blocksize", "ok": true, "ms": 1324.524999999994179, "values": {"hits": 80}, "failures": []}
+{"id": "selection.reproducible_across_sample_rates_on_ms_grid", "ok": true, "ms": 1343.673999999999069, "values": {"sameAcrossRates": 96, "of": 96}, "failures": []}
+{"id": "selection.no_repeat_never_repeats_and_free_varies", "ok": true, "ms": 228.449999999982538, "values": {}, "failures": []}
+{"id": "selection.round_robin_resets_on_start_seek_loop_and_reset_note", "ok": true, "ms": 4.658999999985099, "values": {}, "failures": []}
+{"id": "src.quality_sweep_and_gates", "ok": true, "ms": 2699.652999999991152, "values": {"gatedChecks": 129, "failedChecks": 0, "high_worstPassbandErrDb": 0.00027062702418, "high_worstSpurDbc": -91.976132587757292, "high_worstStopbandDb": -88.766442695000563, "draft_worstSpurDbc": -0.131634736735284, "m0sinc8_worstSpurDbc": -0.131634736735284, "m0sinc8_worstPassErrDb_to0.35": 0.459530447636805}, "failures": []}
+{"id": "src.unity_ratio_is_bit_transparent", "ok": true, "ms": 5.695000000006985, "values": {"maxErr": 0.0}, "failures": []}
+{"id": "src.kernel_table_report", "ok": true, "ms": 0.281000000017229, "values": {}, "failures": []}
+{"id": "engine.one_shot_plays_to_the_end_and_ignores_note_off", "ok": true, "ms": 2.0, "values": {}, "failures": []}
+{"id": "engine.gate_mode_releases_on_note_off_with_envelope", "ok": true, "ms": 2.429999999993015, "values": {}, "failures": []}
+{"id": "engine.ahdsr_shape", "ok": true, "ms": 1.793999999994412, "values": {}, "failures": []}
+{"id": "engine.velocity_layers_and_velocity_sensitivity", "ok": true, "ms": 1.472999999998137, "values": {}, "failures": []}
+{"id": "engine.choke_group_fades_other_pads_in_5ms", "ok": true, "ms": 2.597000000008848, "values": {}, "failures": []}
+{"id": "engine.poly_limit_and_steal_order", "ok": true, "ms": 2.715000000025611, "values": {}, "failures": []}
+{"id": "engine.outputs_route_and_disabled_output_is_silent", "ok": true, "ms": 1.130000000004657, "values": {}, "failures": []}
+{"id": "engine.mute_solo_level_pan_params", "ok": true, "ms": 2.25700000001234, "values": {}, "failures": []}
+{"id": "engine.start_end_reverse_and_region_fades", "ok": true, "ms": 2.196999999985565, "values": {}, "failures": []}
+{"id": "engine.tune_param_changes_pitch", "ok": true, "ms": 2.210000000020955, "values": {}, "failures": []}
+{"id": "engine.missing_sample_is_silent_and_counted", "ok": true, "ms": 4.26500000001397, "values": {}, "failures": []}
+{"id": "engine.midi_channel_filter_and_shared_notes", "ok": true, "ms": 1.11699999999837, "values": {}, "failures": []}
+{"id": "engine.listen_fifo_only_while_listening", "ok": true, "ms": 1.122999999992317, "values": {}, "failures": []}
+{"id": "engine.no_allocation_or_lock_on_the_audio_thread", "ok": true, "ms": 0.00899999999092, "values": {}, "failures": []}
+{"id": "engine.sub_block_event_range_matches_small_blocks", "ok": true, "ms": 12.951000000000931, "values": {}, "failures": []}
+{"id": "engine.e01_sample_accurate_trigger_every_block_size", "ok": true, "ms": 131.432000000000698, "values": {"blockSizesChecked": 67}, "failures": []}
+{"id": "engine.e03_steal_and_choke_steps_bounded_by_the_fade", "ok": true, "ms": 4.879999999975553, "values": {"maxStep_budget64": 0.002083725994453, "maxStep_budget0": 0.016753535717726}, "failures": []}
+{"id": "engine.e04_global_and_per_pad_limits_under_burst", "ok": true, "ms": 41.725000000005821, "values": {"maxVoices": 64, "steals": 320}, "failures": []}
+{"id": "engine.e10_pitch_within_one_cent_across_rates", "ok": true, "ms": 1991.535999999992782, "values": {"worstCents": 0.000041256003789}, "failures": []}
+{"id": "v011.m1_01_channel_mode_messages_are_channel_specific", "ok": true, "ms": 11.720000000001164, "values": {}, "failures": []}
+{"id": "v011.m1_02_overlapping_mappings_trigger_a_pad_once", "ok": true, "ms": 1.60999999998603, "values": {}, "failures": []}
+{"id": "v011.m1_03_layered_hits_respect_the_pad_limit_after_the_first_layer_ends", "ok": true, "ms": 14.865999999979977, "values": {}, "failures": []}
+{"id": "v011.m1_04_missing_or_unplayable_hits_do_not_interrupt_valid_audio", "ok": true, "ms": 2.849000000016531, "values": {}, "failures": []}
+{"id": "v011.m1_05_stale_snapshot_is_not_published_after_a_newer_one", "ok": true, "ms": 1.26500000001397, "values": {}, "failures": []}
+{"id": "v011.m1_09_disabled_output_is_silent_and_recovers_when_enabled", "ok": true, "ms": 2.221999999979744, "values": {}, "failures": []}
+{"id": "v011.m1_14_no_repeat_holds_whenever_two_layers_are_eligible", "ok": true, "ms": 16.76500000001397, "values": {}, "failures": []}
+{"id": "v011.m1_08_every_loop_wrap_is_identified_jump_or_reset", "ok": true, "ms": 1178.775000000023283, "values": {}, "failures": []}
+{"id": "v011.m1_07_host_reset_discards_old_audio", "ok": true, "ms": 2.218999999982771, "values": {}, "failures": []}
+{"id": "v012.v011_04_transport_recorder_saturation_is_counted_and_safe", "ok": true, "ms": 34.054999999993015, "values": {"dropped": 488, "kept": 1023}, "failures": []}
+{"id": "v012.renderer_is_block_size_invariant_at_chunk_boundaries", "ok": true, "ms": 1713.559999999997672, "values": {"high_hash": "ffb9277464b203fa", "draft_hash": "81df63933686b399", "srcKernel": "avx"}, "failures": []}
+{"id": "layers.t_l_sel_1_stack_plays_every_layer_regardless_of_velocity", "ok": true, "ms": 2.415000000008149, "values": {}, "failures": []}
+{"id": "layers.t_l_sel_2_velocity_crossfade_is_linear_inside_the_range_edges", "ok": true, "ms": 3.254999999975553, "values": {}, "failures": []}
+{"id": "layers.t_l_sel_3_probability_weights_and_zero_weight_never_plays", "ok": true, "ms": 433.13399999999092, "values": {"share0": 0.7007, "share1": 0.2006, "share2": 0.0987, "share3": 0.0}, "failures": []}
+{"id": "layers.t_l_sel_4_reproducible_probability_is_identical_on_every_pass", "ok": true, "ms": 255.649000000004889, "values": {}, "failures": []}
+{"id": "dsp.eq3_matches_rbj_analytic_response_and_measured_sines", "ok": true, "ms": 11.467999999993481, "values": {}, "failures": []}
+{"id": "dsp.compressor_static_curve_hard_knee", "ok": true, "ms": 15.653000000020256, "values": {}, "failures": []}
+{"id": "dsp.limiter_never_exceeds_the_ceiling_and_is_transparent_below_it", "ok": true, "ms": 6.181000000011409, "values": {"worstPeakOverCeiling": 0.999999046325684}, "failures": []}
+{"id": "dsp.clip_bounds_and_knee", "ok": true, "ms": 0.092000000004191, "values": {}, "failures": []}
+{"id": "dsp.saturation_small_signal_gain_and_bound", "ok": true, "ms": 0.198000000003958, "values": {"softSatMaxErrVsTanh": 0.023520350456238}, "failures": []}
+{"id": "dsp.transient_shaper_boosts_attacks_and_cuts_sustain", "ok": true, "ms": 9.452000000019325, "values": {}, "failures": []}
+{"id": "dsp.blocks_sleep_on_silence_and_wake", "ok": true, "ms": 0.057999999989988, "values": {}, "failures": []}
+{"id": "dsp.voice_filter_svf_cutoff_response", "ok": true, "ms": 5.978000000002794, "values": {}, "failures": []}
+{"id": "mix.pad_to_bus_to_aux_output_with_levels", "ok": true, "ms": 2.254000000015367, "values": {}, "failures": []}
+{"id": "mix.unused_bus_index_falls_back_to_the_pad_output", "ok": true, "ms": 1.222999999998137, "values": {}, "failures": []}
+{"id": "mix.bus_mute_and_solo", "ok": true, "ms": 3.271999999997206, "values": {}, "failures": []}
+{"id": "mix.pad_chain_runs_before_level_and_pan", "ok": true, "ms": 1.714999999996508, "values": {}, "failures": []}
+{"id": "mix.disabled_or_unknown_slots_cost_nothing_t_e19", "ok": true, "ms": 12.024999999994179, "values": {}, "failures": []}
+{"id": "mix.master_limiter_holds_the_ceiling", "ok": true, "ms": 20.260000000009313, "values": {}, "failures": []}
+{"id": "mix.voice_filter_low_pass_and_cutoff_parameter", "ok": true, "ms": 21.654999999998836, "values": {"attenuationDb": -41.679552954861101}, "failures": []}
+{"id": "mix.pitch_envelope_starts_high_and_settles", "ok": true, "ms": 18.080999999976484, "values": {"earlyCrossings": 19, "lateCrossings": 10}, "failures": []}
+{"id": "mix.macros_drive_pad_level_and_slot_parameters", "ok": true, "ms": 3.011999999987893, "values": {}, "failures": []}
+{"id": "mix.no_allocation_or_lock_with_buses_chains_and_macros", "ok": true, "ms": 0.001000000018394, "values": {}, "failures": []}
+{"id": "mix.block_size_invariance_with_buses_and_chains", "ok": true, "ms": 690.421999999991385, "values": {}, "failures": []}
+{"id": "presets.pad_preset_round_trip_keeps_instrument_and_excludes_routing_by_default", "ok": true, "ms": 8.473999999987427, "values": {}, "failures": []}
+{"id": "presets.applying_a_pad_preset_keeps_notes_mute_solo_and_routing_unless_asked", "ok": true, "ms": 39.467000000004191, "values": {}, "failures": []}
+{"id": "presets.clipboard_rejects_foreign_or_damaged_text", "ok": true, "ms": 0.437000000005355, "values": {}, "failures": []}
+{"id": "presets.fx_preset_changes_processing_only", "ok": true, "ms": 2.422999999980675, "values": {}, "failures": []}
+{"id": "presets.builtin_midi_maps_from_verified_tables", "ok": true, "ms": 2.573000000003958, "values": {"builtinMaps": 12}, "failures": []}
+{"id": "presets.midi_map_presets_never_touch_sounds", "ok": true, "ms": 37.785000000003492, "values": {}, "failures": []}
+{"id": "presets.collect_copies_verified_samples_and_never_touches_originals", "ok": true, "ms": 30.535000000003492, "values": {"copied": 3, "shared": 1}, "failures": []}
+{"id": "presets.monolith_write_validate_open_and_cache", "ok": true, "ms": 38.954000000027008, "values": {"error": "", "damagedReport": "samples/kick.wav: CRC mismatch (damaged data) – not loaded | pad 1 layer 1: \"samples/kick.wav\" is not in the monolith – missing", "truncated": "rejected monolith: not a ZIP archive (no end record)"}, "failures": []}
+{"id": "presets.z02_hostile_monoliths_are_rejected_with_a_reason", "ok": true, "ms": 106.946999999985565, "values": {"rejected": 20, "cases": 21}, "failures": []}
+{"id": "presets.z01_fuzzed_monoliths_never_crash_or_escape", "ok": true, "ms": 4022.768000000010943, "values": {"fuzzRuns": 4642, "structurallyValid": 988, "opened": 167}, "failures": []}
+{"id": "presets.rolling_backups_keep_ten_and_orphan_temps_are_cleaned", "ok": true, "ms": 165.040000000008149, "values": {"backups": 10}, "failures": []}
+{"id": "presets.damaged_kit_recovers_from_backups_without_touching_it", "ok": true, "ms": 41.396999999997206, "values": {}, "failures": []}
+{"id": "presets.preset_index_favourites_recent_tags_search", "ok": true, "ms": 8.320999999996275, "values": {}, "failures": []}
+{"id": "fade.tracker_fade_is_an_exact_5ms_linear_ramp", "ok": true, "ms": 2.641999999992549, "values": {"maxErrVsAnalyticRamp": 4.172325134277344e-7}, "failures": []}
+{"id": "fade.simultaneous_steals_match_ideal_up_to_64", "ok": true, "ms": 29179.167000000015832, "values": {"report": "44.1k b32 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 74.408 us [CLOUD]\n44.1k b32 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 105.967 us [CLOUD]\n44.1k b32 n128: diff -8.0 dB, shortened 128, hardCuts 0, worst block 173.835 us [CLOUD]\n44.1k b64 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 115.896 us [CLOUD]\n44.1k b64 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 173.133 us [CLOUD]\n44.1k b64 n128: diff -10.7 dB, shortened 98, hardCuts 0, worst block 230.019 us [CLOUD]\n44.1k b128 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 201.456 us [CLOUD]\n44.1k b128 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 353.238 us [CLOUD]\n44.1k b128 n128: diff -14.4 dB, shortened 78, hardCuts 0, worst block 379.468 us [CLOUD]\n44.1k b512 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 359.811 us [CLOUD]\n44.1k b512 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 690.378 us [CLOUD]\n44.1k b512 n128: diff -600.0 dB, shortened 0, hardCuts 0, worst block 806.624 us [CLOUD]\n48.0k b32 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 113.231 us [CLOUD]\n48.0k b32 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 211.535 us [CLOUD]\n48.0k b32 n128: diff -7.7 dB, shortened 128, hardCuts 0, worst block 364.83 us [CLOUD]\n48.0k b64 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 188.402 us [CLOUD]\n48.0k b64 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 329.555 us [CLOUD]\n48.0k b64 n128: diff -10.1 dB, shortened 103, hardCuts 0, worst block 577.107 us [CLOUD]\n48.0k b128 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 338.26 us [CLOUD]\n48.0k b128 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 592.945 us [CLOUD]\n48.0k b128 n128: diff -15.0 dB, shortened 79, hardCuts 0, worst block 804.1 us [CLOUD]\n48.0k b512 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 681.16 us [CLOUD]\n48.0k b512 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 1184.43 us [CLOUD]\n48.0k b512 n128: diff -600.0 dB, shortened 0, hardCuts 0, worst block 2214.08 us [CLOUD]\n96.0k b32 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 196.286 us [CLOUD]\n96.0k b32 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 191.247 us [CLOUD]\n96.0k b32 n128: diff -4.9 dB, shortened 128, hardCuts 0, worst block 343.22 us [CLOUD]\n96.0k b64 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 280.303 us [CLOUD]\n96.0k b64 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 398.032 us [CLOUD]\n96.0k b64 n128: diff -7.7 dB, shortened 128, hardCuts 0, worst block 588.377 us [CLOUD]\n96.0k b128 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 348.691 us [CLOUD]\n96.0k b128 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 623.052 us [CLOUD]\n96.0k b128 n128: diff -10.1 dB, shortened 103, hardCuts 0, worst block 716.666 us [CLOUD]\n96.0k b512 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 1161.21 us [CLOUD]\n96.0k b512 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 2155.17 us [CLOUD]\n96.0k b512 n128: diff -17.6 dB, shortened 67, hardCuts 0, worst block 2357.99 us [CLOUD]\n"}, "failures": []}
+{"id": "fade.repeated_steal_bursts_stay_bounded", "ok": true, "ms": 5837.445000000006985, "values": {"steals": 239936, "shortened": 239896, "overflowed": 0, "hardCuts": 0, "maxActiveTrackers": 128, "meanBlockUs_CLOUD": 736.125688933335255, "worstBlockUs_CLOUD": 20200.812999999998283}, "failures": []}
+{"id": "fade.exhaustion_uses_overflow_ramps_then_counts_hard_cuts", "ok": true, "ms": 791.820999999996275, "values": {"trackers": 16, "overflow": 32, "hardCuts": 16, "bigShortened": 2032, "bigMaxTrackers": 25}, "failures": []}
+{"id": "fade.automation_during_fades_matches_ideal", "ok": true, "ms": 285.059999999997672, "values": {"diffDb": -600.0}, "failures": []}
+{"id": "bench.voice_render_cost", "ok": true, "ms": 5143.986000000004424, "values": {"high_r1.000_median_us": 128.300000000000011, "high_r1.000_nsPerVoiceSample": 31.323242187500004, "draft_r1.000_median_us": 109.804000000000002, "draft_r1.000_nsPerVoiceSample": 26.8076171875, "high_r0.919_median_us": 285.281999999999982, "high_r0.919_nsPerVoiceSample": 69.64892578125, "draft_r0.919_median_us": 145.88300000000001, "draft_r0.919_nsPerVoiceSample": 35.615966796875, "high_r1.500_median_us": 341.02600000000001, "high_r1.500_nsPerVoiceSample": 83.25830078125, "draft_r1.500_median_us": 129.671999999999997, "draft_r1.500_nsPerVoiceSample": 31.658203125}, "failures": []}
+{"id": "bench.b05_memory_per_instance", "ok": true, "ms": 0.871000000042841, "values": {"engineBytes": 362472, "snapshotBytes64pads": 30704, "sincTablesBytesSharedPerProcess": 1414528, "sampleStorage": "float32 planar + 2x128 frames padding per channel (int16 option not implemented in M1)"}, "failures": []}
+{"id": "bench.fade_burst_like_reaper_t_fade", "ok": true, "ms": 3101.32999999995809, "values": {"sr48000_meanUs": 327.405606999999691, "sr48000_p99pct": 51.943649999999998, "sr48000_p999pct": 114.065024999999991, "sr48000_maxPct": 619.582350000000019, "sr96000_meanUs": 324.7069359999997, "sr96000_p99pct": 103.385400000000018, "sr96000_p999pct": 228.777600000000007, "sr96000_maxPct": 1255.982250000000022}, "failures": []}
+{"id": "disc.ordinary_playback_never_fades", "ok": true, "ms": 124.254000000015367, "values": {}, "failures": []}
+{"id": "disc.seek_fades_all_and_resets", "ok": true, "ms": 9.668000000005122, "values": {}, "failures": []}
+{"id": "disc.loop_wrap_keeps_voices_ringing", "ok": true, "ms": 15.532000000006519, "values": {}, "failures": []}
+{"id": "disc.stop_start_keeps_one_shots_and_releases_gates", "ok": true, "ms": 10.385000000009313, "values": {}, "failures": []}
+{"id": "disc.stopped_wall_clock_gap_over_250ms_fades_stale_voices", "ok": true, "ms": 23.818000000028405, "values": {}, "failures": []}
+{"id": "disc.lifecycle_and_bypass_clear", "ok": true, "ms": 10.53000000002794, "values": {}, "failures": []}
+{"id": "lifetime.old_buffers_live_until_the_last_voice_and_are_then_freed", "ok": true, "ms": 4.880000000004657, "values": {}, "failures": []}
+{"id": "lifetime.untaken_pending_snapshot_is_dropped_safely", "ok": true, "ms": 3.116999999969266, "values": {}, "failures": []}
+{"id": "lifetime.many_replacements_while_voices_hold_old_snapshots", "ok": true, "ms": 427.933000000019092, "values": {"deferred": 0, "aliveBuffers": 8}, "failures": []}
+{"id": "lifetime.concurrent_audio_and_message_threads", "ok": true, "ms": 759.638999999966472, "values": {}, "failures": []}
+{"id": "golden.renders_match_references", "ok": true, "ms": 68.581999999994878, "values": {"scenario0_bitExact": true, "scenario0_diffDb": -600.0, "scenario0_peak": 0.809472799301147, "scenario0_vs_v010_diffDb": -141.136681615751371, "scenario1_bitExact": true, "scenario1_diffDb": -600.0, "scenario1_peak": 0.856833636760712, "scenario1_vs_v010_diffDb": -600.0, "scenario2_bitExact": true, "scenario2_diffDb": -600.0, "scenario2_peak": 0.870830416679382, "scenario2_vs_v010_diffDb": -138.797353325760241, "srcKernel": "avx"}, "failures": []}
+{"id": "golden.render_is_deterministic_within_a_build", "ok": true, "ms": 35.89100000000326, "values": {}, "failures": []}
