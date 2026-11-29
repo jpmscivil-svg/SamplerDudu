@@ -173,3 +173,17 @@ TEST (bench, voice_render_cost)   // informational [CLOUD]; the PC numbers decid
             CHECK (h.engine.activeVoices() == 64);
         }
 }
+
+TEST (bench, b05_memory_per_instance)   // B-05: RAM beyond sample data
+{
+    Engine e;
+    size_t tables = 0; for (int b = 0; b < SincBank::kBands; ++b) tables += SincBank::get().band (b).table.size() * sizeof (float);
+    auto k = sdt::kitWithPads (64);
+    std::vector<std::vector<std::shared_ptr<const SampleData>>> s (64, { sdt::makeData (std::vector<float> (10, 0.0f), {}, 48000) });
+    auto snapBytes = sizeof (KitSnapshot) + 64 * sizeof (RtLayer);
+    sdt::note ("engineBytes", (juce::int64) e.memoryFootprintBytes());
+    sdt::note ("snapshotBytes64pads", (juce::int64) snapBytes);
+    sdt::note ("sincTablesBytesSharedPerProcess", (juce::int64) tables);
+    sdt::note ("sampleStorage", "float32 planar + 2x128 frames padding per channel (int16 option not implemented in M1)");
+    CHECK (e.memoryFootprintBytes() < 4 * 1024 * 1024);
+}
