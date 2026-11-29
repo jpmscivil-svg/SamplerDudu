@@ -1,0 +1,20 @@
+PASS a16.aiff
+PASS a16.flac
+PASS a16.wav
+PASS a24.wav
+PASS af32_i24.wav
+PASS empty.wav
+PASS f32.wav
+PASS f64.wav
+PASS garbage.wav
+PASS hdronly.wav
+PASS i32.wav
+PASS m24_44k.wav
+PASS mask_flfr.wav
+PASS mask_sides.wav
+PASS nan1.wav
+PASS nan2.wav
+PASS trunc.aiff
+PASS trunc.flac
+PASS trunc.wav
+19/19 golden vectors reproduced by the Python reference

@@ -1,0 +1,20 @@
+{"id": "host.parameter_ids_are_frozen", "ok": true, "ms": 20.646000000007916, "values": {"count": 321}, "failures": []}
+{"id": "host.buses_main_plus_16_stereo_aux", "ok": true, "ms": 8.211999999999534, "values": {"defaultChannels": 34}, "failures": []}
+{"id": "host.state_recall_restores_kit_params_and_sample_status", "ok": true, "ms": 27.538000000000466, "values": {"stateBytes": 1349}, "failures": []}
+{"id": "host.process_bypass_offline_and_no_rt_allocations", "ok": true, "ms": 10.535000000003492, "values": {"allocations": 0, "locks": 0, "seeks": 1}, "failures": []}
+{"id": "host.destruction_while_loading_and_rapid_kit_changes", "ok": true, "ms": 4944.668000000005122, "values": {}, "failures": []}
+{"id": "host.kit_file_save_load_with_relative_paths", "ok": true, "ms": 11.37599999998929, "values": {}, "failures": []}
+{"id": "host.e11_e14_latency_zero_and_offline_equals_realtime", "ok": true, "ms": 13.606999999989057, "values": {}, "failures": []}
+{"id": "host.s07_sources_never_modified_and_e12_state_changes_while_playing", "ok": true, "ms": 47.803000000014435, "values": {"allocations": 0, "locks": 0}, "failures": []}
+{"id": "ui.listen_and_learn_headless", "ok": true, "ms": 17.506999999983236, "values": {}, "failures": []}
+{"id": "host.browse_previous_next_random_sample_in_folder", "ok": true, "ms": 7.630000000004657, "values": {}, "failures": []}
+{"id": "host.v011_m1_06_state_saved_during_a_load_is_coherent", "ok": true, "ms": 1391.486999999993714, "values": {}, "failures": []}
+{"id": "host.v011_m1_05_concurrent_publishers_newest_edit_wins", "ok": true, "ms": 305.86699999999837, "values": {"peak": 0.5}, "failures": []}
+{"id": "host.v011_m1_09_disabled_bus_is_silent", "ok": true, "ms": 5.289000000018859, "values": {}, "failures": []}
+{"id": "host.v012_v011_01_kit_saved_during_load_keeps_identity", "ok": true, "ms": 360.111000000004424, "values": {}, "failures": []}
+{"id": "host.v012_v011_02_timeout_save_never_silently_verifies", "ok": true, "ms": 1569.747000000003027, "values": {}, "failures": []}
+{"id": "host.v012_v011_03_concurrent_edits_are_not_lost", "ok": true, "ms": 609.197000000014668, "values": {}, "failures": []}
+{"id": "host.v012_v011_06_state_capture_is_never_mixed", "ok": true, "ms": 3177.105999999999767, "values": {"mixed": 0, "seenA": 199, "seenB": 201}, "failures": []}
+{"id": "host.zz_saveloop_child", "ok": true, "ms": 0.028999999980442, "values": {}, "failures": []}
+{"id": "host.v012_interrupted_kit_save_never_damages_the_kit", "ok": true, "ms": 11154.37400000001071, "values": {"kills": 40, "validAfterKill": 40, "damaged": 0, "tempFilesLeft": 251, "kitBytes": 501570}, "failures": []}
+{"id": "host.v012_t_p01_v010_state_and_kit_open_identically", "ok": true, "ms": 17.119000000006054, "values": {"paramsChecked": 322, "renderVsV010_worstDiffDb": -141.789665972297655}, "failures": []}

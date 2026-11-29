@@ -1,0 +1,4 @@
+{"id": "lifetime.old_buffers_live_until_the_last_voice_and_are_then_freed", "ok": true, "ms": 36.843000000008033, "values": {}, "failures": []}
+{"id": "lifetime.untaken_pending_snapshot_is_dropped_safely", "ok": true, "ms": 2.341000000000349, "values": {}, "failures": []}
+{"id": "lifetime.many_replacements_while_voices_hold_old_snapshots", "ok": true, "ms": 1566.331999999994878, "values": {"deferred": 0, "aliveBuffers": 8}, "failures": []}
+{"id": "lifetime.concurrent_audio_and_message_threads", "ok": true, "ms": 950.786999999996624, "values": {}, "failures": []}
