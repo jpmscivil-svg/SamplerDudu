@@ -11,7 +11,7 @@ env:
 
 jobs:
   windows-probes:
-    name: Windows probes (JUCE ${{ env.JUCE_VERSION }} + MSVC)
+    name: Windows probes (JUCE 9 + MSVC)
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
