@@ -107,3 +107,10 @@ shared notes, "Assign to pad" for unmapped notes, Learn with Move/Share and sequ
 Kit autoload from `Documents\SamplerDudu-M0\m1\autoload.dudukit`; `bench.txt` `sub=N` times every N-sample piece of each
 host block separately (a per-call CPU measure independent of the device block); a statistics log per instance in
 `Documents\SamplerDudu-M0\logs\m1_test_<id>.log`.
+
+---
+
+## v0.1.1 changes (GPT independent M1 review)
+See `docs/v011-architecture-changes.md` (also document 02 of the v0.1.1 review package): one hit per pad per event,
+hit groups, choose-before-destroy, channel mode messages, revisioned publication, coherent saved state, silent disabled
+outputs, reset classification and transport recorder, chunked SIMD SRC with identical bits, validated SRC range.
