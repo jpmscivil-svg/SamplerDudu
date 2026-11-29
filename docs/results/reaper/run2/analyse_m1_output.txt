@@ -1,0 +1,178 @@
+# M1 REAPER run – analysis
+Jobs: m1_scan 2026-11-29 21:21:50–2026-11-29 21:21:52, m1_tid 2026-11-29 21:21:52–2026-11-29 21:21:56, m1_trans 2026-11-29 21:21:56–2026-11-29 21:23:10, m1_cpu11 2026-11-29 21:23:10–2026-11-29 21:23:55, m1_disc 2026-11-29 21:23:56–2026-11-29 21:24:24, m1_fade 2026-11-29 21:24:25–2026-11-29 21:25:51, m1_perf 2026-11-29 21:25:51–2026-11-29 21:26:53, m1_rand 2026-11-29 21:26:54–2026-11-29 21:27:07, m1_recall 2026-11-29 21:27:08–2026-11-29 21:27:12, m1_x14 2026-11-29 21:27:13–2026-11-29 21:27:13
+
+## Scan / identity
+    ADDFX scan VST3:Sampler Dudu (Dudu) -> 0 numParams=325
+    PARAM 0 Master
+    PARAM 1 Pad 1 Level
+    PARAM 2 Pad 1 Pan
+    PARAM 3 Pad 1 Tune
+    PARAM 4 Pad 1 Mute
+    PARAM 5 Pad 1 Solo
+    PARAM 321 Bypass
+    PARAM 322 Bypass
+    PARAM 323 Wet
+    PARAM 324 Delta
+    IOSIZE VST3:Sampler Dudu (Dudu) in=0 out=34
+    IDENT VST3:Sampler Dudu (Dudu) C:\Users\JPMSC\Documents\SamplerDudu-M0\plugins\m1\Sampler Dudu.vst3\Contents\x86_64-win\Sampler Dudu.vst3<1838914347{ABCDEF019182FAEB4475647553447564
+    ADDFX scan VST3:Sampler Dudu Test (DuduTest) -> 0 numParams=325
+    PARAM 0 Master
+    PARAM 1 Pad 1 Level
+    PARAM 2 Pad 1 Pan
+    PARAM 3 Pad 1 Tune
+    PARAM 4 Pad 1 Mute
+    PARAM 5 Pad 1 Solo
+    PARAM 321 Bypass
+    PARAM 322 Bypass
+    PARAM 323 Wet
+    PARAM 324 Delta
+    IOSIZE VST3:Sampler Dudu Test (DuduTest) in=0 out=34
+    IDENT VST3:Sampler Dudu Test (DuduTest) C:\Users\JPMSC\Documents\SamplerDudu-M0\plugins\m1\Sampler Dudu Test.vst3\Contents\x86_64-win\Sampler Dudu Test.vst3<1068942477{ABCDEF019182FAEB4475747453447474
+    ADDFX tid VST3:Sampler Dudu Test (DuduTest) -> 0 numParams=325
+    ADDFX trans VST3:Sampler Dudu Test (DuduTest) -> 0 numParams=325
+    ADDFX cpu11 VST3:Sampler Dudu Test (DuduTest) -> 0 numParams=325
+    ADDFX disc VST3:Sampler Dudu Test (DuduTest) -> 0 numParams=325
+
+## T-ID-1 (automation follows parameter IDs)
+    INDEX Pad5Level=21 Pad7Tune=33 Pad3Pan=12
+    RPP       <PARMENV 21:1947286842 0 1 0.5 "Pad 5 Level / Sampler Dudu Test"
+    RPP       <PARMENV 33:1090158784 0 1 0.5 "Pad 7 Tune / Sampler Dudu Test"
+    ENVELOPE Pad 5 Level / Sampler Dudu Test paramIndex=21 paramNameNow=Pad 5 Level points=2
+    ENVELOPE Pad 7 Tune / Sampler Dudu Test paramIndex=33 paramNameNow=Pad 7 Tune points=2
+    VALUE Pad 3 Pan 0.250
+
+## Recall (render before save vs after reopen with a different autoload kit)
+    A peak 0.7023, B peak 0.7023, max |A-B| = 0.000e+00  -> IDENTICAL (24-bit renders)
+    2026-11-29T21:27:08.852Z EVENT autoload C:\Users\JPMSC\Documents\SamplerDudu-M0\m1\autoload.dudukit ok=1
+    2026-11-29T21:27:11.081Z EVENT setState kit="kitA" layersOk=16 layersBad=0
+    2026-11-29T21:27:11.057Z EVENT autoload C:\Users\JPMSC\Documents\SamplerDudu-M0\m1\autoload.dudukit ok=1
+
+## T-DISC (REAPER)
+    ACTION play
+    ACTION seek_playing
+    ACTION stop
+    ACTION start
+    ACTION bypass_playing
+    ACTION unbypass_playing
+    ACTION stop2
+    ACTION loop_start len=0.5000 bpm=120.0 target=30
+    ACTION loop_end len=0.5000 bpm=120.0 reaperWraps=30
+    ACTION loop_start len=0.3700 bpm=173.3 target=30
+    ACTION loop_end len=0.3700 bpm=173.3 reaperWraps=31
+    ACTION loop_start len=1.1300 bpm=90.0 target=20
+    ACTION loop_end len=1.1300 bpm=90.0 reaperWraps=21
+    ACTION loop_start len=0.2347 bpm=140.0 target=40
+    ACTION loop_end len=0.2347 bpm=140.0 reaperWraps=41
+    ACTION loops_done reaperWrapsTotal=123
+    ACTION phase_begin stopped_editor_closed
+    ACTION phase_end stopped_editor_closed
+    ACTION phase_begin stopped_editor_open
+    ACTION phase_end stopped_editor_open
+    ACTION phase_begin playing_editor_closed
+    ACTION phase_end playing_editor_closed
+    ACTION phase_begin playing_editor_open
+    ACTION phase_end playing_editor_open
+    ACTION play
+    ACTION ordinary_end
+    ACTION seek1
+    ACTION seek2
+    ACTION seek3_into_loop
+    ACTION loop_end
+    ACTION stop1
+    ACTION start2
+    ACTION stop2
+    ACTION start3
+    ACTION bypass_playing
+    ACTION unbypass_playing
+    ACTION stop3
+    ACTION armed_vkb
+    ACTION live_note_on
+    ACTION live_note_on_gate
+    instance m1_test_07ab2fa5.log: seeks=0 loopWraps=2 starts=0 stops=3 staleFades=0 lifecycleClears=16 bypassFades=0 trackers=39 chokes=39 shortened=0 hardCuts=0 noteOns=600 calls=6199 misses=0 p99=3.12 block=512
+      early: seeks=0 trackers=0 chokes=0 noteOns=0
+      early: seeks=0 trackers=0 chokes=0 noteOns=3
+      early: seeks=0 trackers=2 chokes=2 noteOns=23
+
+## CPU per 64-sample piece (test identity, offline render) and real-time playback
+    m1_perf m1_test_755a23de.log: sub=64 subCalls=16240 subMeanUs=31.09 subP99=6.25% subP999=9.38% subMaxUs=128.4 subMisses=0 | rt calls=2030 offline=1894 meanUs=16.32 p99=3.12% maxUs=43.2 misses=0 block=512 | voicesStarted=2560 steals=2496 trackers=2496 shortened=0 overflowed=0 hardCuts=0 maxTrackers=6
+    m1_perf m1_test_b3876108.log: sub=64 subCalls=15968 subMeanUs=24.21 subP99=3.12% subP999=6.25% subMaxUs=216.2 subMisses=0 | rt calls=1996 offline=1885 meanUs=17.63 p99=3.12% maxUs=48.1 misses=0 block=512 | voicesStarted=2560 steals=2496 trackers=2496 shortened=0 overflowed=0 hardCuts=0 maxTrackers=6
+    m1_perf m1_test_d9ccf6c7.log: sub=0 subCalls=0 subMeanUs=0.00 subP99=0.00% subP999=0.00% subMaxUs=0.0 subMisses=0 | rt calls=652 offline=0 meanUs=298.88 p99=6.25% maxUs=716.8 misses=0 block=512 | voicesStarted=768 steals=704 trackers=704 shortened=0 overflowed=0 hardCuts=0 maxTrackers=6
+    m1_perf m1_test_a07c44a6.log: sub=0 subCalls=0 subMeanUs=0.00 subP99=0.00% subP999=0.00% subMaxUs=0.0 subMisses=0 | rt calls=660 offline=0 meanUs=293.79 p99=9.38% maxUs=726.6 misses=0 block=512 | voicesStarted=768 steals=704 trackers=704 shortened=0 overflowed=0 hardCuts=0 maxTrackers=6
+    m1_perf m1_test_0939abb9.log: sub=0 subCalls=0 subMeanUs=0.00 subP99=0.00% subP999=0.00% subMaxUs=0.0 subMisses=0 | rt calls=441 offline=0 meanUs=8.21 p99=3.12% maxUs=52.9 misses=0 block=512 | voicesStarted=0 steals=0 trackers=0 shortened=0 overflowed=0 hardCuts=0 maxTrackers=0
+    m1_perf m1_test_fca3c78f.log: sub=0 subCalls=0 subMeanUs=0.00 subP99=0.00% subP999=0.00% subMaxUs=0.0 subMisses=0 | rt calls=2013 offline=1894 meanUs=7.76 p99=3.12% maxUs=59.6 misses=0 block=512 | voicesStarted=2560 steals=2496 trackers=2496 shortened=0 overflowed=0 hardCuts=0 maxTrackers=6
+    m1_perf m1_test_424166df.log: sub=0 subCalls=0 subMeanUs=0.00 subP99=0.00% subP999=0.00% subMaxUs=0.0 subMisses=0 | rt calls=2694 offline=2600 meanUs=5.54 p99=3.12% maxUs=28.4 misses=0 block=512 | voicesStarted=192 steals=0 trackers=0 shortened=0 overflowed=0 hardCuts=0 maxTrackers=0
+    m1_fade m1_test_5b54bf0e.log: sub=64 subCalls=11760 subMeanUs=23.87 subP99=6.25% subP999=9.38% subMaxUs=341.0 subMisses=0 | rt calls=1470 offline=951 meanUs=21.53 p99=3.12% maxUs=86.6 misses=0 block=512 | voicesStarted=12800 steals=12736 trackers=12736 shortened=0 overflowed=0 hardCuts=0 maxTrackers=64
+    m1_fade m1_test_c5908edf.log: sub=64 subCalls=22488 subMeanUs=14.24 subP99=6.25% subP999=9.38% subMaxUs=166.2 subMisses=0 | rt calls=2811 offline=956 meanUs=19.46 p99=3.12% maxUs=120.7 misses=0 block=512 | voicesStarted=12800 steals=12736 trackers=12736 shortened=0 overflowed=0 hardCuts=0 maxTrackers=64
+    m1_fade m1_test_2b578d27.log: sub=64 subCalls=18872 subMeanUs=16.47 subP99=6.25% subP999=9.38% subMaxUs=165.3 subMisses=0 | rt calls=2359 offline=956 meanUs=19.46 p99=3.12% maxUs=85.6 misses=0 block=512 | voicesStarted=12800 steals=12736 trackers=12736 shortened=0 overflowed=0 hardCuts=0 maxTrackers=64
+    m1_fade m1_test_80cbbdf4.log: sub=64 subCalls=15320 subMeanUs=20.03 subP99=6.25% subP999=9.38% subMaxUs=210.6 subMisses=0 | rt calls=1915 offline=956 meanUs=18.02 p99=3.12% maxUs=111.0 misses=0 block=512 | voicesStarted=12800 steals=12736 trackers=12736 shortened=0 overflowed=0 hardCuts=0 maxTrackers=64
+    m1_fade m1_test_014919ed.log: sub=64 subCalls=11800 subMeanUs=25.03 subP99=6.25% subP999=9.38% subMaxUs=160.1 subMisses=0 | rt calls=1475 offline=956 meanUs=20.88 p99=3.12% maxUs=159.1 misses=0 block=512 | voicesStarted=12800 steals=12736 trackers=12736 shortened=0 overflowed=0 hardCuts=0 maxTrackers=64
+    m1_fade m1_test_bd0c743c.log: sub=128 subCalls=11132 subMeanUs=27.37 subP99=6.25% subP999=9.38% subMaxUs=242.8 subMisses=0 | rt calls=2783 offline=943 meanUs=14.23 p99=3.12% maxUs=89.8 misses=0 block=512 | voicesStarted=12800 steals=12736 trackers=12736 shortened=0 overflowed=0 hardCuts=0 maxTrackers=64
+    m1_fade m1_test_ae06e030.log: sub=128 subCalls=9332 subMeanUs=31.32 subP99=6.25% subP999=6.25% subMaxUs=200.3 subMisses=0 | rt calls=2333 offline=945 meanUs=14.21 p99=3.12% maxUs=176.4 misses=0 block=512 | voicesStarted=12800 steals=12736 trackers=12736 shortened=0 overflowed=0 hardCuts=0 maxTrackers=64
+    m1_fade m1_test_eb259396.log: sub=128 subCalls=7556 subMeanUs=38.70 subP99=6.25% subP999=9.38% subMaxUs=257.7 subMisses=0 | rt calls=1889 offline=941 meanUs=14.58 p99=3.12% maxUs=97.3 misses=0 block=512 | voicesStarted=12800 steals=12736 trackers=12736 shortened=0 overflowed=0 hardCuts=0 maxTrackers=64
+    m1_fade m1_test_bb4a99fe.log: sub=128 subCalls=5836 subMeanUs=49.05 subP99=6.25% subP999=12.50% subMaxUs=376.1 subMisses=0 | rt calls=1459 offline=943 meanUs=13.97 p99=3.12% maxUs=58.3 misses=0 block=512 | voicesStarted=12800 steals=12736 trackers=12736 shortened=0 overflowed=0 hardCuts=0 maxTrackers=64
+    m1_fade m1_test_db39f479.log: sub=64 subCalls=11320 subMeanUs=10.74 subP99=3.12% subP999=6.25% subMaxUs=106.3 subMisses=0 | rt calls=1415 offline=880 meanUs=20.62 p99=3.12% maxUs=81.2 misses=0 block=512 | voicesStarted=12800 steals=12736 trackers=12736 shortened=0 overflowed=0 hardCuts=0 maxTrackers=64
+    m1_fade m1_test_7b54413c.log: sub=64 subCalls=19784 subMeanUs=27.31 subP99=12.50% subP999=18.75% subMaxUs=163.1 subMisses=0 | rt calls=2473 offline=1900 meanUs=18.61 p99=3.12% maxUs=69.1 misses=0 block=512 | voicesStarted=12800 steals=12736 trackers=12736 shortened=0 overflowed=0 hardCuts=0 maxTrackers=64
+    m1_fade m1_test_755a23de.log: sub=64 subCalls=16240 subMeanUs=31.09 subP99=6.25% subP999=9.38% subMaxUs=128.4 subMisses=0 | rt calls=2030 offline=1894 meanUs=16.32 p99=3.12% maxUs=43.2 misses=0 block=512 | voicesStarted=2560 steals=2496 trackers=2496 shortened=0 overflowed=0 hardCuts=0 maxTrackers=6
+    AUTOLOAD kitA
+    BENCH sub=0
+    AUTOLOAD kitT
+    BENCH sub=0
+    AUTOLOAD kitA
+    BENCH sub=0
+    AUTOLOAD kitA
+    BENCH sub=0
+    RENDER m1_disc_render srate=48000 seconds=0.802
+    AUTOLOAD kitF
+    BENCH sub=64
+    RENDER m1_fade_sub64_x1_48000 srate=48000 seconds=0.828
+    BENCH sub=64
+    RENDER m1_fade_sub64_x4_48000 srate=48000 seconds=0.880
+    BENCH sub=128
+    RENDER m1_fade_sub128_x4_48000 srate=48000 seconds=0.873
+    BENCH sub=64
+    RENDER m1_fade_sub64_x1_44100 srate=44100 seconds=0.664
+    BENCH sub=64
+    RENDER m1_fade_sub64_x1_96000 srate=96000 seconds=1.115
+    BENCH sub=0
+    AUTOLOAD kitA
+    BENCH sub=64
+    AUTOLOAD kitP
+    RENDER m1_perf_kitP srate=48000 seconds=1.105
+    AUTOLOAD kitPdraft
+    RENDER m1_perf_kitPdraft srate=48000 seconds=0.991
+    BENCH sub=0
+    AUTOLOAD kitP
+    ACTION realtime_play editor=false
+    ACTION realtime_stop
+    ACTION realtime_play editor=true
+    ACTION realtime_stop
+    AUTOLOAD kitF
+    ACTION idle_play
+    AUTOLOAD kitP
+    RENDER m1_b02_dudu srate=48000 seconds=1.078
+    B02 RESULT dudu render_s=1.078 realtime_factor=18.6
+    RS5K instances=32
+    RENDER m1_b02_rs5k srate=48000 seconds=22.112
+    B02 RESULT rs5k render_s=22.112 realtime_factor=0.9
+    AUTOLOAD kitR
+    BENCH sub=0
+    RENDER m1_rand_48000_212654 srate=48000 seconds=0.621
+    RENDER m1_rand_48000_212658 srate=48000 seconds=0.622
+    RENDER m1_rand_44100_212701 srate=44100 seconds=0.602
+    RENDER m1_rand_96000_212704 srate=96000 seconds=0.756
+    AUTOLOAD kitA
+    AUTOLOAD kitA
+    BENCH sub=0
+    RENDER m1_recall_A srate=48000 seconds=0.585
+    AUTOLOAD kitB
+    RENDER m1_recall_B srate=48000 seconds=0.600
+    AUTOLOAD kitA
+
+## T-RAND-1 (REAPER renders)
+    m1_rand_44100_212701.wav: random layer choices 3010123101322131231101321211120010131331...  decodable=True  histogram=[19, 33, 20, 24]
+    m1_rand_48000_212654.wav: random layer choices 3010123101322131231101321211120010131331...  decodable=True  histogram=[19, 33, 20, 24]
+    m1_rand_48000_212658.wav: random layer choices 3010123101322131231101321211120010131331...  decodable=True  histogram=[19, 33, 20, 24]
+    m1_rand_96000_212704.wav: random layer choices 3010123101322131231101321211120010131331...  decodable=True  histogram=[19, 33, 20, 24]
+    m1_rand_48000_212654.wav vs m1_rand_44100_212701.wav: 96/96 identical
+    m1_rand_48000_212658.wav vs m1_rand_44100_212701.wav: 96/96 identical
+    m1_rand_96000_212704.wav vs m1_rand_44100_212701.wav: 96/96 identical
