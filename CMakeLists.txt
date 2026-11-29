@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
-# Sampler Dudu v0.1.0 (M1). Pinned toolchain: JUCE 9.0.6, VST3 SDK 3.8.0 (bundled with JUCE), MSVC 17.14 on windows-2022.
-project(SamplerDudu VERSION 0.1.0 LANGUAGES C CXX)
+# Sampler Dudu v0.1.1 (M1 corrective). Pinned toolchain: JUCE 9.0.6, VST3 SDK 3.8.0 (bundled with JUCE), MSVC 17.14 on windows-2022.
+project(SamplerDudu VERSION 0.1.1 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -29,7 +29,16 @@ target_sources(sd_core INTERFACE
   ${CMAKE_CURRENT_SOURCE_DIR}/core/src/Kit.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/core/src/Audio.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/core/src/Interp.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/core/src/Engine.cpp)
+  ${CMAKE_CURRENT_SOURCE_DIR}/core/src/Engine.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/core/src/SrcAvx.cpp)
+# AVX code generation for the SRC kernel file only (runtime-dispatched, GPT-M1-10); consumers live in this directory and
+# in plugin/, so the property is set for both directory scopes
+if(MSVC)
+  set(SD_AVX_FLAG /arch:AVX)
+else()
+  set(SD_AVX_FLAG -mavx)
+endif()
+set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/core/src/SrcAvx.cpp PROPERTIES COMPILE_OPTIONS "${SD_AVX_FLAG}")
 target_compile_definitions(sd_core INTERFACE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_DISPLAY_SPLASH_SCREEN=0
   JUCE_VST3_CAN_REPLACE_VST2=0 SD_VERSION_STRING="${PROJECT_VERSION}")
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
@@ -42,7 +51,7 @@ if(SD_BUILD_TESTS)
   target_sources(sd_tests PRIVATE
     tests/TestMain.cpp tests/RtHooks.cpp tests/TestUtil.cpp
     tests/test_kit.cpp tests/test_audio.cpp tests/test_selection.cpp tests/test_src.cpp
-    tests/test_engine.cpp tests/test_fade.cpp tests/test_disc.cpp tests/test_lifetime.cpp tests/test_golden.cpp)
+    tests/test_engine.cpp tests/test_v011.cpp tests/test_fade.cpp tests/test_disc.cpp tests/test_lifetime.cpp tests/test_golden.cpp)
   target_compile_definitions(sd_tests PRIVATE JUCE_STANDALONE_APPLICATION=1 SD_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
   target_link_libraries(sd_tests PRIVATE sd_core juce::juce_audio_formats juce::juce_audio_basics juce::juce_core
     juce::juce_recommended_config_flags)
@@ -54,4 +63,6 @@ endif()
 
 if(SD_BUILD_PLUGIN)
   add_subdirectory(plugin)
+  set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/core/src/SrcAvx.cpp DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/plugin
+    PROPERTIES COMPILE_OPTIONS "${SD_AVX_FLAG}")
 endif()

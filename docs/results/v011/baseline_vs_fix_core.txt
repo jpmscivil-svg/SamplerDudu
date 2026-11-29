@@ -1,0 +1,58 @@
+# GPT-M1 regression tests: v0.1.0 baseline (tag v0.1.0 = 91a7253) vs v0.1.1 working tree
+# Linux GCC Release, same test source (tests/test_v011.cpp) compiled against both
+
+## v0.1.0
+[ RUN  ] v011.m1_01_channel_mode_messages_are_channel_specific
+    FAIL test_v011.cpp:33 CHECK failed: std::abs (at (h.outL, 512 + 2000) - 0.5f) < 1e-5f
+    FAIL test_v011.cpp:34 CHECK failed: h.engine.activeVoices() == 1
+    FAIL test_v011.cpp:33 CHECK failed: std::abs (at (h.outL, 512 + 2000) - 0.5f) < 1e-5f
+    FAIL test_v011.cpp:34 CHECK failed: h.engine.activeVoices() == 1
+[ FAIL ] v011.m1_01_channel_mode_messages_are_channel_specific (1 ms)
+[ RUN  ] v011.m1_02_overlapping_mappings_trigger_a_pad_once
+    FAIL test_v011.cpp:53 CHECK failed: h.engine.stats().voicesStarted.load() == 1
+    FAIL test_v011.cpp:54 CHECK failed: h.engine.padActivity (0) == 1
+    FAIL test_v011.cpp:55 CHECK failed: std::abs (at (h.outL, 100) - 0.25f) < 1e-6f
+    FAIL test_v011.cpp:57 CHECK failed: std::abs (at (h.outL, 356) - 0.5f) < 1e-6f || std::abs (at (h.outL, 356) - 0.75f) < 1e-6f
+    FAIL test_v011.cpp:58 CHECK failed: h.engine.stats().voicesStarted.load() == 2
+[ FAIL ] v011.m1_02_overlapping_mappings_trigger_a_pad_once (0 ms)
+[ RUN  ] v011.m1_03_layered_hits_respect_the_pad_limit_after_the_first_layer_ends
+    FAIL test_v011.cpp:73 CHECK failed: h.engine.activeVoices() == 2
+    FAIL test_v011.cpp:74 CHECK failed: h.engine.stats().steals.load() == 1
+    FAIL test_v011.cpp:76 CHECK failed: h.engine.activeVoices() == 1
+[ FAIL ] v011.m1_03_layered_hits_respect_the_pad_limit_after_the_first_layer_ends (0 ms)
+[ RUN  ] v011.m1_04_missing_or_unplayable_hits_do_not_interrupt_valid_audio
+    FAIL test_v011.cpp:89 CHECK failed: h.engine.stats().chokes.load() == 0
+    FAIL test_v011.cpp:90 CHECK failed: std::abs (at (h.outL, 1200) - 0.5f) < 1e-5f
+    FAIL test_v011.cpp:93 CHECK failed: h.engine.stats().steals.load() == 0
+    FAIL test_v011.cpp:94 CHECK failed: h.engine.activeVoices() == 2
+[ FAIL ] v011.m1_04_missing_or_unplayable_hits_do_not_interrupt_valid_audio (0 ms)
+[ RUN  ] v011.m1_05_stale_snapshot_is_not_published_after_a_newer_one
+    FAIL test_v011.cpp:109 CHECK failed: std::abs (at (h.outL, 100) - 0.75f) < 1e-6f
+[ FAIL ] v011.m1_05_stale_snapshot_is_not_published_after_a_newer_one (0 ms)
+[ RUN  ] v011.m1_09_disabled_output_is_silent_and_recovers_when_enabled
+    FAIL test_v011.cpp:123 CHECK failed: std::abs (at (h.outL, 300) - 0.125f) < 1e-6f
+[ FAIL ] v011.m1_09_disabled_output_is_silent_and_recovers_when_enabled (0 ms)
+[ RUN  ] v011.m1_14_no_repeat_holds_whenever_two_layers_are_eligible
+[  OK  ] v011.m1_14_no_repeat_holds_whenever_two_layers_are_eligible (2 ms)
+67 cases, 6 failed (21.3 s)
+
+## v0.1.1
+[ RUN  ] v011.m1_01_channel_mode_messages_are_channel_specific
+[  OK  ] v011.m1_01_channel_mode_messages_are_channel_specific (1 ms)
+[ RUN  ] v011.m1_02_overlapping_mappings_trigger_a_pad_once
+[  OK  ] v011.m1_02_overlapping_mappings_trigger_a_pad_once (0 ms)
+[ RUN  ] v011.m1_03_layered_hits_respect_the_pad_limit_after_the_first_layer_ends
+[  OK  ] v011.m1_03_layered_hits_respect_the_pad_limit_after_the_first_layer_ends (0 ms)
+[ RUN  ] v011.m1_04_missing_or_unplayable_hits_do_not_interrupt_valid_audio
+[  OK  ] v011.m1_04_missing_or_unplayable_hits_do_not_interrupt_valid_audio (0 ms)
+[ RUN  ] v011.m1_05_stale_snapshot_is_not_published_after_a_newer_one
+[  OK  ] v011.m1_05_stale_snapshot_is_not_published_after_a_newer_one (0 ms)
+[ RUN  ] v011.m1_09_disabled_output_is_silent_and_recovers_when_enabled
+[  OK  ] v011.m1_09_disabled_output_is_silent_and_recovers_when_enabled (0 ms)
+[ RUN  ] v011.m1_14_no_repeat_holds_whenever_two_layers_are_eligible
+[  OK  ] v011.m1_14_no_repeat_holds_whenever_two_layers_are_eligible (2 ms)
+[ RUN  ] v011.m1_08_every_loop_wrap_is_identified_jump_or_reset
+[  OK  ] v011.m1_08_every_loop_wrap_is_identified_jump_or_reset (223 ms)
+[ RUN  ] v011.m1_07_host_reset_discards_old_audio
+[  OK  ] v011.m1_07_host_reset_discards_old_audio (0 ms)
+69 cases, 0 failed (21.7 s)

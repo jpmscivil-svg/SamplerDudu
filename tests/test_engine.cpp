@@ -105,7 +105,7 @@ TEST (engine, poly_limit_and_steal_order)
     CHECK (h.engine.activeVoices() == 8);
 }
 
-TEST (engine, outputs_route_and_fall_back_to_main_when_disabled)
+TEST (engine, outputs_route_and_disabled_output_is_silent)   // v0.1.1: was "fall back to main" (GPT-M1-09)
 {
     sdt::Harness h;
     auto k = sdt::kitWithPads (2);
@@ -114,7 +114,7 @@ TEST (engine, outputs_route_and_fall_back_to_main_when_disabled)
     h.engine.publish (sdt::snap (k, { { dc (100, 0.5f) }, { dc (100, 0.25f) } }));
     h.noteOn (36); h.noteOn (37); h.run (128);
     CHECK (std::abs (h.auxL[3][10] - 0.5f * (100.f / 127) * (100.f / 127)) < 1e-5f);
-    CHECK (std::abs (h.outL[10] - 0.25f * (100.f / 127) * (100.f / 127)) < 1e-5f);   // aux 5 disabled -> main
+    CHECK (h.outL[10] == 0.0f);   // aux 5 disabled -> silent, not on main
 }
 
 TEST (engine, mute_solo_level_pan_params)

@@ -1,0 +1,5 @@
+[ RUN  ] host.v011_m1_06_state_saved_during_a_load_is_coherent
+    FAIL HostTests.cpp:358 CHECK failed: k.pads[0].layers[0].sample.pcmDigest == digestB
+    FAIL HostTests.cpp:361 CHECK failed: k.pads[0].layers[0].sample.pcmDigest == digestB && k.pads[1].layers[0].sample.pcmDigest.isEmpty()
+[ FAIL ] host.v011_m1_06_state_saved_during_a_load_is_coherent (678 ms)
+11 cases, 1 failed (8.4 s)

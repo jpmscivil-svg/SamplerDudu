@@ -96,8 +96,13 @@ void Harness::wire()
 {
     for (int o = 0; o < sd::kNumOutputs; ++o)
     {
+#ifdef SD_ENGINE_V011
+        const bool on = o == 0 || enabled[(size_t) o];   // disabled output = nullptr (discarded, GPT-M1-09)
+        pl[(size_t) o] = on ? bufL[(size_t) o].data() : nullptr; pr[(size_t) o] = on ? bufR[(size_t) o].data() : nullptr;
+#else
         const int src = (o == 0 || enabled[(size_t) o]) ? o : 0;
         pl[(size_t) o] = bufL[(size_t) src].data(); pr[(size_t) o] = bufR[(size_t) src].data();
+#endif
     }
 }
 

@@ -4,6 +4,9 @@
 
 namespace sdp
 {
+std::atomic<int> Processor::loadDelayMsForTests { 0 };
+std::function<void()> Processor::afterSnapshotBuildForTests;
+
 using namespace sd;
 
 juce::String padParamId (int pad, const char* what) { return "p" + juce::String (pad + 1).paddedLeft ('0', 2) + "_" + what; }
@@ -58,7 +61,12 @@ Processor::Processor() : juce::AudioProcessor (buses()), apvts (*this, nullptr, 
         testLog ("EVENT autoload " + f.getFullPathName() + " ok=" + juce::String ((int) rep.ok));
     }
    #endif
+   #if SD_TEST_BUILD
+    eng.setTransportDiagnostics (true);   // test identity only
+    startTimerHz (20);                    // drain the diagnostics FIFO often enough
+   #else
     startTimerHz (4);
+   #endif
 }
 
 #if SD_TEST_BUILD
@@ -86,6 +94,9 @@ juce::String Processor::testStatsLine() const
       << " seeks=" << (juce::int64) s.seeks.load() << " loopWraps=" << (juce::int64) s.loopWraps.load() << " starts=" << (juce::int64) s.starts.load()
       << " stops=" << (juce::int64) s.stops.load() << " staleFades=" << (juce::int64) s.staleFades.load() << " lifecycleClears=" << (juce::int64) s.lifecycleClears.load()
       << " bypassFades=" << (juce::int64) s.bypassFades.load() << " missingHits=" << (juce::int64) s.missingSampleHits.load() << " rrResets=" << (juce::int64) s.rrResets.load()
+      << " loopWrapsViaReset=" << (juce::int64) s.loopWrapsViaReset.load() << " seeksViaReset=" << (juce::int64) s.seeksViaReset.load()
+      << " startsViaReset=" << (juce::int64) s.startsViaReset.load() << " stalePublishDropped=" << (juce::int64) s.stalePublishDropped.load()
+      << " highRatioVoices=" << (juce::int64) s.highRatioVoices.load() << " discardedOutputVoices=" << (juce::int64) s.discardedOutputVoices.load()
       << " voicesNow=" << eng.activeVoices() << " calls=" << (juce::int64) cbStats.calls.load() << " offlineCalls=" << (juce::int64) cbStats.offlineCalls.load()
       << " misses=" << (juce::int64) cbStats.deadlineMisses.load() << " maxUs=" << juce::String (cbStats.maxUs.load(), 1)
       << " meanUs=" << juce::String (cbStats.calls.load() - cbStats.offlineCalls.load() > 0 ? cbStats.sumUs.load() / (double) (cbStats.calls.load() - cbStats.offlineCalls.load()) : 0.0, 2)
@@ -169,7 +180,7 @@ void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer
     L[0] = main.getWritePointer (0); R[0] = main.getWritePointer (1);
     for (int o = 1; o < kNumOutputs; ++o)
     {
-        L[(size_t) o] = L[0]; R[(size_t) o] = R[0];
+        L[(size_t) o] = nullptr; R[(size_t) o] = nullptr;   // disabled output: its pads are silent, never sent to main (GPT-M1-09)
         if (o < getBusCount (false))
             if (auto* bus = getBus (false, o); bus != nullptr && bus->isEnabled() && bus->getNumberOfChannels() > 0)
             {
@@ -184,7 +195,7 @@ void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer
         for (int k = 0; k < n; k += subBlock)
         {
             const int m = juce::jmin (subBlock, n - k);
-            for (int o = 0; o < kNumOutputs; ++o) { sl[(size_t) o] = L[(size_t) o] + k; sr2[(size_t) o] = R[(size_t) o] + k; }
+            for (int o = 0; o < kNumOutputs; ++o) { sl[(size_t) o] = L[(size_t) o] != nullptr ? L[(size_t) o] + k : nullptr; sr2[(size_t) o] = R[(size_t) o] != nullptr ? R[(size_t) o] + k : nullptr; }
             Transport ts = t; ts.timeInSamples += k; ts.wallClockMs = juce::Time::getMillisecondCounterHiRes();
             if (ts.hasPpq) ts.ppq += (double) k / rate * t.bpm / 60.0;
             const double s0 = ts.wallClockMs;
@@ -240,6 +251,7 @@ Processor::LoadResult Processor::runLoad (Kit k, std::uint64_t gen, bool verifyA
                                           std::map<juce::String, std::shared_ptr<const SampleData>> reuse)
 {
     LoadResult r; r.generation = gen;
+    if (const int d = loadDelayMsForTests.load(); d > 0) juce::Thread::sleep (d);   // host tests only (slow disk)
     r.data.resize (kMaxPads); r.states.resize (kMaxPads);
     for (int p = 0; p < kMaxPads; ++p)
     {
@@ -327,7 +339,7 @@ void Processor::applyLoad (LoadResult r)
         const juce::ScopedLock sl (lock);
         if (r.generation != generation) return;   // superseded by a newer edit or load
         // keep the newest UI-side kit fields; take the resolved sample references from the load
-        kit = r.kit; liveKit = r.kit;
+        kit = r.kit; liveKit = r.kit; liveRevision = r.generation;
         data = std::move (r.data); states = std::move (r.states);
     }
     publishSnapshot();
@@ -336,10 +348,33 @@ void Processor::applyLoad (LoadResult r)
 
 void Processor::publishSnapshot()
 {
+    // Building and publishing are one step (GPT-M1-05): two threads can apply loads (message thread and a host state
+    // thread). Without this lock an older snapshot built first could be published last. The snapshot also carries the
+    // kit revision, and the engine refuses one older than a revision it already accepted.
+    const juce::ScopedLock pl (publishLock);
     std::unique_ptr<KitSnapshot> s;
-    { const juce::ScopedLock sl (lock); s = buildSnapshot (liveKit, data); }
+    { const juce::ScopedLock sl (lock); s = buildSnapshot (liveKit, data); s->revision = liveRevision; }
+    if (afterSnapshotBuildForTests) afterSnapshotBuildForTests();
     eng.publish (std::move (s));
     eng.collectGarbage();
+}
+
+bool Processor::settleLoads (int timeoutMs)
+{
+    const auto end = juce::Time::getMillisecondCounter() + (juce::uint32) juce::jmax (0, timeoutMs);
+    while (pendingJobs.load() > 0 && juce::Time::getMillisecondCounter() < end) juce::Thread::sleep (1);
+    std::vector<LoadResult> done;
+    { const juce::ScopedLock sl (lock); done.swap (completed); }
+    for (auto& r : done) applyLoad (std::move (r));   // only the newest generation is applied (applyLoad)
+    return pendingJobs.load() == 0;
+}
+
+bool Processor::isOutputEnabled (int o) const
+{
+    if (o == 0) return true;
+    if (o < 0 || o >= getBusCount (false)) return false;
+    auto* b = getBus (false, o);
+    return b != nullptr && b->isEnabled() && b->getNumberOfChannels() > 0;
 }
 
 void Processor::timerCallback()
@@ -348,6 +383,20 @@ void Processor::timerCallback()
    #if SD_TEST_BUILD
     const double now = juce::Time::getMillisecondCounterHiRes();
     if (now - lastLogMs > 2000) { lastLogMs = now; testLog (testStatsLine()); }
+    {   // transport diagnostics (GPT-M1-08): every recorded event, one line each
+        static const char* names[] = { "?", "start", "stop", "seek", "wrap", "firstAfterReset", "nearLoopEnd", "reset", "loopFlag", "wrapViaReset", "seekViaReset", "startViaReset", "stale" };
+        sd::TransportEvent ev[64]; int k;
+        while ((k = eng.readTransportEvents (ev, 64)) > 0)
+            for (int i = 0; i < k; ++i)
+            {
+                const auto& e = ev[i];
+                testLog ("TRANSPORT " + juce::String (names[e.kind < 13 ? e.kind : 0]) + " block=" + juce::String ((juce::int64) e.block) + " n=" + juce::String (e.n)
+                         + " pos=" + juce::String (e.pos) + " expected=" + juce::String (e.expected) + " ppq=" + juce::String (e.ppq, 6)
+                         + " loop=" + juce::String (e.loopStart, 4) + "-" + juce::String (e.loopEnd, 4) + " bpm=" + juce::String (e.bpm, 3)
+                         + " playing=" + juce::String (e.flags & 1) + " looping=" + juce::String ((e.flags >> 1) & 1) + " hasPpq=" + juce::String ((e.flags >> 2) & 1)
+                         + " hasLoop=" + juce::String ((e.flags >> 3) & 1) + " hasPos=" + juce::String ((e.flags >> 4) & 1));
+            }
+    }
    #endif
 }
 
@@ -489,6 +538,10 @@ juce::StringArray Processor::getSearchFolders() const { const juce::ScopedLock s
 // ------------------------------------------------------------------------------------------------ host state
 void Processor::getStateInformation (juce::MemoryBlock& dest)
 {
+    // The saved state is the committed kit with complete sample identities (GPT-M1-06): finish any sample load first
+    // (bounded wait; the loader never needs this thread). If a load is still running after the wait, the requested kit
+    // is saved; its new samples carry no digest yet and are identified when the project is reopened.
+    const bool settled = settleLoads (kStateSettleMs);
     Kit k = getKit();
     paramsToKit (k);
     auto* extra = new juce::DynamicObject();
@@ -498,7 +551,11 @@ void Processor::getStateInformation (juce::MemoryBlock& dest)
         juce::Array<juce::var> sf; for (auto& f : searchFolders) sf.add (f);
         extra->setProperty ("searchFolders", sf);
         extra->setProperty ("version", SD_VERSION_STRING);
+        if (! settled) extra->setProperty ("loadPending", true);
     }
+   #if SD_TEST_BUILD
+    if (! settled) testLog ("EVENT getState loadPending=1");
+   #endif
     dest = encodeState (k, instanceId, juce::var (extra));
 }
 

@@ -73,6 +73,12 @@ public:
 
     // test hook: wait for async loads (message thread pump not required)
     bool waitForLoads (int timeoutMs);
+    // any non-audio thread: wait (bounded) for running sample loads and apply finished ones; true when none is left
+    bool settleLoads (int timeoutMs);
+    static constexpr int kStateSettleMs = 5000;
+    static std::atomic<int> loadDelayMsForTests;   // host tests: slows every load (0 = off)
+    static std::function<void()> afterSnapshotBuildForTests;   // host tests: runs between building and publishing
+    bool isOutputEnabled (int output) const;       // output bus o (0 = main) is enabled in the host
 
 private:
     struct LoadResult
@@ -115,6 +121,8 @@ private:
     double rate = 48000;
 
     sd::Kit liveKit;                               // the kit that `data` and the published snapshot belong to
+    std::uint64_t liveRevision = 0;                // load generation of liveKit (snapshot revision)
+    juce::CriticalSection publishLock;             // build + publish of a snapshot as one step
    #if SD_TEST_BUILD
     // test identity only (isolated REAPER): autoload, sub-block timing, statistics log
     juce::File testDir() const;

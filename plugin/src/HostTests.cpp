@@ -322,3 +322,95 @@ TEST (host, browse_previous_next_random_sample_in_folder)
     CHECK (k.pads[0].layers[0].fadeOutMs == 12 && k.pads[0].layers[0].end == -1 && k.pads[0].name == r.getFileNameWithoutExtension());
     CHECK (p->getLayerStates()[0][0].status == SampleStatus::Ok);
 }
+
+// ================================================================================================ v0.1.1 (GPT-M1 review)
+#include <thread>
+// GPT-M1-06 [fails on v0.1.0]: a project saved while a sample is still loading stores the committed kit with the complete
+// sample identity (audio digest), also after successive replacements, and reopens to the same audio. A missing file is
+// saved as a reference without identity and reopens as missing.
+TEST (host, v011_m1_06_state_saved_during_a_load_is_coherent)
+{
+    auto a = sdt::writeWav ("load06_a.wav", { sdt::noiseBurst (48000 * 30, 11, 0.5f, 5.0), sdt::noiseBurst (48000 * 30, 12, 0.5f, 5.0) }, 48000, 24);
+    auto b = sdt::writeWav ("load06_b.wav", { sdt::noiseBurst (48000 * 30, 13, 0.5f, 5.0), sdt::noiseBurst (48000 * 30, 14, 0.5f, 5.0) }, 48000, 24);
+   #ifdef SD_ENGINE_V011
+    sdp::Processor::loadDelayMsForTests = 250;   // deterministic: the save always lands inside the load
+   #endif
+    juce::MemoryBlock st1, st2;
+    juce::String digestB;
+    {
+        auto p = makeProc();
+        p->assignFiles ({ a.getFullPathName() }, 0, false);   // background load
+        p->assignFiles ({ b.getFullPathName() }, 0, false);   // replaced again before the first load finished
+        p->getStateInformation (st1);                           // host saves straight away
+        p->assignFiles ({ "/no/such/dir/missing06.wav" }, 1, false);
+        p->getStateInformation (st2);
+       #ifdef SD_ENGINE_V011
+        sdp::Processor::loadDelayMsForTests = 0;
+       #endif
+        CHECK (p->waitForLoads (30000));
+        digestB = p->getKit().pads[0].layers[0].sample.pcmDigest;
+        CHECK (digestB.length() == 64);
+        CHECK (p->getKit().pads[0].layers[0].sample.absPath == b.getFullPathName());
+    }
+    Kit k; juce::String id; juce::var extra; LoadReport rep;
+    CHECK (decodeState (st1.getData(), st1.getSize(), k, id, extra, rep));
+    CHECK (k.pads[0].layers[0].sample.absPath == b.getFullPathName());
+    CHECK (k.pads[0].layers[0].sample.pcmDigest == digestB);          // identity of what was committed and audible
+    CHECK (! (bool) extra.getProperty ("loadPending", false));
+    CHECK (decodeState (st2.getData(), st2.getSize(), k, id, extra, rep));
+    CHECK (k.pads[0].layers[0].sample.pcmDigest == digestB && k.pads[1].layers[0].sample.pcmDigest.isEmpty());
+    auto p = makeProc();
+    p->setStateInformation (st2.getData(), (int) st2.getSize());
+    CHECK (p->getLayerStates()[0][0].status == SampleStatus::Ok && p->getLayerStates()[1][0].status == SampleStatus::Missing);
+    CHECK (p->getKit().pads[0].layers[0].sample.pcmDigest == digestB);
+}
+
+#ifdef SD_ENGINE_V011
+// GPT-M1-05 (host level): two threads apply kit edits; the first stalls between building and publishing its snapshot.
+// The newest edit must stay audible.
+TEST (host, v011_m1_05_concurrent_publishers_newest_edit_wins)
+{
+    auto w = sdt::writeWav ("pub05.wav", { std::vector<float> (48000, 0.5f) }, 48000, 24);
+    auto p = makeProc();
+    p->assignFiles ({ w.getFullPathName() }, 0, false);
+    CHECK (p->waitForLoads (10000));
+    p->editKit ([] (Kit& k) { k.pads[0].velSens = 0; });
+    juce::WaitableEvent aBuilt, bDone;
+    std::atomic<bool> armed { true };
+    sdp::Processor::afterSnapshotBuildForTests = [&]
+    {
+        if (! armed.exchange (false)) return;
+        aBuilt.signal();
+        bDone.wait (300);   // with the fix B cannot publish now (it waits for this publish); without it, B overtakes
+    };
+    std::thread ta ([&] { p->editKit ([] (Kit& k) { k.pads[0].layers[0].gainDb = -20; }); });   // older edit
+    aBuilt.wait (5000);
+    p->editKit ([] (Kit& k) { k.pads[0].layers[0].gainDb = 0; });                                // newer edit
+    bDone.signal();
+    ta.join();
+    sdp::Processor::afterSnapshotBuildForTests = nullptr;
+    CHECK (p->getKit().pads[0].layers[0].gainDb == 0);
+    auto out = run (*p, 2, 256, [] (int b, juce::MidiBuffer& m) { if (b == 0) m.addEvent (juce::MidiMessage::noteOn (1, 36, (juce::uint8) 100), 0); });
+    sdt::note ("peak", out.getMagnitude (0, 0, 512));
+    CHECK (std::abs (out.getMagnitude (0, 0, 512) - 0.5f) < 1e-3f);   // 0 dB edit audible, not the -20 dB one
+}
+
+// GPT-M1-09 (host level): a disabled aux bus is silent and is not mixed into the main output
+TEST (host, v011_m1_09_disabled_bus_is_silent)
+{
+    auto w = sdt::writeWav ("bus09.wav", { std::vector<float> (48000, 0.5f) }, 48000, 24);
+    auto p = std::make_unique<sdp::Processor>();
+    auto layout = p->getBusesLayout();
+    layout.outputBuses.getReference (3) = juce::AudioChannelSet::disabled();
+    CHECK (p->setBusesLayout (layout));
+    p->setRateAndBufferSizeDetails (48000, 256); p->prepareToPlay (48000, 256);
+    CHECK (! p->isOutputEnabled (3) && p->isOutputEnabled (2));
+    p->assignFiles ({ w.getFullPathName() }, 0, false);
+    CHECK (p->waitForLoads (10000));
+    p->editKit ([] (Kit& k) { k.pads[0].output = 3; });
+    auto out = run (*p, 2, 256, [] (int b, juce::MidiBuffer& m) { if (b == 0) m.addEvent (juce::MidiMessage::noteOn (1, 36, (juce::uint8) 100), 0); });
+    float any = 0; for (int c = 0; c < out.getNumChannels(); ++c) any = std::max (any, out.getMagnitude (c, 0, 512));
+    CHECK (any == 0.0f);
+    CHECK (p->engine().stats().discardedOutputVoices.load() == 1);
+}
+#endif

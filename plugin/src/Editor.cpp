@@ -154,7 +154,7 @@ void PadGrid::paint (juce::Graphics& g)
         if (! p.notes.empty()) info << "  " << Editor::noteName (p.notes[0].note) << (p.notes[0].channel > 0 ? " ch" + juce::String (p.notes[0].channel) : juce::String());
         g.drawText (info, inner.removeFromBottom (small ? 12.0f : 14.0f).toNearestInt(), juce::Justification::centredLeft);
         juce::String tags;
-        if (p.output > 0) tags << "OUT " << (p.output + 1) << "  ";
+        if (p.output > 0) tags << "OUT " << (p.output + 1) << (ed.proc.isOutputEnabled (p.output) ? "  " : " OFF (silent)  ");   // GPT-M1-09
         if (p.chokeGroup > 0) tags << "CH" << p.chokeGroup << "  ";
         if (p.layers.size() > 1) tags << p.layers.size() << "L";
         auto tagRow = inner.removeFromBottom (small ? 13.0f : 15.0f);

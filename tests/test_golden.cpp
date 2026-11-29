@@ -1,4 +1,5 @@
 // Golden renders: fixed scenarios rendered by the engine and compared with stored references (tests/data/golden).
+// v0.1.1: every SRC kernel (scalar / SSE2 / AVX, forced with SAMPLERDUDU_SIMD) must match the references bit-exactly.
 // Same platform: bit-exact. Across platforms (Windows MSVC vs Linux GCC): RMS difference <= -120 dB (libm differences
 // in table/gain computation). A missing reference is written once (then committed) and the test reports it.
 #include "TestUtil.h"
@@ -46,7 +47,7 @@ std::vector<float> scenario (int which)
 
 TEST (golden, renders_match_references)
 {
-    const auto dir = juce::File (SD_TEST_DATA).getChildFile ("golden");
+    const auto dir = juce::File (SD_TEST_DATA).getChildFile ("golden");   // v0.1.1 references (8-partial-sum SRC, GPT-M1-10)
     dir.createDirectory();
     for (int w = 0; w < 3; ++w)
     {
@@ -70,7 +71,17 @@ TEST (golden, renders_match_references)
         sdt::note ("scenario" + juce::String (w) + "_peak", sdt::peak (got.data(), got.size()));
         CHECK (d <= -120.0);
         CHECK (sdt::peak (got.data(), got.size()) > 0.05);
+        // v0.1.1: the v0.1.0 references (4-partial-sum SRC) must differ by rounding only
+        const auto old = juce::File (SD_TEST_DATA).getChildFile ("golden_v010").getChildFile (f.getFileName());
+        if (old.existsAsFile())
+        {
+            juce::MemoryBlock ob; old.loadFileAsData (ob);
+            std::vector<float> o (ob.getSize() / sizeof (float)); std::memcpy (o.data(), ob.getData(), ob.getSize());
+            CHECK (o.size() == got.size());
+            if (o.size() == got.size()) { const double dv = sdt::diffDb (o, got); sdt::note ("scenario" + juce::String (w) + "_vs_v010_diffDb", dv); CHECK (dv <= -120.0); }
+        }
     }
+    sdt::note ("srcKernel", juce::String (srcKernelName()));
 }
 
 TEST (golden, render_is_deterministic_within_a_build)

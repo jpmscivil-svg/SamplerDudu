@@ -187,3 +187,41 @@ TEST (bench, b05_memory_per_instance)   // B-05: RAM beyond sample data
     sdt::note ("sampleStorage", "float32 planar + 2x128 frames padding per channel (int16 option not implemented in M1)");
     CHECK (e.memoryFootprintBytes() < 4 * 1024 * 1024);
 }
+
+// GPT-M1-10: the T-FADE-1..3 REAPER fixture in the model – kitF (64 pads, poly 1, 2 s stereo 44.1 kHz samples), a burst
+// of 64 notes every 50 ms (64 steals -> 64 trackers + 64 new voices), 64-sample pieces. Informational on the cloud
+// machine (its CPU differs from the PC): the per-piece cost ratio before/after an optimisation is what carries over.
+TEST (bench, fade_burst_like_reaper_t_fade)
+{
+    for (double rate : { 48000.0, 96000.0 })
+    {
+        sdt::Harness h (rate, 64);
+        auto k = sdt::kitWithPads (64); k.maxVoices = 128; k.quality = Quality::High; k.layout = 64;
+        std::vector<std::vector<std::shared_ptr<const SampleData>>> s;
+        for (int i = 0; i < 64; ++i)
+        {
+            auto& p = k.pads[(size_t) i]; p.notes = { { i, 0 } }; p.polyLimit = 1;
+            s.push_back ({ sdt::makeData (sdt::noiseBurst (88200, (unsigned) (i % 32), 0.3f, 0.9, 44100), sdt::noiseBurst (88200, (unsigned) (i % 32) + 50, 0.3f, 0.9, 44100), 44100) });
+        }
+        h.engine.publish (sdt::snap (k, s));
+        const int burstEvery = (int) std::lround (0.05 * rate / 64.0);   // pieces between bursts
+        std::vector<double> t;
+        for (int b = 0; b < 4000; ++b)
+        {
+            if (b % burstEvery == 0) for (int i = 0; i < 64; ++i) h.noteOn (i);
+            const auto t0 = std::chrono::steady_clock::now();
+            h.runBlock();
+            t.push_back (std::chrono::duration<double, std::micro> (std::chrono::steady_clock::now() - t0).count());
+            if (h.outL.size() > 48000) { h.outL.clear(); h.outR.clear(); }
+        }
+        const double period = 64.0 / rate * 1e6;
+        double sum = 0; for (double x : t) sum += x;
+        std::sort (t.begin(), t.end());
+        const auto key = "sr" + juce::String ((int) rate);
+        sdt::note (key + "_meanUs", sum / (double) t.size());
+        sdt::note (key + "_p99pct", 100.0 * t[(size_t) (0.99 * (double) t.size())] / period);
+        sdt::note (key + "_p999pct", 100.0 * t[(size_t) (0.999 * (double) t.size())] / period);
+        sdt::note (key + "_maxPct", 100.0 * t.back() / period);
+        CHECK (h.engine.stats().hardCuts.load() == 0);
+    }
+}
