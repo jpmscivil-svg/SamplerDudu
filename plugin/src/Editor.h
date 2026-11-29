@@ -1,6 +1,7 @@
 // Sampler Dudu – front panel (M1: functional and styled; spec 13 §7).
 #pragma once
 #include "Processor.h"
+#include "Views.h"
 
 namespace sdp
 {
@@ -111,6 +112,14 @@ public:
     juce::String midiStripText() const { return midiLog.getText(); }
     void showLoadDialog();
     void showSaveDialog (bool saveAs);
+    // beta views: 0 Kit (pad page), 1 Routing, 2 Mixer, 3 Presets
+    void showView (int v);
+    int currentView() const { return view; }
+    RoutingView& routingView() { return *routing; }
+    MixerView& mixerView() { return *mixer; }
+    PresetView& presetView() { return *presets; }
+    void copySelectedPad();
+    bool pasteToSelectedPad (bool withRouting);
 
 private:
     std::unique_ptr<juce::Component> root;         // owns the scaled layout; declared first so it is destroyed last
@@ -167,7 +176,13 @@ private:
     bool refreshing = false;
     int tick = 0;
     std::unique_ptr<juce::FileChooser> chooser;
-    juce::Rectangle<int> topArea, gridArea, panelArea, stripArea;
+    juce::Rectangle<int> topArea, gridArea, panelArea, stripArea, tabArea, bodyArea;
+    juce::TextButton tabKit { "Kit" }, tabRouting { "Routing" }, tabMixer { "Mixer" }, tabPresets { "Presets" };
+    juce::TextButton bUndo { "Undo" }, bRedo { "Redo" }, bCopy { "Copy pad" }, bPaste { "Paste pad" };
+    std::unique_ptr<RoutingView> routing;
+    std::unique_ptr<MixerView> mixer;
+    std::unique_ptr<PresetView> presets;
+    int view = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Editor)
 };

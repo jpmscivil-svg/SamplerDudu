@@ -51,6 +51,8 @@ LnF::LnF()
 
 void LnF::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h, float pos, float start, float end, juce::Slider& s)
 {
+    if (! std::isfinite (pos) || ! std::isfinite (start) || ! std::isfinite (end) || w <= 0 || h <= 0) return;   // never loop on a bad value
+    pos = juce::jlimit (0.0f, 1.0f, pos);
     const auto b = juce::Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (4);
     const float r = juce::jmin (b.getWidth(), b.getHeight()) * 0.5f;
     const auto c = b.getCentre();
@@ -358,6 +360,20 @@ Editor::Editor (Processor& owner) : juce::AudioProcessorEditor (owner), proc (ow
     add (qualityBox); qualityBox.addItem ("High quality", 1); qualityBox.addItem ("Draft (low CPU)", 2);
     qualityBox.onChange = [this] { if (refreshing) return; const auto q = qualityBox.getSelectedId() == 2 ? Quality::Draft : Quality::High; proc.editKit ([q] (Kit& k) { k.quality = q; }); };
     add (master); masterAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.params(), kMasterId, master);
+    // beta: view tabs + edit actions
+    for (auto* b : { &tabKit, &tabRouting, &tabMixer, &tabPresets, &bUndo, &bRedo, &bCopy, &bPaste }) add (*b);
+    int vi = 0;
+    for (auto* b : { &tabKit, &tabRouting, &tabMixer, &tabPresets })
+    {
+        b->setClickingTogglesState (false); b->setColour (juce::TextButton::buttonOnColourId, Theme::accent().withAlpha (0.45f));
+        const int v = vi++; b->onClick = [this, v] { showView (v); };
+    }
+    bUndo.onClick = [this] { proc.undo(); };
+    bRedo.onClick = [this] { proc.redo(); };
+    bCopy.onClick = [this] { copySelectedPad(); };
+    bPaste.onClick = [this] { pasteToSelectedPad (false); };
+    routing = std::make_unique<RoutingView> (*this); mixer = std::make_unique<MixerView> (*this); presets = std::make_unique<PresetView> (*this);
+    for (juce::Component* c : { (juce::Component*) routing.get(), (juce::Component*) mixer.get(), (juce::Component*) presets.get() }) { rootPtr->addChildComponent (*c); }
     add (stats); setupLabel (stats, "", 11.0f); stats.setJustificationType (juce::Justification::centredLeft);
     add (grid);
 
@@ -506,7 +522,15 @@ void Editor::resized()
     if (root != nullptr) root->setTransform (juce::AffineTransform::scale (s));
     topArea = { 0, 0, kW, 48 };
     stripArea = { 0, kH - 36, kW, 36 };
-    auto body = juce::Rectangle<int> (0, 48, kW, kH - 48 - 36).reduced (12, 12);
+    tabArea = { 0, 48, kW, 30 };
+    bodyArea = { 0, 78, kW, kH - 78 - 36 };
+    {
+        auto tr = tabArea.reduced (12, 3);
+        for (auto* b : { &tabKit, &tabRouting, &tabMixer, &tabPresets }) { b->setBounds (tr.removeFromLeft (76)); tr.removeFromLeft (4); }
+        for (auto* b : { &bPaste, &bCopy, &bRedo, &bUndo }) { b->setBounds (tr.removeFromRight (b == &bUndo || b == &bRedo ? 54 : 76)); tr.removeFromRight (4); }
+    }
+    for (juce::Component* c : { (juce::Component*) routing.get(), (juce::Component*) mixer.get(), (juce::Component*) presets.get() }) if (c != nullptr) c->setBounds (bodyArea);
+    auto body = bodyArea.reduced (12, 8);
     panelArea = body.removeFromRight (470);
     body.removeFromRight (12);
     gridArea = body;
@@ -616,7 +640,33 @@ void Editor::refreshFromProcessor()
     if (changed > 0) m << changed << (changed == 1 ? " pad changed on disk" : " pads changed on disk") << " (Accept / Locate)   ";
     if (m.isEmpty() && rep.padErrors.size() > 0) m << rep.padErrors[0];
     message.setText (m.trim(), juce::dontSendNotification);
+    bUndo.setEnabled (proc.canUndo()); bRedo.setEnabled (proc.canRedo());
+    if (view == 1) routing->refresh(); else if (view == 2) mixer->refresh(); else if (view == 3) presets->refresh();
     grid.repaint(); repaint();
+}
+
+void Editor::showView (int v)
+{
+    view = juce::jlimit (0, 3, v);
+    routing->setVisible (view == 1); mixer->setVisible (view == 2); presets->setVisible (view == 3);
+    int i = 0; for (auto* b : { &tabKit, &tabRouting, &tabMixer, &tabPresets }) b->setToggleState (i++ == view, juce::dontSendNotification);
+    if (view == 1) { routing->toFront (false); routing->refresh(); }
+    else if (view == 2) { mixer->toFront (false); mixer->fx.setTarget (FxPanel::Target::Pad, selectedPad); mixer->refresh(); }
+    else if (view == 3) { presets->toFront (false); presets->refresh(); }
+}
+
+void Editor::copySelectedPad()
+{
+    proc.copyPadToClipboard (selectedPad);
+    message.setText (kit.pads[(size_t) selectedPad].used ? "Pad " + juce::String (selectedPad + 1) + " copied (paste into any Sampler Dudu instance)" : "Pad is empty", juce::dontSendNotification);
+}
+
+bool Editor::pasteToSelectedPad (bool withRouting)
+{
+    juce::String err;
+    const bool ok = proc.pastePadFromClipboard (selectedPad, withRouting, err);
+    message.setText (ok ? "Pasted into pad " + juce::String (selectedPad + 1) + " (note, mute/solo and routing kept)" : err, juce::dontSendNotification);
+    return ok;
 }
 
 void Editor::attachPadParams()
@@ -865,7 +915,8 @@ void Editor::timerCallback()
         if (a != lastActivity[(size_t) i]) { lastActivity[(size_t) i] = a; grid.flash[(size_t) i] = 1.0f; any = true; }
         else if (grid.flash[(size_t) i] > 0) { grid.flash[(size_t) i] = juce::jmax (0.0f, grid.flash[(size_t) i] - 0.08f); any = true; }
     }
-    if (any) grid.repaint();
+    if (any && view == 0) grid.repaint();
+    if (view == 1) routing->tick(); else if (view == 2) mixer->tick();
     ListenEvent ev[64];
     const int n = proc.engine().readListen (ev, 64);
     for (int i = 0; i < n; ++i) onMidiEvent (ev[i]);
@@ -873,7 +924,7 @@ void Editor::timerCallback()
     if (++tick % 10 == 0)
     {
         const auto& cs = proc.callbackStats();
-        stats.setText (juce::String (proc.engine().activeVoices()) + " voices   " + (proc.isLoading() ? "loading…  " : juce::String())
+        stats.setText (juce::String (proc.engine().activeVoices()) + " voices   " + (proc.isLoading() ? "loading...  " : juce::String())
                        + "p99 " + juce::String (cs.percentile (99), 0) + " %  miss " + juce::String ((juce::int64) cs.deadlineMisses.load()), juce::dontSendNotification);
     }
 }

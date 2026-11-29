@@ -4,7 +4,7 @@ juce_add_plugin(SamplerDudu
   FORMATS VST3 PRODUCT_NAME "Sampler Dudu" VERSION ${PROJECT_VERSION}
   IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT FALSE IS_MIDI_EFFECT FALSE EDITOR_WANTS_KEYBOARD_FOCUS FALSE
   VST3_CATEGORIES Instrument Sampler Drum COPY_PLUGIN_AFTER_BUILD FALSE VST3_AUTO_MANIFEST FALSE)
-target_sources(SamplerDudu PRIVATE src/Processor.cpp src/Editor.cpp src/Stats.cpp)
+target_sources(SamplerDudu PRIVATE src/Processor.cpp src/Editor.cpp src/Views.cpp src/Stats.cpp)
 target_compile_definitions(SamplerDudu PUBLIC JUCE_VST3_EMULATE_MIDI_CC_WITH_PARAMETERS=0 JUCE_STRICT_REFCOUNTEDPOINTER=1
   JUCE_FORCE_USE_LEGACY_PARAM_IDS=0 JUCE_USE_FLAC=1 JUCE_USE_OGGVORBIS=0)
 target_link_libraries(SamplerDudu PRIVATE sd_core juce::juce_audio_utils
@@ -17,7 +17,7 @@ juce_add_plugin(SamplerDuduTest
   FORMATS VST3 PRODUCT_NAME "Sampler Dudu Test" VERSION ${PROJECT_VERSION}
   IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT FALSE IS_MIDI_EFFECT FALSE EDITOR_WANTS_KEYBOARD_FOCUS FALSE
   VST3_CATEGORIES Instrument Sampler Drum COPY_PLUGIN_AFTER_BUILD FALSE VST3_AUTO_MANIFEST FALSE)
-target_sources(SamplerDuduTest PRIVATE src/Processor.cpp src/Editor.cpp src/Stats.cpp)
+target_sources(SamplerDuduTest PRIVATE src/Processor.cpp src/Editor.cpp src/Views.cpp src/Stats.cpp)
 target_compile_definitions(SamplerDuduTest PUBLIC SD_TEST_BUILD=1 JUCE_VST3_EMULATE_MIDI_CC_WITH_PARAMETERS=0 JUCE_STRICT_REFCOUNTEDPOINTER=1
   JUCE_FORCE_USE_LEGACY_PARAM_IDS=0 JUCE_USE_FLAC=1 JUCE_USE_OGGVORBIS=0)
 target_link_libraries(SamplerDuduTest PRIVATE sd_core juce::juce_audio_utils

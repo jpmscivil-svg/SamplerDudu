@@ -901,3 +901,114 @@ TEST (host, beta_b_undo_redo_and_backup_recovery)   // T-PRE-H04
     CHECK (q->getKit().name == "C" && err.contains ("backup") && q->getRecoveredFrom().getFileName() == "K.dudukit.bak");
     CHECK (dir.getChildFile ("K.dudukit").loadFileAsString() == "{\"format\": \"dudu.kit\", ");
 }
+
+// ------------------------------------------------------------------------------------------------ beta: WS-C/G UI (headless)
+TEST (ui, beta_routing_view_batch_routing_buses_and_warnings)   // T-UI-R01..R05
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto p = makeProc();
+    auto smp = sdt::writeWav ("ui_r.wav", { sdt::noiseBurst (4800, 51) }, 48000, 24);
+    p->assignFiles ({ smp.getFullPathName(), smp.getFullPathName(), smp.getFullPathName(), smp.getFullPathName() }, 0, false); CHECK (p->waitForLoads (10000));
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
+    auto* e = dynamic_cast<sdp::Editor*> (ed.get());
+    e->showView (1); e->refreshForShots();
+    auto& rv = e->routingView();
+    // batch: three selected pads to a new bus in one step (one undo step)
+    const int b = rv.addBus(); CHECK (b == 0); CHECK (p->waitForLoads (5000)); e->refreshForShots();
+    rv.routePadsTo ({ 0, 1, 2 }, b, -1); CHECK (p->waitForLoads (5000)); e->refreshForShots();
+    auto k = p->getKit();
+    CHECK (k.buses[0].used && k.buses[0].name == "Bus 1" && k.pads[0].bus == 0 && k.pads[1].bus == 0 && k.pads[2].bus == 0 && k.pads[3].bus == -1);
+    CHECK (p->undo()); CHECK (p->waitForLoads (5000));
+    CHECK (p->getKit().pads[0].bus == -1 && p->getKit().pads[2].bus == -1 && p->getKit().buses[0].used);   // the whole batch undone at once
+    CHECK (p->redo()); CHECK (p->waitForLoads (5000)); e->refreshForShots();
+    // bus to aux 3; removing the bus never silences its pads: they go straight to the bus's output
+    rv.routeBusTo (0, 3); CHECK (p->waitForLoads (5000)); e->refreshForShots();
+    rv.removeBus (0); CHECK (p->waitForLoads (5000)); e->refreshForShots();
+    k = p->getKit();
+    CHECK (! k.buses[0].used && k.pads[0].bus == -1 && k.pads[0].output == 3 && k.pads[2].output == 3);
+    CHECK (rv.warnings().isEmpty());
+    // a pad on an output the host switched off: warned, and the audio really is silent there (no fallback to main)
+    rv.routePadsTo ({ 3 }, -1, 5); CHECK (p->waitForLoads (5000));
+    p->releaseResources();
+    auto lay = p->getBusesLayout(); lay.outputBuses.getReference (5) = juce::AudioChannelSet::disabled(); CHECK (p->setBusesLayout (lay));
+    p->prepareToPlay (48000, 256); e->refreshForShots();
+    sdt::note ("warnings", rv.warnings().joinIntoString (" | "));
+    CHECK (rv.warnings().size() == 1 && rv.warnings()[0].contains ("OFF"));
+    CHECK (sdp::RoutingView::outputName (0) == "Main 1-2" && sdp::RoutingView::outputName (5) == "Out 6 (11-12)");
+    for (int i = 0; i < 8; ++i) rv.addBus();
+    CHECK (rv.addBus() == -1);   // 8 buses max
+}
+
+TEST (ui, beta_fx_panel_edits_chains_and_mixer_meters_only_while_open)   // T-UI-F01..F03, T-UI-M01
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto p = makeProc();
+    auto smp = sdt::writeWav ("ui_f.wav", { sdt::noiseBurst (24000, 52) }, 48000, 24);
+    p->assignFiles ({ smp.getFullPathName() }, 0, false); CHECK (p->waitForLoads (10000));
+    // editor closed: the engine computes no meters
+    p->setNonRealtime (true);
+    run (*p, 8, 256, [] (int bl, juce::MidiBuffer& m) { if (bl == 0) m.addEvent (juce::MidiMessage::noteOn (1, 36, (juce::uint8) 120), 0); });
+    CHECK (p->engine().takeOutputPeak (0) == 0.0f);
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
+    auto* e = dynamic_cast<sdp::Editor*> (ed.get());
+    e->showView (2); e->refreshForShots();
+    auto& fx = e->mixerView().fx;
+    CHECK (fx.target == sdp::FxPanel::Target::Pad && fx.index == 0);
+    fx.addSlot ("comp"); fx.addSlot ("sat"); fx.addSlot ("limiter"); CHECK (p->waitForLoads (5000)); e->refreshForShots();
+    auto k = p->getKit();
+    CHECK (k.pads[0].fx.size() == 3 && k.pads[0].fx[1].type == "sat" && (double) k.pads[0].fx[0].params["threshDb"] == (double) dsp::paramInfo (dsp::BlockType::Comp)[0].def);
+    fx.moveSlot (2, -1); fx.setSlotEnabled (0, false); fx.setParam (1, "driveDb", 9.5); CHECK (p->waitForLoads (5000)); e->refreshForShots();
+    k = p->getKit();
+    CHECK (k.pads[0].fx[1].type == "limiter" && k.pads[0].fx[2].type == "sat" && ! k.pads[0].fx[0].enabled && (double) k.pads[0].fx[1].params["driveDb"] == 9.5);
+    fx.removeSlot (0); CHECK (p->waitForLoads (5000)); e->refreshForShots();
+    CHECK (p->getKit().pads[0].fx.size() == 2);
+    for (int i = 0; i < 10; ++i) fx.addSlot ("eq3");
+    CHECK (p->waitForLoads (5000)); CHECK (p->getKit().pads[0].fx.size() == 8);   // chain capacity
+    fx.setTarget (sdp::FxPanel::Target::Master, 0); fx.addSlot ("limiter"); CHECK (p->waitForLoads (5000));
+    CHECK (p->getKit().masterFx.size() == 1);
+    // editor open (listening): meters see the audio; values decay to zero after reading
+    run (*p, 8, 256, [] (int bl, juce::MidiBuffer& m) { if (bl == 0) m.addEvent (juce::MidiMessage::noteOn (1, 36, (juce::uint8) 120), 0); });
+    const float pk = p->engine().takeOutputPeak (0);
+    sdt::note ("mainPeak", pk);
+    CHECK (pk > 0.01f && p->engine().takeOutputPeak (0) == 0.0f);
+    e->mixerView().tick();
+    ed.reset();
+    run (*p, 8, 256, [] (int bl, juce::MidiBuffer& m) { if (bl == 0) m.addEvent (juce::MidiMessage::noteOn (1, 36, (juce::uint8) 120), 0); });
+    CHECK (p->engine().takeOutputPeak (0) == 0.0f);   // closed again: no meter work
+}
+
+TEST (ui, beta_preset_view_lists_loads_and_applies_maps)   // T-UI-P01..P03
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    const auto dir = freshDir ("ui_presets");
+    sdp::Processor::userDataDirForTests = dir;
+    auto p = makeProc();
+    auto smp = sdt::writeWav ("ui_p.wav", { sdt::noiseBurst (4800, 53) }, 48000, 24);
+    p->assignFiles ({ smp.getFullPathName() }, 0, false); CHECK (p->waitForLoads (10000));
+    p->editKit ([] (Kit& k) { k.pads[0].name = "Fat Snare"; });
+    juce::String err;
+    dir.getChildFile ("Presets").createDirectory();
+    CHECK (p->savePadPreset (0, dir.getChildFile ("Presets/Fat Snare.dudupad"), false, err));
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
+    auto* e = dynamic_cast<sdp::Editor*> (ed.get());
+    e->showView (3); e->refreshForShots();
+    auto& pv = e->presetView();
+    CHECK (pv.hits.size() == 1 && pv.hits[0].kind == "dudupad");
+    e->selectPad (7);
+    CHECK (pv.loadHit (0, err)); CHECK (p->waitForLoads (5000));
+    CHECK (p->getKit().pads[7].name == "Fat Snare" && p->getKit().pads[7].notes[0].note == 43);
+    CHECK (pv.index->recent().size() == 1);
+    CHECK (! pv.loadHit (5, err) && err.isNotEmpty());
+    // the index lives in the user folder and survives a new editor
+    ed.reset();
+    std::unique_ptr<juce::AudioProcessorEditor> ed2 (p->createEditor());
+    auto* e2 = dynamic_cast<sdp::Editor*> (ed2.get());
+    CHECK (e2->presetView().index->recent().size() == 1);
+    // copy/paste through the editor actions
+    e2->selectPad (0); e2->copySelectedPad();
+    e2->selectPad (11);
+    if (juce::SystemClipboard::getTextFromClipboard().contains ("dudu.pad"))   // headless CI may have no clipboard owner
+    { CHECK (e2->pasteToSelectedPad (false)); CHECK (p->waitForLoads (5000)); CHECK (p->getKit().pads[11].name == "Fat Snare"); }
+    else sdt::log ("no system clipboard in this environment: clipboard path covered by host.beta_b_pad_copy_paste_between_instances");
+    sdp::Processor::userDataDirForTests = juce::File();
+}

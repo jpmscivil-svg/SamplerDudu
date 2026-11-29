@@ -49,10 +49,22 @@ int main (int argc, char** argv)
     k.pads[0].output = 1; k.pads[1].output = 1; k.pads[6].output = 3; k.pads[7].output = 3;
     k.pads[13].layers[0].sample.absPath = dir.getChildFile ("Splash_moved_away.wav").getFullPathName();   // missing on purpose
     k.pads[12].layers[0].sample.pcmDigest = juce::String::repeatedString ("0", 64);                      // "changed on disk" on purpose
+    // beta routing/processing: two buses, a pad chain, a master limiter, one pad on an output the host has switched off
+    auto slot = [] (const char* t, std::initializer_list<std::pair<const char*, double>> ps) { Slot sl; sl.type = t; for (auto& x : ps) sl.params.set (x.first, x.second); return sl; };
+    k.buses[0].used = true; k.buses[0].name = "Drums"; k.buses[0].colour = 0xffe4572e; k.buses[0].output = 0; k.buses[0].fx = { slot ("comp", { { "threshDb", -18.0 }, { "ratio", 4.0 } }) };
+    k.buses[1].used = true; k.buses[1].name = "Cymbals"; k.buses[1].colour = 0xff29a3d1; k.buses[1].output = 4; k.buses[1].levelDb = -3; k.buses[1].fx = { slot ("limiter", { { "ceilingDb", -1.0 } }) };
+    for (int p : { 0, 1, 2, 3 }) k.pads[(size_t) p].bus = 0;
+    for (int p : { 9, 10, 11, 12, 13 }) k.pads[(size_t) p].bus = 1;
+    k.pads[2].fx = { slot ("eq3", { { "lowGain", 2.0 }, { "highGain", 3.0 } }), slot ("comp", { { "threshDb", -20.0 } }), slot ("transient", { { "attack", 40.0 } }) };
+    k.pads[2].filter = { FilterType::HighPass, 90.0, 0.0 };
+    k.masterFx = { slot ("limiter", { { "ceilingDb", -0.3 } }) };
+    k.pads[15].output = 5;
     auto kitFile = dir.getChildFile ("Studio Kit.dudukit");
     juce::String err; saveKitFile (k, kitFile, err);
 
     sdp::Processor proc;
+    sdp::Processor::userDataDirForTests = dir.getChildFile ("userdata");
+    { auto lay = proc.getBusesLayout(); lay.outputBuses.getReference (5) = juce::AudioChannelSet::disabled(); proc.setBusesLayout (lay); }   // "OFF (silent)" demo
     proc.setRateAndBufferSizeDetails (48000, 512);
     proc.prepareToPlay (48000, 512);
     proc.loadKit (kitFile, err);
@@ -70,16 +82,39 @@ int main (int argc, char** argv)
         std::printf ("%s %dx%d\n", f.getFullPathName().toRawUTF8(), img.getWidth(), img.getHeight());
     };
     e->selectPad (2);
-    shoot (840, "SamplerDudu-v0.1.0-32pads-840.png");
-    shoot (1120, "SamplerDudu-v0.1.0-32pads-1120.png");
-    shoot (1680, "SamplerDudu-v0.1.0-32pads-1680.png");
+    shoot (840, "SamplerDudu-v" SD_VERSION_STRING "-32pads-840.png");
+    shoot (1120, "SamplerDudu-v" SD_VERSION_STRING "-32pads-1120.png");
+    shoot (1680, "SamplerDudu-v" SD_VERSION_STRING "-32pads-1680.png");
     e->selectPad (13);
-    shoot (1120, "SamplerDudu-v0.1.0-missing-sample-1120.png");
+    shoot (1120, "SamplerDudu-v" SD_VERSION_STRING "-missing-sample-1120.png");
+    // beta views
+    e->selectPad (2);
+    e->showView (1); e->refreshForShots();
+    shoot (1120, "SamplerDudu-v" SD_VERSION_STRING "-routing-1120.png");
+    e->routingView().matrix = true; e->routingView().selection = { 0, 1 }; e->routingView().resized(); e->routingView().repaint();
+    shoot (1120, "SamplerDudu-v" SD_VERSION_STRING "-matrix-1120.png");
+    e->routingView().matrix = false; e->routingView().selection.clear();
+    e->showView (2); e->refreshForShots();
+    shoot (1120, "SamplerDudu-v" SD_VERSION_STRING "-mixer-1120.png");
+    shoot (840, "SamplerDudu-v" SD_VERSION_STRING "-mixer-840.png");
+    {   // a few presets so the browser has something to show
+        auto pre = dir.getChildFile ("userdata/Presets"); pre.createDirectory();
+        juce::String e2;
+        proc.savePadPreset (2, pre.getChildFile ("Snare Top Fat.dudupad"), false, e2);
+        proc.saveFxPreset (2, pre.getChildFile ("Snare Crush.dudufx"), e2);
+        proc.saveMidiMap (pre.getChildFile ("My SD3 map.dudumap"), e2);
+        saveKitFile (k, pre.getChildFile ("Metal Kit.dudukit"), e2);
+    }
+    e->showView (3); e->presetView().index->setFavourite (dir.getChildFile ("userdata/Presets/Snare Top Fat.dudupad"), true);
+    e->presetView().index->setTags (dir.getChildFile ("userdata/Presets/Metal Kit.dudukit"), { "metal", "tight" }); e->refreshForShots();
+    shoot (1120, "SamplerDudu-v" SD_VERSION_STRING "-presets-1120.png");
+    e->showView (0); e->refreshForShots();
     proc.editKit ([] (Kit& kk) { kk.layout = 16; }); proc.waitForLoads (5000); e->refreshForShots(); e->selectPad (5);
-    shoot (1120, "SamplerDudu-v0.1.0-16pads-1120.png");
+    shoot (1120, "SamplerDudu-v" SD_VERSION_STRING "-16pads-1120.png");
     proc.editKit ([] (Kit& kk) { kk.layout = 64; }); proc.waitForLoads (5000); e->refreshForShots(); e->selectPad (0);
-    shoot (1120, "SamplerDudu-v0.1.0-64pads-1120.png");
+    shoot (1120, "SamplerDudu-v" SD_VERSION_STRING "-64pads-1120.png");
     ed.reset();
+    sdp::Processor::userDataDirForTests = juce::File();
     dir.deleteRecursively();
     return 0;
 }
