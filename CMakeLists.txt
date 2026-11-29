@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 # Sampler Dudu v0.1.2 (M1 corrective). Pinned toolchain: JUCE 9.0.6, VST3 SDK 3.8.0 (bundled with JUCE), MSVC 17.14 on windows-2022.
-project(SamplerDudu VERSION 0.1.2 LANGUAGES C CXX)
+project(SamplerDudu VERSION 0.2.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 

@@ -90,10 +90,14 @@ jobs:
       - if: steps.juce.outputs.cache-hit != 'true'
         run: git clone --depth 1 --branch $JUCE_VERSION https://github.com/juce-framework/JUCE.git JUCE
       - run: sudo apt-get update -q && sudo apt-get install -yq $LINUX_DEPS
-      - run: cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_PLUGIN=ON && cmake --build build --target SamplerDudu_VST3 SamplerDuduHostTests SamplerDuduShots
+      - run: cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_PLUGIN=ON && cmake --build build --target SamplerDudu_VST3 SamplerDuduHostTests SamplerDuduShots SamplerDuduBinaryHost
       - name: Host harness
         shell: bash
         run: mkdir -p out && (cd build && ./plugin/SamplerDuduHostTests --results ../out/linux-host.jsonl) 2>&1 | tee out/linux-host.txt; exit ${PIPESTATUS[0]}
+      - name: Binary host (loads the built VST3 bundle like a DAW)
+        run: |
+          export SD_VST3_BUNDLE="$PWD/build/plugin/SamplerDudu_artefacts/Release/VST3/Sampler Dudu.vst3"
+          (cd build && xvfb-run -a ./plugin/SamplerDuduBinaryHost_artefacts/Release/SamplerDuduBinaryHost --results ../out/linux-binary-host.jsonl) 2>&1 | tee out/linux-binary-host.txt; exit ${PIPESTATUS[0]}
       - name: pluginval (Linux VST3, strictness 10)
         shell: bash
         run: |
@@ -132,7 +136,7 @@ jobs:
           $vsname = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property displayName
           @("JUCE: $env:JUCE_VERSION $sha", "Visual Studio: $vsname $vs", "CMake: $(cmake --version | Select-Object -First 1)", "Runner image: $env:ImageOS $env:ImageVersion") | Tee-Object -FilePath out\TOOLCHAIN-windows.txt
       - run: cmake -S . -B build -A x64 -DJUCE_DIR="${{ github.workspace }}/JUCE" -DSD_BUILD_PLUGIN=ON -DCMAKE_POLICY_DEFAULT_CMP0091=NEW
-      - run: cmake --build build --config Release --parallel --target SamplerDudu_VST3 SamplerDuduTest_VST3 sd_tests SamplerDuduHostTests SamplerDuduShots
+      - run: cmake --build build --config Release --parallel --target SamplerDudu_VST3 SamplerDuduTest_VST3 sd_tests SamplerDuduHostTests SamplerDuduShots SamplerDuduBinaryHost
       - name: Core tests (incl. cross-platform golden renders)
         shell: pwsh
         run: |
@@ -183,6 +187,13 @@ jobs:
           $dumpbin = Get-ChildItem "${env:ProgramFiles}\Microsoft Visual Studio" -Recurse -Filter dumpbin.exe -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1
           if ($dumpbin -and $bin) { & $dumpbin.FullName /dependents $bin.FullName | Tee-Object -FilePath out\DEPENDENCIES-windows.txt }
           Get-ChildItem -Recurse out -File -Include *.zip,*.vst3 | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name } | Tee-Object -FilePath out\SHA256SUMS.txt
+      - name: Binary host (the packaged bundle, as shipped)
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path CMakeLists.txt -Pattern 'project\(SamplerDudu VERSION ([0-9.]+)').Matches[0].Groups[1].Value
+          $env:SD_VST3_BUNDLE = (Get-Item "out\SamplerDudu-v$v-VST3-Windows\Sampler Dudu.vst3").FullName
+          & .\build\plugin\SamplerDuduBinaryHost_artefacts\Release\SamplerDuduBinaryHost.exe --results out\windows-binary-host.jsonl 2>&1 | Tee-Object out\windows-binary-host.txt
+          if ($LASTEXITCODE -ne 0) { throw "binary host tests failed" }
       - name: pluginval (strictness 10)
         shell: pwsh
         run: |

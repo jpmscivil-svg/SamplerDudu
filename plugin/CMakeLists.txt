@@ -38,3 +38,14 @@ endfunction()
 sd_tool(SamplerDuduShots src/Shots.cpp)
 # Host harness: params, state, buses, lifecycle, RT checks on the real processor
 sd_tool(SamplerDuduHostTests src/HostTests.cpp ${CMAKE_SOURCE_DIR}/tests/RtHooks.cpp ${CMAKE_SOURCE_DIR}/tests/TestMain.cpp ${CMAKE_SOURCE_DIR}/tests/TestUtil.cpp)
+
+# WS-Q binary test host: hosts the BUILT bundle through JUCE's VST3 hosting (no plugin code linked). SD_VST3_BUNDLE=<path>
+juce_add_console_app(SamplerDuduBinaryHost PRODUCT_NAME "SamplerDuduBinaryHost")
+target_sources(SamplerDuduBinaryHost PRIVATE src/BinaryHost.cpp ${CMAKE_SOURCE_DIR}/tests/TestMain.cpp ${CMAKE_SOURCE_DIR}/tests/RtHooks.cpp ${CMAKE_SOURCE_DIR}/tests/TestUtil.cpp)
+target_compile_definitions(SamplerDuduBinaryHost PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_STANDALONE_APPLICATION=1 JUCE_USE_FLAC=1 JUCE_USE_OGGVORBIS=0
+  SD_TEST_DATA="${CMAKE_SOURCE_DIR}/tests/data")
+target_include_directories(SamplerDuduBinaryHost PRIVATE ${CMAKE_SOURCE_DIR}/tests)
+target_link_libraries(SamplerDuduBinaryHost PRIVATE sd_core juce::juce_audio_processors juce::juce_audio_utils juce::juce_recommended_config_flags)
+if(MSVC)
+  target_compile_options(SamplerDuduBinaryHost PRIVATE /bigobj)
+endif()
