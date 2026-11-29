@@ -88,9 +88,11 @@ juce::String Processor::testStatsLine() const
       << " bypassFades=" << (juce::int64) s.bypassFades.load() << " missingHits=" << (juce::int64) s.missingSampleHits.load() << " rrResets=" << (juce::int64) s.rrResets.load()
       << " voicesNow=" << eng.activeVoices() << " calls=" << (juce::int64) cbStats.calls.load() << " offlineCalls=" << (juce::int64) cbStats.offlineCalls.load()
       << " misses=" << (juce::int64) cbStats.deadlineMisses.load() << " maxUs=" << juce::String (cbStats.maxUs.load(), 1)
+      << " meanUs=" << juce::String (cbStats.calls.load() - cbStats.offlineCalls.load() > 0 ? cbStats.sumUs.load() / (double) (cbStats.calls.load() - cbStats.offlineCalls.load()) : 0.0, 2)
+      << " block=" << cbStats.lastBlock.load()
       << " p99=" << juce::String (cbStats.percentile (99), 2) << " p999=" << juce::String (cbStats.percentile (99.9), 2)
       << " sub=" << subBlock << " subCalls=" << (juce::int64) subStats.calls.load() << " subMisses=" << (juce::int64) subStats.deadlineMisses.load()
-      << " subMaxUs=" << juce::String (subStats.maxUs.load(), 1) << " subP99=" << juce::String (subStats.percentile (99), 2) << " subP999=" << juce::String (subStats.percentile (99.9), 2);
+      << " subMaxUs=" << juce::String (subStats.maxUs.load(), 1) << " subMeanUs=" << juce::String (subStats.calls.load() > 0 ? subStats.sumUs.load() / (double) subStats.calls.load() : 0.0, 2) << " subP99=" << juce::String (subStats.percentile (99), 2) << " subP999=" << juce::String (subStats.percentile (99.9), 2);
     return l;
 }
 #endif
