@@ -1,0 +1,97 @@
+# Sampler Dudu – Consolidated development programme (v0.1.2 → feature-complete beta)
+
+Authority: Joao's "Accelerated Development Programme" instruction (29 Nov 2026). It combines M2, M3, M3s and M4 into one
+autonomous programme ending in a feature-complete **beta candidate (v0.5.0-beta)** and one independent GPT review.
+Requirement sources consolidated here (none is superseded silently): 13 spec v1.1 (+ amendments in docs/v011-architecture-
+changes.md and v0.1.2 policies in FINDINGS.md), 09 roadmap + acceptance criteria (05 tests still apply where 09 does not
+list them), 15 §6 production gates, GPT reviews M0 / M1 / v0.1.1 (findings GPT-M0-01…12, GPT-M1-01…14, GPT-V011-01…08),
+Claude findings M1-C-01…12, docs/M1-GATES.md. Not started: Sample Library Dudu (L0/L1/X) – separate programme.
+
+## 1. Requirement classification
+
+**[P] Permanent architectural (13 §1, §3, §4.1, §4.3, §5.1, §5.3–5.5, §6):** one instance = whole kit; no AI/DB/indexing/IPC
+in the VST; recall independent of the library; non-destructive; no silent substitution (+ v0.1.2 pending-identity rule);
+backward-compatible kits/projects (migration fixtures from every release); frozen plugin/class/parameter IDs, params only
+appended; shared kit format with unknown-field and `library{}` preservation; audio thread: no alloc/lock/free/file I/O;
+snapshot publication + counted lifetimes; bounded work + graceful degradation; resources scale with what is active;
+offline; capacities 128 pads × 32 layers, 256 voices, 1,024 trackers, 8 buses; modular slot chain (pad/bus/master).
+
+**[B] Required for the feature-complete beta** (09 M2–M4 + M3s, 13 V1 items, owner instruction §5):
+| WS | Scope | Acceptance (09/05/15 IDs + new) |
+|---|---|---|
+| A Sampling & layers | 16 layers/pad (V1 limit, UI), modes Stack / Velocity with crossfade ranges / Round robin / Random (3 modes) / **Probability**; per-layer gain, tune, start/end, fades, reverse, velocity range + crossfade width; RR reset note; replace sample keeping pad settings (done M1 for prev/next) | T-E01…E18, T-E15…E17 (05/09), T-E18 pool, new T-L-SEL-1…4 |
+| B Presets | .dudukit (reference) • **.dudupad** (pad instrument, optional routing) • **.dudufx** (processing only) • **.dudumap** (MIDI map: GM, SD3, GetGood, custom) • **collected folder** (kit + copied samples, relative) • **monolith** (stored-ZIP .dudukitz, X-06 rules) • copy/paste pads via clipboard JSON • preset index in user folder: favourites, recent, names + tags, search • rolling 10 backups + .bak • internal undo/redo • missing/changed handling (done) • migrations + partial-corruption recovery | T-S01…S14, T-Z01…Z03, T-P01 (fixtures per release), new T-PRE-* |
+| C Routing & mixer | 4 buses + master (8 capacity), pad → bus/output, bus → output, names + colours, **Back view** (rear panel, cables per destination), **Matrix**, Front badges, multi-select batch routing, quick actions, checks panel, internal mixer (pad/bus level/pan/mute/solo), main + 16 aux, disabled-output warnings, "DAW routing: unknown – verify in REAPER" (never shown as confirmed), routing manifest DUDU-ROUTING-V1, routing undo | T-R01…R08, B-03, B-04 |
+| D REAPER script 1.0 | Plan → Preview ([NEW]/[CHANGES EXISTING]) → Apply, one undo; tracks for used outputs only; names/colours; folder; never delete/overwrite user routing, FX, sends, automation, names, vol/pan, folders; tag matching; copied-track detection; idempotent; multi-instance; verification record | T-RS01…RS06, X-05c hostile project |
+| E Processing | slot chain per pad, bus, master; v1 blocks, all zero latency: HP/LP filter (per voice, automatable cutoff), 3-band EQ, compressor, transient shaper, saturation/clip, limiter (bus/master); sleep on silence; disabled slot ≈ pointer check; control-rate gain computers (X-04 rule) | T-E19, B-03/B-04, golden renders, independent DSP verification, P3 |
+| F Editing | waveform with cached peaks (loader thread), zoom/scroll, start/end, fades, reverse, gain + normalise (non-destructive), tune, AHDSR, **pitch envelope** [V1-should], layer editing, audition, render pad to a new file (new file only), colours/names | T-S07, B-07, B-08 |
+| G UI | Front (pads, editor, MIDI strip) / Back (routing) / Matrix; 16/32/64 layouts (32 default); Listen/Learn (done) ; legibility 840–1680 px; editor-open CPU low; closed = zero work | T-M01…M08, B-07, P8, new T-UI-* (automated) |
+| H Parameters | per pad (64): level, pan, tune, mute, solo, **filter cutoff** (new, appended); **8 macros** (new, appended, assignable to any state value) – 13 §6 | T-ID-1, T-P01, T-P02 (count = 1 + 64×6 + 8 = 393 + JUCE bypass) |
+| Q QA system | §3 below | gates in §4 |
+| R Carried findings | GPT-V011-08 loop variants (REAPER run), T-S08 orphan temp cleanup, CC 120/123 VST3 delivery in REAPER, 13 §4.6 "High quality when rendering" switch (opt-in, off) | listed tests |
+
+**[R-] Required before production release (not beta-blocking):** GPT-V011-07 / R-SRC-HI (pre-decimated levels, 4 < r ≤ 16);
+studio-driver tests (Joao's approval, GPT-M1-13); subjective listening (Joao); B-01…B-08 on the PC; ★ sampler gate (2 weeks
+on real sessions, 09); M5 migration fixtures 0.1–0.4; docs; installer/removal instructions; second-Windows-account monolith
+test T-Z03 (PC).
+
+**[F] Future:** 128-pad layout, reverb/delay sends, latency-producing blocks, disk streaming, loop editor, modulation,
+articulation/humanise, version history / kit compare, relocation map and similarity index from the library, int16 storage
+option exposure (exists in design only).
+**[L] Sample Library Dudu (separate programme):** L0/L1, T-L01…L08, T-A01, library preset browser.
+**[X] Experimental:** alignment suggestions (T-G1/G2), Complement/Find Layer, language queries, AI rerank.
+**[Rejected] (13 §11):** destructive editing, AI/DB in VST, in-plugin CC learn, IPC requirement, reset-by-CC, JUCE CC
+emulation, learn-from-live-input-only, offset/slope declicker, generic reset declicker (GPT v0.1.1 decision).
+
+## 2. Workstreams, order and dependencies
+
+```
+F0 foundations (v0.1.2) ──► WS-H params ──► WS-A layers ──► WS-B presets ──────────────► beta
+                    │                         │              ▲   (core first, UI later)
+                    ├──► WS-Q test host ──────┼──────────────┤
+                    │                         └► WS-E processing ► WS-C routing/mixer ► WS-D script
+                    └──► WS-F editing (peaks cache first) ─────► WS-G UI integration (Front/Back/Matrix)
+```
+Kit schema changes are made once, early (v2 schema: buses, slots, macros, crossfades, probability, pitch env), with a v1→v2
+migration and fixtures, so later workstreams do not churn the format. Each workstream lands on `beta-dev` as validated
+checkpoints (tags `beta-cp-NN` as branches, because tag pushes are refused by the proxy). `v0.1.2-dev` stays as the
+validated baseline.
+
+## 3. QA system (owner §7–9)
+
+| Layer | What | Where |
+|---|---|---|
+| Unit / property | core model, schema, migrations, selection, SRC, DSP blocks (independent reference maths), routing graph | sd_tests (Linux + Windows CI) |
+| Host harness | real `sdp::Processor` (state, presets, threads, buses) | SamplerDuduHostTests |
+| **Binary test host** | `DuduHost`: loads the **built VST3 binary** through JUCE's VST3 hosting (Linux CI bundle and Windows bundle), drives a simulated DAW (transport, seeks, loops, block-size changes, state save/restore cycles, bypass, offline↔online recreation, multiple instances, editor open/close) | new tool + CI job |
+| Golden audio | fixed renders per feature; references never regenerated silently (any regeneration = documented finding) | tests/data/golden* |
+| Fuzz | kit JSON, host state, monolith ZIP (T-Z01: 1 h), WAV/AIFF/FLAC headers | CI (time-boxed) + nightly-style long job |
+| Mutation | controlled mutation switches compiled only into a `SD_MUTATION` test build (never in product/test-identity builds); each listed mutant must make ≥ 1 named test fail | CI job "mutants" |
+| Fault injection | short writes, rename failure, disk full, kill during save, decoder errors, loader exceptions | host tests |
+| Concurrency | TSan on engine + host tests; deterministic barrier tests; stress loops | CI |
+| RT safety | allocation/lock detector across engine + processBlock, incl. processing blocks | CI |
+| Performance | callgrind instruction counts per scenario (deterministic) + wall-clock; regression thresholds documented | CI |
+| Soak / stress | millions of MIDI events, thousands of kits/preset changes, instance create/destroy, editor open/close, sample replacement | Level-3 job |
+| UI automation | headless editor driving: routing views agree (T-R02 randomised), screenshots per view/size | host tests + Shots |
+| pluginval | strictness 10, Windows + Linux ×3 randomised | CI |
+| REAPER | consolidated PC sessions only (isolated portable REAPER, test identity) | as few runs as possible |
+
+Evidence classes in every register: [U] unit/model, [H] host harness, [B] binary test host, [CI] CI tool (pluginval,
+sanitizer), [R] REAPER on PC, [D] device measurement (needs approval), [L] listening (Joao), [S] static prediction.
+
+## 4. Internal quality gates
+
+* **Level 1 (every commit):** builds, targeted tests, all core + host tests green locally.
+* **Level 2 (each checkpoint `beta-cp-NN`):** full CI green on Linux + Windows (tests, ASan/UBSan, TSan, pluginval 10,
+  binary host, golden, kernel parity), mutation job for touched areas, no new allocation/lock on the audio thread,
+  callgrind budgets, schema fixtures pass.
+* **Level 3 (beta candidate):** long fuzz, soak, multi-instance stress, all sample rates (44.1–192 kHz) × block sizes
+  (16–2048), large kits (64 pads × 16 layers), consolidated REAPER run (incl. V011-08 loop variants, T-P01 REAPER part,
+  T-RS script tests, CC 120/123 delivery), screenshots, review package.
+* A failing gate is fixed or recorded as an open finding with impact on dependent work; tests, tolerances and goldens are
+  never weakened silently (any change documented in FINDINGS with reason).
+
+## 5. Status log
+| Date | Checkpoint | Notes |
+|---|---|---|
+| 29 Nov 2026 | v0.1.2-dev 33a7325 | V011-01…06 resolved (4 reproduced on v0.1.1), 07 open (release gate), 08 pending PC |

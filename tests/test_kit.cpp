@@ -92,10 +92,15 @@ TEST (kit, newer_schema_opens_read_only)
 TEST (kit, migration_v0_fixture)
 {
     const auto in = juce::File (SD_TEST_DATA).getChildFile ("fixtures/kit_v0.json");
-    const auto expectedFile = juce::File (SD_TEST_DATA).getChildFile ("fixtures/kit_v0_migrated_v1.json");
+    // v0.1.x fixture kit_v0_migrated_v1.json (the v1 writer's output) is kept unchanged as a stored v1 document; schema v2
+    // (beta programme) adds kit_v0_migrated_v2.json. Both v0 -> v2 and the stored v1 document -> v2 must give the same kit.
+    const auto expectedFile = juce::File (SD_TEST_DATA).getChildFile ("fixtures/kit_v0_migrated_v2.json");
     LoadReport r; const auto k = kitFromJson (in.loadFileAsString(), r);
     CHECK (r.ok);
     const auto out = kitToJson (k, {});
+    LoadReport r1; const auto k1 = kitFromJson (juce::File (SD_TEST_DATA).getChildFile ("fixtures/kit_v0_migrated_v1.json").loadFileAsString(), r1);
+    CHECK (r1.ok && ! r1.readOnlyNewerSchema);
+    CHECK (kitToJson (k1, {}) == out);
     if (! expectedFile.existsAsFile()) { expectedFile.replaceWithText (out); sdt::log ("created fixture " + expectedFile.getFullPathName()); }
     CHECK_MSG (out == expectedFile.loadFileAsString().trim(), out);
     CHECK (k.pads[0].layers.size() == 1 && k.pads[0].notes[0].note == 36 && k.pads[1].name == "Snare" && k.pads[5].layers.empty());
