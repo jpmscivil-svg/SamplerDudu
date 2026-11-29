@@ -1,3 +1,4 @@
+#include <set>
 // Host harness: drives the real sdp::Processor like a host does (T-ID-1 model part, state recall, missing/changed samples,
 // buses, lifecycle, bypass, offline, allocation/lock detection on the whole processBlock).
 #include "Editor.h"
@@ -47,13 +48,21 @@ TEST (host, parameter_ids_are_frozen)   // T-ID-1 (model): IDs never change; REA
     juce::StringArray ids;
     for (auto* prm : p.getParameters())
         if (auto* h = dynamic_cast<juce::HostedAudioProcessorParameter*> (prm)) ids.add (h->getParameterID() + " " + juce::String::toHexString (h->getParameterID().hashCode()));
-    const auto f = juce::File (SD_TEST_DATA).getChildFile ("param_ids_v1.txt");
-    if (! f.existsAsFile()) { f.replaceWithText (ids.joinIntoString ("\n") + "\n"); sdt::log ("written " + f.getFullPathName()); }
-    juce::StringArray frozen; frozen.addLines (f.loadFileAsString().trim());
     sdt::note ("count", ids.size());
-    CHECK (ids.size() == 1 + 5 * kV1Pads);
-    // append-only: every frozen ID must still exist at the same index
-    for (int i = 0; i < frozen.size(); ++i) CHECK_MSG (i < ids.size() && ids[i] == frozen[i], "param " + juce::String (i) + " " + frozen[i]);
+    CHECK (ids.size() == 1 + 6 * kV1Pads + kNumMacros);   // 393 (13 §6) + JUCE's own bypass, which is not a hosted APVTS parameter
+    // append-only: every frozen ID (v1 = v0.1.x, 321; v2 = beta, 393) must still exist at the same index. The v1 file is
+    // never rewritten; the v2 file is written once if missing (first beta build) and then frozen too.
+    for (auto* name : { "param_ids_v1.txt", "param_ids_v2.txt" })
+    {
+        const auto f = juce::File (SD_TEST_DATA).getChildFile (name);
+        if (! f.existsAsFile()) { CHECK_MSG (juce::String (name) != "param_ids_v1.txt", "v1 list missing"); f.replaceWithText (ids.joinIntoString ("\n") + "\n"); sdt::log ("written " + f.getFullPathName()); }
+        juce::StringArray frozen; frozen.addLines (f.loadFileAsString().trim());
+        sdt::note (name, frozen.size());
+        for (int i = 0; i < frozen.size(); ++i) CHECK_MSG (i < ids.size() && ids[i] == frozen[i], juce::String (name) + " param " + juce::String (i) + " " + frozen[i]);
+    }
+    // VST3 IDs are hashes of the string IDs: no collisions
+    std::set<juce::String> hashes; for (auto& s : ids) hashes.insert (s.fromLastOccurrenceOf (" ", false, false));
+    CHECK (hashes.size() == (size_t) ids.size());
 }
 
 TEST (host, buses_main_plus_16_stereo_aux)
@@ -682,4 +691,80 @@ TEST (host, v012_t_p01_v010_state_and_kit_open_identically)
     juce::String e; CHECK (p2->loadKit (fx.getChildFile ("kit_v010.dudukit"), e));
     CHECK (p2->waitForLoads (10000));
     CHECK (p2->getKit().name == "Compat v0.1.0" && p2->getLayerStates()[0][0].status == SampleStatus::Ok);
+}
+
+// ------------------------------------------------------------------------------------------------ beta: WS-H parameters
+TEST (host, beta_h_cutoff_and_macro_parameters_recall_and_drive_the_engine)
+{
+    auto smp = sdt::writeWav ("beta_h_noise.wav", { sdt::noiseBurst (24000, 5) }, 48000, 24);
+    juce::MemoryBlock state;
+    auto render = [] (sdp::Processor& p) { p.setNonRealtime (true); return run (p, 40, 256, [] (int b, juce::MidiBuffer& m) { if (b == 0) m.addEvent (juce::MidiMessage::noteOn (1, 36, (juce::uint8) 110), 0); }); };
+    {
+        auto p = makeProc();
+        p->assignFiles ({ smp.getFullPathName() }, 0, false);
+        CHECK (p->waitForLoads (10000));
+        p->editKit ([] (Kit& k) { k.pads[0].filter.type = FilterType::LowPass; k.pads[0].filter.cutoffHz = 700.0; k.macros[2].name = "Tone"; k.macros[2].value = 0.4;
+                                  k.macros[2].targets.push_back ({ "pad.0.level", -24.0, 0.0 }); });
+        CHECK (p->waitForLoads (10000));
+        CHECK (std::abs (p->params().getRawParameterValue (sdp::padParamId (0, "cutoff"))->load() - 700.0f) < 0.1f);
+        CHECK (std::abs (p->params().getRawParameterValue (sdp::macroParamId (2))->load() - 0.4f) < 1e-6f);
+        p->getStateInformation (state);
+        // a second save of an unchanged instance stores the same kit (no drift through the skewed parameter range)
+        juce::MemoryBlock again; p->getStateInformation (again);
+        CHECK (p->getKit().pads[0].filter.cutoffHz == 700.0);
+    }
+    auto p = makeProc();
+    p->setStateInformation (state.getData(), (int) state.getSize());
+    CHECK (p->getKit().pads[0].filter.cutoffHz == 700.0 && p->getKit().macros[2].value == 0.4 && p->getKit().macros[2].name == "Tone");
+    CHECK (std::abs (p->params().getRawParameterValue (sdp::macroParamId (2))->load() - 0.4f) < 1e-6f);
+    const auto base = render (*p);
+    // host automation of the cutoff parameter changes the sound; it is stored on the next save
+    auto* cut = p->params().getParameter (sdp::padParamId (0, "cutoff"));
+    cut->setValueNotifyingHost (cut->convertTo0to1 (4000.0f));
+    p->reset();
+    const auto bright = render (*p);
+    const auto hf = [] (const juce::AudioBuffer<float>& b) { double e = 0; const float* x = b.getReadPointer (0); for (int i = 1; i < b.getNumSamples(); ++i) e += (double) (x[i] - x[i - 1]) * (x[i] - x[i - 1]); return e; };
+    sdt::note ("hfRatio", hf (bright) / std::max (1e-12, hf (base)));
+    CHECK (hf (bright) > 4.0 * hf (base));
+    juce::MemoryBlock s2; p->getStateInformation (s2);
+    { auto q = makeProc(); q->setStateInformation (s2.getData(), (int) s2.getSize()); CHECK (std::abs (q->getKit().pads[0].filter.cutoffHz - 4000.0) < 0.5); }
+    // macro: 0.4 on pad.0.level -24..0 => -14.4 dB; at 1.0 => 0 dB (+14.4 dB louder)
+    auto* mac = p->params().getParameter (sdp::macroParamId (2));
+    mac->setValueNotifyingHost (1.0f);
+    p->reset();
+    const auto loud = render (*p);
+    const double gainDb = juce::Decibels::gainToDecibels (loud.getRMSLevel (0, 0, loud.getNumSamples()) / std::max (1e-9f, bright.getRMSLevel (0, 0, bright.getNumSamples())));
+    sdt::note ("macroGainDb", gainDb);
+    CHECK (std::abs (gainDb - 14.4) < 0.05);
+}
+
+TEST (host, beta_h_v1_states_load_with_neutral_v2_parameters)
+{
+    // a v0.1.x state has no cutoff/macro data: cutoff parameters sit at 20 kHz (filter off), macros at 0, nothing else moves
+    const auto dir = juce::File (SD_TEST_DATA).getChildFile ("compat_v010");
+    juce::MemoryBlock st; CHECK (dir.getChildFile ("state_v010.bin").loadFileAsData (st));
+    auto p = makeProc();
+    p->setStateInformation (st.getData(), (int) st.getSize());
+    for (int i = 0; i < kV1Pads; ++i) CHECK (p->params().getRawParameterValue (sdp::padParamId (i, "cutoff"))->load() == 20000.0f);
+    for (int m = 0; m < kNumMacros; ++m) CHECK (p->params().getRawParameterValue (sdp::macroParamId (m))->load() == 0.0f);
+}
+
+TEST (host, beta_h01_kit_edits_of_parameter_mirrored_fields_survive_a_save)
+{
+    // BETA-H-01 (reproduced on beta-cp-01 and v0.1.2): editKit changed pad level/pan/tune/mute/solo in the kit only; the next
+    // save took the parameters (unchanged) and reverted the edit
+    auto p = makeProc();
+    p->editKit ([] (Kit& k) { k.pads[3].levelDb = -6.0; k.pads[3].pan = -0.5; k.pads[3].tuneSemis = 2.0; k.pads[3].mute = true; k.masterDb = -3.0; });
+    CHECK (p->waitForLoads (10000));
+    juce::MemoryBlock st; p->getStateInformation (st);
+    auto q = makeProc(); q->setStateInformation (st.getData(), (int) st.getSize());
+    const auto& pd = q->getKit().pads[3];
+    sdt::note ("levelDb", pd.levelDb);
+    CHECK (std::abs (pd.levelDb + 6.0) < 0.01 && std::abs (pd.pan + 0.5) < 0.001 && std::abs (pd.tuneSemis - 2.0) < 0.01 && pd.mute && std::abs (q->getKit().masterDb + 3.0) < 0.01);
+    // an edit of another field leaves host automation of these parameters alone
+    auto* lv = p->params().getParameter (sdp::padParamId (3, "level"));
+    lv->setValueNotifyingHost (lv->convertTo0to1 (-12.0f));
+    p->editKit ([] (Kit& k) { k.pads[3].env.releaseMs = 123; });
+    CHECK (p->waitForLoads (10000));
+    CHECK (std::abs (p->params().getRawParameterValue (sdp::padParamId (3, "level"))->load() + 12.0f) < 0.02f);
 }

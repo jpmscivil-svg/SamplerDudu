@@ -11,7 +11,8 @@
 namespace sdp
 {
 // Frozen parameter IDs (append-only). VST3 parameter IDs are derived from these strings; REAPER binds automation to them.
-juce::String padParamId (int pad, const char* what);   // "p01_level" … "p64_solo"
+juce::String padParamId (int pad, const char* what);   // "p01_level" … "p64_solo", v2: "p01_cutoff" … "p64_cutoff"
+inline juce::String macroParamId (int m) { return "macro" + juce::String (m + 1); }   // v2: "macro1" … "macro8"
 inline const char* kMasterId = "master";
 
 struct LayerState { sd::SampleStatus status = sd::SampleStatus::Missing; juce::String message; juce::String file; bool unverified = false;
@@ -106,6 +107,7 @@ private:
     void publishSnapshot();
     void kitToParams (const sd::Kit& k);
     void paramsToKit (sd::Kit& k) const;
+    void kitToParamsChanged (const sd::Kit& before, const sd::Kit& after);   // BETA-H-01
     void timerCallback() override;
     void handleAsyncUpdate() override;
     std::vector<LoadResult> completed;             // guarded by lock

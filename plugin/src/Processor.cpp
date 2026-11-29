@@ -46,6 +46,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::createLayout()
         l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { padParamId (p, "mute"), 1 }, n + "Mute", false));
         l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { padParamId (p, "solo"), 1 }, n + "Solo", false));
     }
+    // v2 (beta), append-only after the frozen v1 list (13 §6): per-pad filter cutoff, then 8 macros
+    const juce::NormalisableRange<float> cutRange (20.0f, 20000.0f, [] (float s, float e, float v) { return s * std::pow (e / s, v); },
+                                                   [] (float s, float e, float x) { return std::log (x / s) / std::log (e / s); },
+                                                   [] (float s, float e, float x) { return juce::jlimit (s, e, x); });
+    for (int p = 0; p < kV1Pads; ++p)
+        l.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { padParamId (p, "cutoff"), 2 }, "Pad " + juce::String (p + 1) + " Cutoff", cutRange, 20000.0f,
+                                                            juce::AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int)
+                                                            { return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " kHz" : juce::String (juce::roundToInt (v)) + " Hz"; })));
+    for (int m = 0; m < kNumMacros; ++m)
+        l.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { macroParamId (m), 2 }, "Macro " + juce::String (m + 1), juce::NormalisableRange<float> (0.0f, 1.0f), 0.0f,
+                                                            juce::AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return juce::String (juce::roundToInt (v * 100)) + "%"; })));
     return l;
 }
 
@@ -55,7 +66,8 @@ Processor::Processor() : juce::AudioProcessor (buses()), apvts (*this, nullptr, 
     for (int p = 0; p < kV1Pads; ++p)
         pp.pad[(size_t) p] = { apvts.getRawParameterValue (padParamId (p, "level")), apvts.getRawParameterValue (padParamId (p, "pan")),
                                apvts.getRawParameterValue (padParamId (p, "tune")), apvts.getRawParameterValue (padParamId (p, "mute")),
-                               apvts.getRawParameterValue (padParamId (p, "solo")) };
+                               apvts.getRawParameterValue (padParamId (p, "solo")), apvts.getRawParameterValue (padParamId (p, "cutoff")) };
+    for (int m = 0; m < kNumMacros; ++m) pp.macro[(size_t) m] = apvts.getRawParameterValue (macroParamId (m));
     pp.masterDb = apvts.getRawParameterValue (kMasterId);
     eng.setParams (pp);
     instanceId = juce::Uuid().toString();
@@ -242,7 +254,9 @@ void Processor::kitToParams (const Kit& k)
         const auto& pd = k.pads[(size_t) p];
         set (padParamId (p, "level"), (float) pd.levelDb); set (padParamId (p, "pan"), (float) pd.pan); set (padParamId (p, "tune"), (float) pd.tuneSemis);
         set (padParamId (p, "mute"), pd.mute ? 1.0f : 0.0f); set (padParamId (p, "solo"), pd.solo ? 1.0f : 0.0f);
+        set (padParamId (p, "cutoff"), (float) pd.filter.cutoffHz);
     }
+    for (int m = 0; m < kNumMacros; ++m) set (macroParamId (m), (float) k.macros[(size_t) m].value);
 }
 
 void Processor::paramsToKit (Kit& k) const
@@ -254,6 +268,14 @@ void Processor::paramsToKit (Kit& k) const
         auto& pd = k.pads[(size_t) p];
         pd.levelDb = get (padParamId (p, "level")); pd.pan = get (padParamId (p, "pan")); pd.tuneSemis = get (padParamId (p, "tune"));
         pd.mute = get (padParamId (p, "mute")) > 0.5f; pd.solo = get (padParamId (p, "solo")) > 0.5f;
+        // the skewed range does not round-trip a stored value exactly: keep the kit's value unless the parameter really moved
+        const double c = get (padParamId (p, "cutoff"));
+        if (std::abs (c - pd.filter.cutoffHz) > 1e-4 * pd.filter.cutoffHz) pd.filter.cutoffHz = c;
+    }
+    for (int m = 0; m < kNumMacros; ++m)
+    {
+        const double v = get (macroParamId (m));
+        if (std::abs (v - k.macros[(size_t) m].value) > 1e-6) k.macros[(size_t) m].value = v;
     }
 }
 
@@ -462,7 +484,31 @@ LoadReport Processor::getLastReport() const { const juce::ScopedLock sl (lock); 
 
 void Processor::editKit (const std::function<void (Kit&)>& change)
 {
-    startEdit (change);   // GPT-V011-03: the change is applied to the current kit under the lock
+    // GPT-V011-03: the change is applied to the current kit under the lock. BETA-H-01: fields mirrored by host parameters
+    // (level, pan, tune, mute, solo, cutoff, macros, master) are first taken from the parameters, so the edit sees what
+    // plays; whatever the edit changes there is then pushed to those parameters – otherwise the next save's paramsToKit
+    // silently reverted it. Fields the edit did not touch are left alone (concurrent automation is not overwritten).
+    Kit before, after;
+    startEdit ([&] (Kit& k) { paramsToKit (k); before = k; change (k); after = k; });
+    kitToParamsChanged (before, after);
+}
+
+void Processor::kitToParamsChanged (const Kit& a, const Kit& b)
+{
+    auto set = [this] (const juce::String& id, float v) { if (auto* p = apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (v)); };
+    if (a.masterDb != b.masterDb) set (kMasterId, (float) b.masterDb);
+    for (int p = 0; p < kV1Pads; ++p)
+    {
+        const auto& x = a.pads[(size_t) p]; const auto& y = b.pads[(size_t) p];
+        if (x.levelDb != y.levelDb) set (padParamId (p, "level"), (float) y.levelDb);
+        if (x.pan != y.pan) set (padParamId (p, "pan"), (float) y.pan);
+        if (x.tuneSemis != y.tuneSemis) set (padParamId (p, "tune"), (float) y.tuneSemis);
+        if (x.mute != y.mute) set (padParamId (p, "mute"), y.mute ? 1.0f : 0.0f);
+        if (x.solo != y.solo) set (padParamId (p, "solo"), y.solo ? 1.0f : 0.0f);
+        if (x.filter.cutoffHz != y.filter.cutoffHz) set (padParamId (p, "cutoff"), (float) y.filter.cutoffHz);
+    }
+    for (int m = 0; m < kNumMacros; ++m)
+        if (a.macros[(size_t) m].value != b.macros[(size_t) m].value) set (macroParamId (m), (float) b.macros[(size_t) m].value);
 }
 
 void Processor::newKit()
