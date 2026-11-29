@@ -114,6 +114,15 @@ private:
     double rate = 48000;
 
     sd::Kit liveKit;                               // the kit that `data` and the published snapshot belong to
+   #if SD_TEST_BUILD
+    // test identity only (isolated REAPER): autoload, sub-block timing, statistics log
+    juce::File testDir() const;
+    void testLog (const juce::String& line) const;
+    juce::String testStatsLine() const;
+    int subBlock = 0;
+    CallbackStats subStats;
+    double lastLogMs = 0;
+   #endif
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Processor)
 };
 } // namespace sdp

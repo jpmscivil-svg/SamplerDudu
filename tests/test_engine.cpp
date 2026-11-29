@@ -241,3 +241,37 @@ TEST (engine, no_allocation_or_lock_on_the_audio_thread)
     sdt::note ("snapshotsTaken", (juce::int64) h.engine.stats().snapshotsTaken.load());
     CHECK (sd::rt::allocations.load() == a0 && sd::rt::frees.load() == f0 && sd::rt::locks.load() == l0);
 }
+
+TEST (engine, sub_block_event_range_matches_small_blocks)
+{
+    auto render = [] (bool split)
+    {
+        sdt::Harness h (48000, split ? 512 : 64);
+        auto k = sdt::kitWithPads (4);
+        std::vector<std::vector<std::shared_ptr<const SampleData>>> s;
+        for (int i = 0; i < 4; ++i) s.push_back ({ sdt::makeData (sdt::noiseBurst (6000, (unsigned) i), {}, 44100) });
+        h.engine.publish (sdt::snap (k, s));
+        juce::MidiBuffer all;
+        for (int e = 0; e < 40; ++e) all.addEvent (juce::MidiMessage::noteOn (1, 36 + e % 4, (juce::uint8) (60 + e)), e * 97 % 4096);
+        std::vector<float> out;
+        for (int b = 0; b < 8; ++b)
+        {
+            if (split)
+            {   // one 512 host block processed as 8 pieces of 64 with the event range filter
+                juce::MidiBuffer blk; blk.addEvents (all, b * 512, 512, -b * 512);
+                for (int k2 = 0; k2 < 512; k2 += 64)
+                {
+                    std::array<float*, kNumOutputs> l {}, r {};
+                    for (int o = 0; o < kNumOutputs; ++o) { l[(size_t) o] = h.pl[(size_t) o] + k2; r[(size_t) o] = h.pr[(size_t) o] + k2; }
+                    h.engine.process (l.data(), r.data(), 64, blk, h.t, k2, k2 + 64 >= 512 ? std::numeric_limits<int>::max() : k2 + 64);
+                }
+                out.insert (out.end(), h.bufL[0].begin(), h.bufL[0].begin() + 512);
+            }
+            else
+                for (int k2 = 0; k2 < 512; k2 += 64) { h.midi.addEvents (all, b * 512 + k2, 64, -(b * 512 + k2)); h.runBlock(); }
+        }
+        return split ? out : h.outL;
+    };
+    const auto a = render (false), b = render (true);
+    CHECK (a.size() == b.size() && a == b);
+}

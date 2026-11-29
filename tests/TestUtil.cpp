@@ -58,9 +58,13 @@ std::vector<float> sine (int frames, double f, double rate, float amp, double ph
 
 std::vector<float> noiseBurst (int frames, unsigned seed, float amp, double decay, double rate)
 {
-    std::mt19937 g (seed); std::normal_distribution<float> nd (0, 1);
+    // platform-independent generator (std::normal_distribution differs between libstdc++ and MSVC): xorshift64*,
+    // sum of four uniforms (approximately Gaussian, bounded to [-1, 1])
+    std::uint64_t x = 0x9E3779B97F4A7C15ull ^ ((std::uint64_t) seed * 0xD1B54A32D192ED03ull); if (x == 0) x = 1;
+    auto u = [&x] { x ^= x >> 12; x ^= x << 25; x ^= x >> 27; return (double) ((x * 0x2545F4914F6CDD1Dull) >> 11) / 9007199254740992.0; };
     std::vector<float> v ((size_t) frames);
-    for (int i = 0; i < frames; ++i) v[(size_t) i] = amp * (float) std::exp (-(double) i / rate / decay) * juce::jlimit (-3.0f, 3.0f, nd (g)) / 3.0f;
+    double e = 1.0; const double k = std::exp (-1.0 / (rate * decay));   // decay by multiplication, no per-sample exp
+    for (int i = 0; i < frames; ++i) { const double g = (u() + u() + u() + u()) * 0.5 - 1.0; v[(size_t) i] = (float) (amp * e * g); e *= k; }
     return v;
 }
 

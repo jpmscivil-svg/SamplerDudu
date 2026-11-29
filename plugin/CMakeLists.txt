@@ -10,6 +10,19 @@ target_compile_definitions(SamplerDudu PUBLIC JUCE_VST3_EMULATE_MIDI_CC_WITH_PAR
 target_link_libraries(SamplerDudu PRIVATE sd_core juce::juce_audio_utils
   PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
+# Test identity (isolated REAPER runs only): same code, different VST3 identity, plus test-only hooks
+# (kit autoload from the M1 workspace, 64-sample sub-block timing, statistics log). Never shipped.
+juce_add_plugin(SamplerDuduTest
+  COMPANY_NAME "DuduTest" PLUGIN_MANUFACTURER_CODE Dutt PLUGIN_CODE SDtt
+  FORMATS VST3 PRODUCT_NAME "Sampler Dudu Test" VERSION ${PROJECT_VERSION}
+  IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT FALSE IS_MIDI_EFFECT FALSE EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+  VST3_CATEGORIES Instrument Sampler Drum COPY_PLUGIN_AFTER_BUILD FALSE VST3_AUTO_MANIFEST FALSE)
+target_sources(SamplerDuduTest PRIVATE src/Processor.cpp src/Editor.cpp src/Stats.cpp)
+target_compile_definitions(SamplerDuduTest PUBLIC SD_TEST_BUILD=1 JUCE_VST3_EMULATE_MIDI_CC_WITH_PARAMETERS=0 JUCE_STRICT_REFCOUNTEDPOINTER=1
+  JUCE_FORCE_USE_LEGACY_PARAM_IDS=0 JUCE_USE_FLAC=1 JUCE_USE_OGGVORBIS=0)
+target_link_libraries(SamplerDuduTest PRIVATE sd_core juce::juce_audio_utils
+  PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
 # Tools that drive the real AudioProcessor/editor. They reuse the plugin's compiled shared code (no second JUCE build).
 function(sd_tool target)
   add_executable(${target} ${ARGN})

@@ -16,6 +16,7 @@ env:
   JUCE_VERSION: "9.0.6"
   JUCE_COMMIT: "654bdbc7a9db0dae90849b44abe91f339e9f0768"   # pinned production JUCE
   PLUGINVAL_VERSION: "v1.0.4"
+  LINUX_DEPS: "ninja-build libx11-dev libxext-dev libxi-dev libxrandr-dev libxinerama-dev libxcursor-dev libxcomposite-dev libfreetype-dev libfontconfig1-dev libasound2-dev xvfb"
 
 jobs:
   linux-core:
@@ -29,7 +30,7 @@ jobs:
       - if: steps.juce.outputs.cache-hit != 'true'
         run: git clone --depth 1 --branch $JUCE_VERSION https://github.com/juce-framework/JUCE.git JUCE
       - run: test "$(git -C JUCE rev-parse HEAD)" = "$JUCE_COMMIT"
-      - run: sudo apt-get update -q && sudo apt-get install -yq ninja-build python3-numpy python3-soundfile
+      - run: sudo apt-get update -q && sudo apt-get install -yq $LINUX_DEPS python3-numpy python3-soundfile
       - run: mkdir -p out && python3 tools/fp_check.py | tee out/python_reference.txt
       - run: cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_PLUGIN=OFF && cmake --build build --target sd_tests
       - name: Core tests
@@ -59,7 +60,7 @@ jobs:
         with: { path: JUCE, key: "juce-linux-${{ env.JUCE_COMMIT }}" }
       - if: steps.juce.outputs.cache-hit != 'true'
         run: git clone --depth 1 --branch $JUCE_VERSION https://github.com/juce-framework/JUCE.git JUCE
-      - run: sudo apt-get update -q && sudo apt-get install -yq ninja-build
+      - run: sudo apt-get update -q && sudo apt-get install -yq $LINUX_DEPS
       - run: cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSD_BUILD_PLUGIN=OFF "-DSD_SANITIZE=${{ matrix.san }}" && cmake --build build --target sd_tests
       - name: Run
         shell: bash
@@ -82,7 +83,7 @@ jobs:
         with: { path: JUCE, key: "juce-linux-${{ env.JUCE_COMMIT }}" }
       - if: steps.juce.outputs.cache-hit != 'true'
         run: git clone --depth 1 --branch $JUCE_VERSION https://github.com/juce-framework/JUCE.git JUCE
-      - run: sudo apt-get update -q && sudo apt-get install -yq ninja-build libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libfreetype-dev libfontconfig1-dev libasound2-dev xvfb
+      - run: sudo apt-get update -q && sudo apt-get install -yq $LINUX_DEPS
       - run: cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_PLUGIN=ON && cmake --build build --target SamplerDudu_VST3 SamplerDuduHostTests SamplerDuduShots
       - name: Host harness
         shell: bash
@@ -118,7 +119,7 @@ jobs:
           $vsname = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property displayName
           @("JUCE: $env:JUCE_VERSION $sha", "Visual Studio: $vsname $vs", "CMake: $(cmake --version | Select-Object -First 1)", "Runner image: $env:ImageOS $env:ImageVersion") | Tee-Object -FilePath out\TOOLCHAIN-windows.txt
       - run: cmake -S . -B build -A x64 -DJUCE_DIR="${{ github.workspace }}/JUCE" -DSD_BUILD_PLUGIN=ON -DCMAKE_POLICY_DEFAULT_CMP0091=NEW
-      - run: cmake --build build --config Release --parallel --target SamplerDudu_VST3 sd_tests SamplerDuduHostTests SamplerDuduShots
+      - run: cmake --build build --config Release --parallel --target SamplerDudu_VST3 SamplerDuduTest_VST3 sd_tests SamplerDuduHostTests SamplerDuduShots
       - name: Core tests (incl. cross-platform golden renders)
         shell: pwsh
         run: |
@@ -145,6 +146,15 @@ jobs:
           Copy-Item -Recurse "build\plugin\SamplerDudu_artefacts\Release\VST3\Sampler Dudu.vst3" $stage
           Copy-Item docs\INSTALL.md "$stage\INSTALL.md"
           Compress-Archive -Path "$stage\*" -DestinationPath "out\SamplerDudu-v$v-VST3-Windows.zip" -Force
+          # test identity (isolated REAPER only, never shipped)
+          $tstage = "out\SamplerDuduTest-v$v-VST3-Windows-TESTONLY"
+          New-Item -ItemType Directory -Force $tstage | Out-Null
+          Copy-Item -Recurse "build\plugin\SamplerDuduTest_artefacts\Release\VST3\Sampler Dudu Test.vst3" $tstage
+          # release hygiene: the shipped binary must not contain the test hooks
+          $prodBin = Get-ChildItem -Recurse "$stage" -Filter "Sampler Dudu.vst3" -File | Select-Object -First 1
+          $txt = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($prodBin.FullName))
+          foreach ($needle in @("autoload.dudukit", "m1_test_", "bench.txt")) { if ($txt.Contains($needle)) { throw "test hook '$needle' found in the product binary" } }
+          "product binary: no test-hook strings (autoload.dudukit, m1_test_, bench.txt)" | Tee-Object out\HYGIENE-windows.txt
           $bin = Get-ChildItem -Recurse "$stage" -Filter "Sampler Dudu.vst3" -File | Select-Object -First 1
           $dumpbin = Get-ChildItem "${env:ProgramFiles}\Microsoft Visual Studio" -Recurse -Filter dumpbin.exe -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1
           if ($dumpbin -and $bin) { & $dumpbin.FullName /dependents $bin.FullName | Tee-Object -FilePath out\DEPENDENCIES-windows.txt }

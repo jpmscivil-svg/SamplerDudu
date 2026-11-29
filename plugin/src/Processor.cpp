@@ -50,12 +50,58 @@ Processor::Processor() : juce::AudioProcessor (buses()), apvts (*this, nullptr, 
     instanceId = juce::Uuid().toString();
     kit = Kit::makeDefault();
     startLoad (kit, true, true);
+   #if SD_TEST_BUILD
+    if (auto f = testDir().getChildFile ("autoload.dudukit"); f.existsAsFile())
+    {
+        Kit k; LoadReport rep;
+        if (loadKitFile (f, k, rep)) { kitToParams (k); { const juce::ScopedLock sl (lock); kitFile = f; } startLoad (std::move (k), true, true); }
+        testLog ("EVENT autoload " + f.getFullPathName() + " ok=" + juce::String ((int) rep.ok));
+    }
+   #endif
     startTimerHz (4);
 }
+
+#if SD_TEST_BUILD
+juce::File Processor::testDir() const
+{
+    return juce::File (juce::SystemStats::getEnvironmentVariable ("USERPROFILE", juce::File::getSpecialLocation (juce::File::userHomeDirectory).getFullPathName()))
+        .getChildFile ("Documents").getChildFile ("SamplerDudu-M0").getChildFile ("m1");
+}
+
+void Processor::testLog (const juce::String& line) const
+{
+    const auto logs = testDir().getParentDirectory().getChildFile ("logs");
+    logs.createDirectory();
+    logs.getChildFile ("m1_test_" + instanceId.substring (0, 8) + ".log")
+        .appendText (juce::Time::getCurrentTime().toISO8601 (true) + " " + line + "\n", false, false, "\n");
+}
+
+juce::String Processor::testStatsLine() const
+{
+    const auto& s = eng.stats();
+    juce::String l;
+    l << "STATS noteOns=" << (juce::int64) s.noteOns.load() << " voicesStarted=" << (juce::int64) s.voicesStarted.load() << " steals=" << (juce::int64) s.steals.load()
+      << " chokes=" << (juce::int64) s.chokes.load() << " trackers=" << (juce::int64) s.trackersStarted.load() << " shortened=" << (juce::int64) s.shortened.load()
+      << " overflowed=" << (juce::int64) s.overflowed.load() << " hardCuts=" << (juce::int64) s.hardCuts.load() << " maxTrackers=" << (juce::int64) s.maxActiveTrackers.load()
+      << " seeks=" << (juce::int64) s.seeks.load() << " loopWraps=" << (juce::int64) s.loopWraps.load() << " starts=" << (juce::int64) s.starts.load()
+      << " stops=" << (juce::int64) s.stops.load() << " staleFades=" << (juce::int64) s.staleFades.load() << " lifecycleClears=" << (juce::int64) s.lifecycleClears.load()
+      << " bypassFades=" << (juce::int64) s.bypassFades.load() << " missingHits=" << (juce::int64) s.missingSampleHits.load() << " rrResets=" << (juce::int64) s.rrResets.load()
+      << " voicesNow=" << eng.activeVoices() << " calls=" << (juce::int64) cbStats.calls.load() << " offlineCalls=" << (juce::int64) cbStats.offlineCalls.load()
+      << " misses=" << (juce::int64) cbStats.deadlineMisses.load() << " maxUs=" << juce::String (cbStats.maxUs.load(), 1)
+      << " p99=" << juce::String (cbStats.percentile (99), 2) << " p999=" << juce::String (cbStats.percentile (99.9), 2)
+      << " sub=" << subBlock << " subCalls=" << (juce::int64) subStats.calls.load() << " subMisses=" << (juce::int64) subStats.deadlineMisses.load()
+      << " subMaxUs=" << juce::String (subStats.maxUs.load(), 1) << " subP99=" << juce::String (subStats.percentile (99), 2) << " subP999=" << juce::String (subStats.percentile (99.9), 2);
+    return l;
+}
+#endif
 
 Processor::~Processor()
 {
     stopTimer();
+   #if SD_TEST_BUILD
+    testLog ("FINAL " + testStatsLine());
+    testLog ("CALLBACKS " + cbStats.report().replace ("\n", " | "));
+   #endif
     cancelPendingUpdate();
     pool.removeAllJobs (true, 10000);
 }
@@ -75,9 +121,21 @@ void Processor::prepareToPlay (double sr, int maxBlock)
     rate = sr;
     eng.prepare (sr, maxBlock);
     cbStats.prevStartMs = -1;
+   #if SD_TEST_BUILD
+    subBlock = 0;
+    if (auto f = testDir().getChildFile ("bench.txt"); f.existsAsFile())
+        subBlock = juce::jlimit (0, 4096, f.loadFileAsString().fromFirstOccurrenceOf ("sub=", false, false).getIntValue());
+    testLog ("EVENT prepare rate=" + juce::String (sr) + " maxBlock=" + juce::String (maxBlock) + " sub=" + juce::String (subBlock) + " nonRealtime=" + juce::String ((int) nonRealtime.load()));
+   #endif
 }
 
-void Processor::releaseResources() { eng.releaseResources(); }
+void Processor::releaseResources()
+{
+    eng.releaseResources();
+   #if SD_TEST_BUILD
+    testLog ("EVENT releaseResources " + testStatsLine());
+   #endif
+}
 void Processor::reset() { eng.lifecycleReset(); }
 
 void Processor::setNonRealtime (bool nr) noexcept
@@ -117,6 +175,23 @@ void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer
                 L[(size_t) o] = b.getWritePointer (0); R[(size_t) o] = b.getNumChannels() > 1 ? b.getWritePointer (1) : L[(size_t) o];
             }
     }
+   #if SD_TEST_BUILD
+    if (subBlock > 0 && n > subBlock)
+    {   // test identity: time each 64-sample (configurable) piece separately – a per-call CPU measure, not a device measure
+        std::array<float*, kNumOutputs> sl {}, sr2 {};
+        for (int k = 0; k < n; k += subBlock)
+        {
+            const int m = juce::jmin (subBlock, n - k);
+            for (int o = 0; o < kNumOutputs; ++o) { sl[(size_t) o] = L[(size_t) o] + k; sr2[(size_t) o] = R[(size_t) o] + k; }
+            Transport ts = t; ts.timeInSamples += k; ts.wallClockMs = juce::Time::getMillisecondCounterHiRes();
+            if (ts.hasPpq) ts.ppq += (double) k / rate * t.bpm / 60.0;
+            const double s0 = ts.wallClockMs;
+            eng.process (sl.data(), sr2.data(), m, midi, ts, k, k + m >= n ? std::numeric_limits<int>::max() : k + m);
+            subStats.record (s0, (juce::Time::getMillisecondCounterHiRes() - s0) * 1000.0, m, rate, false);
+        }
+    }
+    else
+   #endif
     eng.process (L.data(), R.data(), n, midi, t);
     midi.clear();
     cbStats.record (t0, (juce::Time::getMillisecondCounterHiRes() - t0) * 1000.0, n, rate, nonRealtime.load (std::memory_order_relaxed));
@@ -265,7 +340,14 @@ void Processor::publishSnapshot()
     eng.collectGarbage();
 }
 
-void Processor::timerCallback() { eng.collectGarbage(); }
+void Processor::timerCallback()
+{
+    eng.collectGarbage();
+   #if SD_TEST_BUILD
+    const double now = juce::Time::getMillisecondCounterHiRes();
+    if (now - lastLogMs > 2000) { lastLogMs = now; testLog (testStatsLine()); }
+   #endif
+}
 
 // ------------------------------------------------------------------------------------------------ editor API
 Kit Processor::getKit() const { const juce::ScopedLock sl (lock); return kit; }
@@ -415,6 +497,13 @@ void Processor::setStateInformation (const void* d, int size)
     }
     kitToParams (k);
     startLoad (std::move (k), true, true);   // synchronous: a render straight after project load must hear every pad
+   #if SD_TEST_BUILD
+    {
+        const auto st = getLayerStates(); int ok = 0, bad = 0;
+        for (auto& p : st) for (auto& l : p) (l.status == SampleStatus::Ok ? ok : bad)++;
+        testLog ("EVENT setState kit=\"" + getKit().name + "\" layersOk=" + juce::String (ok) + " layersBad=" + juce::String (bad));
+    }
+   #endif
 }
 } // namespace sdp
 
