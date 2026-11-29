@@ -19,7 +19,13 @@ quality target. It does not. Measured through the real engine path (`tests/test_
     content that would fold back below 0.40 × the host rate is removed first. Taps grow with r (40 → 144).
 - Taps from the Kaiser estimate for 90 dB stopband; every row normalised to unity DC gain.
 - Exactly unity ratio on integer positions (same rate, no tuning – the common drum case) is a plain copy: bit-transparent.
-- SSE inner loop with four fixed partial sums; the scalar fallback performs the same operations in the same order.
+- v0.1.0: SSE inner loop with four fixed partial sums. **v0.1.1 (GPT-M1-10):** dot products of up to 64 output samples
+  per call, by a kernel chosen at start-up – AVX (CPU and OS support checked, `core/src/SrcAvx.cpp`, compiled alone with
+  AVX code generation and sharing no inline code), SSE2, or scalar (`SAMPLERDUDU_SIMD=scalar|sse|avx` forces one for
+  tests). All use the same canonical order – 8 partial sums over taps t+j, folded (p[j] + p[j+4]), then
+  (q0 + q1) + (q2 + q3), separate multiplies and adds, no FMA – so every kernel gives identical bits on every CPU and
+  platform (CI checks scalar/SSE2/AVX against the golden references on Linux and Windows). Compared with v0.1.0 the
+  summation order changed: High-quality renders differ by rounding only (−139 / −141 dB in the golden scenarios).
 
 ## Gates (fixed before running) and results
 | Gate | Condition | Result |
@@ -36,7 +42,11 @@ quality target. It does not. Measured through the real engine path (`tests/test_
 64 stereo voices, 64-sample block at 48 kHz: unity ratio 29 µs; r = 0.919 (44.1 kHz kit in a 48 kHz project) 128 µs
 (9.6 % of the period); r = 1.5 150 µs; Draft 46–61 µs.
 
-## Known limits
-- r > 4 (e.g. +24 st on a 96 kHz sample in a 44.1 kHz project) uses the last band: residual aliasing (−1.2 dBc at r = 6).
-  Fix proposed for M2: pre-decimated copies (mip levels) selected by r.
+## Validated range and known limits
+- **Validated: read ratio r ≤ 4** (`sd::kValidatedMaxRatio`). r = source rate / host rate × 2^(tune/12), e.g. a 96 kHz
+  sample in a 48 kHz project tuned up more than +12 st, or a 192 kHz sample in a 44.1 kHz project at any pitch.
+- r > 4 uses the last band: residual aliasing (−1.2 dBc at r = 6). v0.1.1 makes this visible (GPT-M1-12): voices above
+  the range are counted (`highRatioVoices`) and affected pads show "SRC>4" in the editor.
+- **Mandatory gate R-SRC-HI** before any release outside the test environment: pre-decimated sample levels (or another
+  validated method) and the G1–G3 sweep extended to 4 < r ≤ 16, including 88.2 / 176.4 / 192 kHz sources.
 - Draft (Hermite) has no anti-aliasing by design; it is a low-CPU option and is labelled so in the UI.

@@ -157,6 +157,7 @@ void PadGrid::paint (juce::Graphics& g)
         if (p.output > 0) tags << "OUT " << (p.output + 1) << (ed.proc.isOutputEnabled (p.output) ? "  " : " OFF (silent)  ");   // GPT-M1-09
         if (p.chokeGroup > 0) tags << "CH" << p.chokeGroup << "  ";
         if (p.layers.size() > 1) tags << p.layers.size() << "L";
+        if (ed.padExceedsValidatedRatio (i)) tags << "  SRC>4";   // GPT-M1-12: outside the validated anti-aliasing range
         auto tagRow = inner.removeFromBottom (small ? 13.0f : 15.0f);
         const int st = ed.padStatus (i);
         if (st > 0)
@@ -838,6 +839,19 @@ void Editor::assignLastNoteToSelected()
     lastUnmapped = -1; bAssign.setVisible (false);
     message.setText ("Pad " + juce::String (p + 1) + " plays " + noteName (note), juce::dontSendNotification);
     refreshPadControls(); grid.repaint();
+}
+
+bool Editor::padExceedsValidatedRatio (int pad) const
+{
+    if (pad < 0 || pad >= kMaxPads) return false;
+    const auto& p = kit.pads[(size_t) pad];
+    const double host = proc.getSampleRate() > 0 ? proc.getSampleRate() : 48000.0;
+    double tune = 0;
+    if (pad < kV1Pads) if (auto* t = proc.params().getRawParameterValue (padParamId (pad, "tune"))) tune = t->load();
+    for (size_t li = 0; li < p.layers.size(); ++li)
+        if (auto d = proc.getLayerData (pad, (int) li))
+            if (d->rate / host * std::pow (2.0, (p.layers[li].tuneSemis + p.tuneCents / 100.0 + tune) / 12.0) > sd::kValidatedMaxRatio) return true;
+    return false;
 }
 
 void Editor::timerCallback()

@@ -87,6 +87,7 @@ public:
     void resized() override;
 
     Processor& proc;
+    bool padExceedsValidatedRatio (int pad) const;   // GPT-M1-12
     sd::Kit kit;                                   // UI copy, refreshed from the processor
     std::vector<std::vector<LayerState>> states;
     int selectedPad = 0, selectedLayer = 0;
