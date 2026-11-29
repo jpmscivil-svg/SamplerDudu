@@ -74,3 +74,21 @@ untouched v0.1.0 code with a regression test written for it (`tests/test_v011.cp
 | GPT-M1-14 | Minor–Medium | "No repeat" is only possible with ≥ 2 eligible layers | Behaviour correct (test passes on v0.1.0) | Specification wording | Guarantee defined: never the same layer twice in a row while at least two layers are eligible for the velocity; with one eligible layer it plays; changing eligible sets covered | `v011.m1_14_*` (600 hits, overlapping velocity ranges) | – |
 
 M1-C-10 is superseded by GPT-M1-08 and M1-C-11 by GPT-M1-07.
+
+## GPT independent review of v0.1.1 (→ v0.1.2)
+
+Verdict on v0.1.1: CONDITIONAL GO. Same method: each prediction was turned into a test that was run against the
+untouched v0.1.1 code (branch `v0.1.1-baseline`): `docs/results/v012/baseline_v011_with_v012_tests.txt`.
+
+| ID | Sev. | Finding | On v0.1.1 | Fix (v0.1.2) | Tests | Status / residual |
+|---|---|---|---|---|---|---|
+| GPT-V011-01 | Major | Kit preset saved during a sample load lacks identity | **Reproduced** (digest empty; replaced file later accepted silently as Ok) | `saveKit` takes `stateLock`, settles loads (bounded) like the host state; digest-less references saved as `"identity": "pending"` | `host.v012_v011_01_*` | Resolved |
+| GPT-V011-02 | Major | After a save timeout the unresolved reference becomes a verified identity on reopen | **Reproduced** (reopened layer Ok, no flag; re-save recorded the replaced file's digest) | `SampleRef::identityPending`: a pending reference found later plays but is flagged ("identity not recorded – Accept audio"), its digest is never recorded until the user accepts; persists through re-saves. Legacy references without digest and without the marker (v0.1.0 kits, generated kits) keep the v0.1.0 rule (identity at first load) – documented | `host.v012_v011_02_*` | Resolved; legacy rule documented |
+| GPT-V011-03 | Major | Concurrent edits can be lost (copy–modify–submit) | **Reproduced** (pad-2 edit lost; host restore overwritten by a stale edit) | Edits are read-modify-write of the current kit under the kit lock (`startEdit`) | `host.v012_v011_03_*` (thread barriers) | Resolved |
+| GPT-V011-04 | Medium | Recorder drops events silently | Confirmed by inspection (no counter exists in v0.1.1) | `EngineStats::diagDropped`, logged | `v012.v011_04_*` (3,000 blocks, no reader: 0 allocations/locks, first 1,023 events intact and ordered, recording resumes) | Resolved |
+| GPT-V011-05 | Medium | T-P01 upgrade compatibility marked N/A | Agreed | Fixtures written by the v0.1.0 code itself (`tests/data/compat_v010`: host state, kit preset, reference render, params) | `host.v012_t_p01_*` (kit identical, 322 parameters identical, samples Ok by digest, render −141.8 dB vs v0.1.0); REAPER: job `m1_upgrade` opens the run-1 v0.1.0 projects (pending PC run) | CI part resolved; REAPER part pending |
+| GPT-V011-06 | Medium/Major | State capture can mix revisions | **Reproduced** (stress: 112 of 400 captures mixed kit A with parameters of B) | `stateLock` makes get/setStateInformation and saveKit whole operations | `host.v012_v011_06_*` (deterministic hook + stress: 0 mixed) | Resolved |
+| GPT-V011-07 | Major before release | SRC r > 4 | – | unchanged: gate R-SRC-HI | – | Open (release gate, not beta-blocking) |
+| GPT-V011-08 | Medium | Loop detection residual uncertainty | – | REAPER job `m1_loop2` (short/non-aligned loops, tempo ramp, moving loop points, jumps inside the loop) run with defaults and with `loopstopfx=1` | – | Pending PC run |
+| (review) | – | Forced-interruption kit save | – | – | `host.v012_interrupted_kit_save_*`: 40 kills during a 0.5 MB save loop, 40/40 valid kits, 0 damaged (also passes on v0.1.1 – atomic temp + rename was already in place) | Resolved; killed saves leave orphan temporary files (no data loss) – cleanup open |
+| (review) | – | Chunked renderer boundaries | – | – | `v012.renderer_is_block_size_invariant_*`: bit-identical for block sizes 1…1024 (1 = per-sample reference) across reverse, unity copies, sinc, fades, AHDSR release, trackers, steals, disabled bus; identical hash for scalar/SSE2/AVX | Resolved |

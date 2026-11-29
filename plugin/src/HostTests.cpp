@@ -414,3 +414,272 @@ TEST (host, v011_m1_09_disabled_bus_is_silent)
     CHECK (p->engine().stats().discardedOutputVoices.load() == 1);
 }
 #endif
+
+// ================================================================================================ v0.1.2 (GPT v0.1.1 review)
+namespace
+{
+juce::File writeNoise (const juce::String& name, unsigned seed, int seconds = 20)
+{
+    return sdt::writeWav (name, { sdt::noiseBurst (48000 * seconds, seed, 0.5f, 5.0), sdt::noiseBurst (48000 * seconds, seed + 1, 0.5f, 5.0) }, 48000, 24);
+}
+void overwriteWithOtherAudio (const juce::File& f, unsigned seed)
+{
+    auto t = sdt::writeWav ("tmp_other_" + juce::String (seed) + ".wav", { sdt::noiseBurst (48000, seed, 0.5f, 0.3), sdt::noiseBurst (48000, seed + 1, 0.5f, 0.3) }, 48000, 24);
+    t.copyFileTo (f);
+}
+bool layerPending (const sdp::LayerState& s)
+{
+   #ifdef SD_PROCESSOR_V012
+    return s.identityPending;
+   #else
+    juce::ignoreUnused (s); return false;
+   #endif
+}
+} // namespace
+
+// GPT-V011-01 [fails on v0.1.1]: a kit preset saved right after a sample assignment stores the sample's audio identity;
+// changing the original file afterwards is then detected (Changed), not silently accepted.
+TEST (host, v012_v011_01_kit_saved_during_load_keeps_identity)
+{
+    auto a = writeNoise ("v012_01.wav", 21);
+    const auto kitFile = sdt::tempDir().getChildFile ("v012_01.dudukit");
+    juce::String committed;
+    {
+        auto p = makeProc();
+        sdp::Processor::loadDelayMsForTests = 250;
+        p->assignFiles ({ a.getFullPathName() }, 0, false);
+        juce::String e; CHECK (p->saveKit (kitFile, e));          // straight after the drop
+        sdp::Processor::loadDelayMsForTests = 0;
+        CHECK (p->waitForLoads (20000));
+        committed = p->getKit().pads[0].layers[0].sample.pcmDigest;
+    }
+    Kit k; LoadReport rep;
+    CHECK (loadKitFile (kitFile, k, rep));
+    CHECK (k.pads[0].layers[0].sample.pcmDigest == committed && committed.length() == 64);
+    overwriteWithOtherAudio (a, 99);                                // the original file is replaced later
+    auto p2 = makeProc();
+    juce::String e; CHECK (p2->loadKit (kitFile, e));
+    CHECK (p2->waitForLoads (20000));
+    CHECK (p2->getLayerStates()[0][0].status == SampleStatus::Changed);
+}
+
+// GPT-V011-02 [fails on v0.1.1]: if a save has to give up waiting for a load, the reference is saved without identity
+// and marked pending; a file found for it later is flagged, never silently recorded as the verified identity, also
+// through further saves – until the user accepts it.
+TEST (host, v012_v011_02_timeout_save_never_silently_verifies)
+{
+    auto a = writeNoise ("v012_02.wav", 31, 10);
+   #ifdef SD_PROCESSOR_V012
+    sdp::Processor::settleMsForTests = 300;
+    const int delay = 1500;
+   #else
+    const int delay = sdp::Processor::kStateSettleMs + 1500;
+   #endif
+    juce::MemoryBlock st;
+    {
+        auto p = makeProc();
+        sdp::Processor::loadDelayMsForTests = delay;
+        p->assignFiles ({ a.getFullPathName() }, 0, false);
+        p->getStateInformation (st);                                // gives up waiting
+        sdp::Processor::loadDelayMsForTests = 0;
+        CHECK (p->waitForLoads (30000));
+    }
+   #ifdef SD_PROCESSOR_V012
+    sdp::Processor::settleMsForTests = 0;
+   #endif
+    Kit k; juce::String id; juce::var extra; LoadReport rep;
+    CHECK (decodeState (st.getData(), st.getSize(), k, id, extra, rep));
+    CHECK ((bool) extra.getProperty ("loadPending", false));
+    CHECK (k.pads[0].layers[0].sample.pcmDigest.isEmpty());
+    overwriteWithOtherAudio (a, 77);                                // the file changes before the project is reopened
+    auto p = makeProc();
+    p->setStateInformation (st.getData(), (int) st.getSize());
+    const auto s0 = p->getLayerStates()[0][0];
+    CHECK (s0.status == SampleStatus::Ok);                           // it plays ...
+    CHECK (layerPending (s0));                                       // ... but is flagged as unverified
+    juce::MemoryBlock again; p->getStateInformation (again);        // saved again: still no identity recorded
+    CHECK (decodeState (again.getData(), again.getSize(), k, id, extra, rep));
+    CHECK (k.pads[0].layers[0].sample.pcmDigest.isEmpty());
+    auto p3 = makeProc(); p3->setStateInformation (again.getData(), (int) again.getSize());
+    CHECK (layerPending (p3->getLayerStates()[0][0]));
+    p3->acceptChangedAudio (0, 0);                                   // the user accepts this audio
+    CHECK (p3->waitForLoads (20000));
+    CHECK (p3->getKit().pads[0].layers[0].sample.pcmDigest.length() == 64 && ! layerPending (p3->getLayerStates()[0][0]));
+}
+
+// GPT-V011-03 [fails on v0.1.1]: two edits of different pads applied at the same time from two threads – both survive;
+// an edit racing a host state restore does not resurrect the pre-restore kit.
+TEST (host, v012_v011_03_concurrent_edits_are_not_lost)
+{
+    auto w = sdt::writeWav ("v012_03.wav", { std::vector<float> (4800, 0.3f) }, 48000, 24);
+    auto p = makeProc();
+    p->assignFiles ({ w.getFullPathName(), w.getFullPathName() }, 0, false);
+    CHECK (p->waitForLoads (10000));
+    {
+        juce::WaitableEvent aInside, bDone;
+        std::thread ta ([&] { p->editKit ([&] (Kit& k) { k.pads[0].chokeGroup = 5; aInside.signal(); bDone.wait (300); }); });
+        aInside.wait (5000);
+        p->editKit ([] (Kit& k) { k.pads[1].chokeGroup = 7; });   // a different pad, while A is mid-edit
+        bDone.signal(); ta.join();
+        CHECK (p->waitForLoads (10000));
+        const auto k = p->getKit();
+        CHECK (k.pads[0].chokeGroup == 5);
+        CHECK (k.pads[1].chokeGroup == 7);
+    }
+    {   // edit vs host restore
+        juce::MemoryBlock st;
+        { auto q = makeProc(); q->editKit ([] (Kit& k) { k.name = "Restored"; }); CHECK (q->waitForLoads (5000)); q->getStateInformation (st); }
+        juce::WaitableEvent aInside, bDone;
+        std::thread ta ([&] { p->editKit ([&] (Kit& k) { k.pads[2].chokeGroup = 9; aInside.signal(); bDone.wait (300); }); });
+        aInside.wait (5000);
+        p->setStateInformation (st.getData(), (int) st.getSize());   // the host restores a project meanwhile
+        bDone.signal(); ta.join();
+        CHECK (p->waitForLoads (10000));
+        CHECK (p->getKit().name == "Restored");                    // the restore is the newest operation
+    }
+}
+
+// GPT-V011-06: a host state captured while another thread restores a state is either the old or the new one – never
+// kit content of one with parameters of the other. Deterministic (v0.1.2 hook) and stress (both versions) parts.
+TEST (host, v012_v011_06_state_capture_is_never_mixed)
+{
+    auto makeState = [] (const juce::String& name, float master)
+    {
+        auto q = makeProc();
+        q->editKit ([name] (Kit& k) { k.name = name; }); q->waitForLoads (5000);
+        auto* m = q->params().getParameter (sdp::kMasterId); m->setValueNotifyingHost (m->convertTo0to1 (master));
+        juce::MemoryBlock b; q->getStateInformation (b); return b;
+    };
+    const auto A = makeState ("StateA", -3.0f), B = makeState ("StateB", -9.0f);
+    auto consistent = [] (const juce::MemoryBlock& b, int& which)
+    {
+        Kit k; juce::String id; juce::var ex; LoadReport rep;
+        if (! decodeState (b.getData(), b.getSize(), k, id, ex, rep)) return false;
+        if (k.name == "StateA") { which = 0; return std::abs (k.masterDb + 3.0) < 0.05; }
+        if (k.name == "StateB") { which = 1; return std::abs (k.masterDb + 9.0) < 0.05; }
+        return false;
+    };
+    auto p = makeProc();
+    p->setStateInformation (A.getData(), (int) A.getSize());
+   #ifdef SD_PROCESSOR_V012
+    {   // deterministic: capture requested while a restore of B is half done (kit restored, parameters not yet)
+        juce::WaitableEvent mid, captured;
+        sdp::Processor::duringSetStateForTests = [&] { mid.signal(); captured.wait (300); };
+        std::thread tb ([&] { p->setStateInformation (B.getData(), (int) B.getSize()); });
+        mid.wait (5000);
+        sdp::Processor::duringSetStateForTests = nullptr;
+        juce::MemoryBlock got; p->getStateInformation (got);         // must wait for the restore to finish
+        captured.signal(); tb.join();
+        int which = -1; CHECK (consistent (got, which)); CHECK (which == 1);
+    }
+   #endif
+    std::atomic<bool> stop { false };
+    std::thread restorer ([&] { for (int i = 0; ! stop; ++i) { const auto& s = (i % 2) ? A : B; p->setStateInformation (s.getData(), (int) s.getSize()); } });
+    int mixed = 0, seen[2] = { 0, 0 };
+    for (int i = 0; i < 400; ++i) { juce::MemoryBlock b; p->getStateInformation (b); int w = -1; if (consistent (b, w)) ++seen[w]; else ++mixed; }
+    stop = true; restorer.join();
+    sdt::note ("mixed", mixed); sdt::note ("seenA", seen[0]); sdt::note ("seenB", seen[1]);
+    CHECK (mixed == 0);
+}
+
+// T-S08 / P1: a kit save interrupted at a random moment (process killed) leaves the previous valid kit (or the new one)
+// – never a damaged file. A child copy of this test binary saves a ~1 MB kit in a loop and is killed 40 times.
+TEST (host, zz_saveloop_child)   // the child side: only active when started by the parent with the marker file present
+{
+    const auto marker = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("samplerdudu_saveloop.txt");
+    if (! marker.existsAsFile()) return;
+    const juce::File target (marker.loadFileAsString().trim());
+    Kit k = Kit::makeDefault();
+    for (int p = 0; p < kMaxPads; ++p)
+    {
+        auto& pd = k.pads[(size_t) p]; pd.used = true; pd.name = "pad " + juce::String (p);
+        for (int l = 0; l < 6; ++l) { Layer ly; ly.sample.absPath = "/some/long/path/to/a/sample/library/folder/sample_" + juce::String (p * 10 + l) + ".wav"; ly.sample.pcmDigest = juce::String::repeatedString ("ab", 32); pd.layers.push_back (ly); }
+    }
+    for (int i = 0;; ++i) { k.name = "SaveLoop " + juce::String (i); juce::String e; saveKitFile (k, target, e); }
+}
+
+TEST (host, v012_interrupted_kit_save_never_damages_the_kit)
+{
+    const auto dir = sdt::tempDir().getChildFile ("saveloop"); dir.createDirectory();
+    const auto target = dir.getChildFile ("kit.dudukit");
+    const auto marker = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("samplerdudu_saveloop.txt");
+    marker.replaceWithText (target.getFullPathName());
+    const auto exe = juce::File::getSpecialLocation (juce::File::currentExecutableFile);
+    juce::Random r (11);
+    int kills = 0, valid = 0, bad = 0, tempsLeft = 0;
+    for (int trial = 0; trial < 40; ++trial)
+    {
+        juce::ChildProcess c;
+        if (! c.start (juce::StringArray { exe.getFullPathName(), "--filter", "zz_saveloop_child" }, 0)) continue;
+        juce::Thread::sleep (150 + r.nextInt (250));   // past start-up, into the save loop
+        c.kill(); ++kills;
+        c.waitForProcessToFinish (5000);
+        if (! target.existsAsFile()) continue;          // killed before the first save completed
+        Kit k; LoadReport rep;
+        if (loadKitFile (target, k, rep) && k.name.startsWith ("SaveLoop") && k.pads[127].layers.size() == 6) ++valid; else ++bad;
+        tempsLeft += dir.findChildFiles (juce::File::findFiles, false, "*.tmp;*temp*").size();
+    }
+    marker.deleteFile();
+    sdt::note ("kills", kills); sdt::note ("validAfterKill", valid); sdt::note ("damaged", bad); sdt::note ("tempFilesLeft", tempsLeft);
+    sdt::note ("kitBytes", (juce::int64) target.getSize());
+    CHECK (kills >= 30);
+    CHECK (valid >= 30);
+    CHECK (bad == 0);
+}
+
+// GPT-V011-05 / T-P01: a project state and a kit preset written by v0.1.0 (generated by the v0.1.0 code itself, see
+// tests/data/compat_v010) open in this version with the same kit, routing, parameters and sample identities, and
+// render within the documented tolerance (SRC rounding: −120 dB; v0.1.1 summation order change).
+TEST (host, v012_t_p01_v010_state_and_kit_open_identically)
+{
+    const auto fx = juce::File (SD_TEST_DATA).getChildFile ("compat_v010");
+    juce::MemoryBlock st; CHECK (fx.getChildFile ("state_v010.bin").loadFileAsData (st));
+    auto p = makeProc();
+    p->setStateInformation (st.getData(), (int) st.getSize());
+    p->setSearchFolders ({ fx.getFullPathName() });              // the v0.1.0 sample paths were on another machine
+    CHECK (p->waitForLoads (10000));
+    const auto states = p->getLayerStates();
+    CHECK (states[0][0].status == SampleStatus::Ok && states[1][0].status == SampleStatus::Ok);
+    CHECK (! layerPending (states[0][0]) && ! layerPending (states[1][0]));
+    // kit: identical to what v0.1.0 had, except the resolved sample paths (new machine)
+    auto norm = [] (juce::String j) { return j.replace ("\\\\", "/"); };
+    LoadReport rep;
+    Kit expect = kitFromJson (fx.getChildFile ("expect_v010_kit.json").loadFileAsString(), rep);
+    Kit got = p->getKit();
+    // host-parameter mirrors are compared below as parameters (the v0.1.0 reference kit was taken before they were set)
+    expect.masterDb = got.masterDb;
+    for (int i = 0; i < kMaxPads; ++i) { auto& e = expect.pads[(size_t) i]; const auto& g = got.pads[(size_t) i]; e.levelDb = g.levelDb; e.pan = g.pan; e.tuneSemis = g.tuneSemis; e.mute = g.mute; e.solo = g.solo; }
+    for (int i = 0; i < 2; ++i) { got.pads[(size_t) i].layers[0].sample.absPath = expect.pads[(size_t) i].layers[0].sample.absPath; got.pads[(size_t) i].layers[0].sample.relPath = expect.pads[(size_t) i].layers[0].sample.relPath; }
+    CHECK (norm (kitToJson (got, {})) == norm (kitToJson (expect, {})));
+    CHECK (got.pads[0].output == 3 && got.pads[1].chokeGroup == 2);
+    // parameters: every parameter value as v0.1.0 had it
+    int paramMismatch = 0;
+    juce::StringArray lines; lines.addLines (fx.getChildFile ("expect_v010_params.txt").loadFileAsString());
+    for (auto& l : lines)
+    {
+        if (l.isEmpty()) continue;
+        const auto idv = l.upToFirstOccurrenceOf ("=", false, false); const float v = l.fromFirstOccurrenceOf ("=", false, false).getFloatValue();
+        auto* q = p->params().getParameter (idv);
+        if (q == nullptr || std::abs (q->getValue() - v) > 1e-6f) ++paramMismatch;
+    }
+    sdt::note ("paramsChecked", lines.size()); CHECK (paramMismatch == 0);
+    // audio: same MIDI as the v0.1.0 reference render
+    auto r = run (*p, 16, 256, [] (int b, juce::MidiBuffer& m) { if (b == 0) m.addEvent (juce::MidiMessage::noteOn (1, 36, (juce::uint8) 100), 3); if (b == 2) m.addEvent (juce::MidiMessage::noteOn (1, 37, (juce::uint8) 90), 77); if (b == 9) m.addEvent (juce::MidiMessage::noteOff (1, 37), 5); });
+    juce::MemoryBlock ref; CHECK (fx.getChildFile ("render_v010_main_out4.f32").loadFileAsData (ref));
+    const int n = r.getNumSamples();
+    const float* rf = (const float*) ref.getData();
+    int ci = 0; double worst = -600;
+    for (int c : { 0, 1, 6, 7 })
+    {
+        std::vector<float> a (rf + (size_t) ci * (size_t) n, rf + (size_t) (ci + 1) * (size_t) n), b (r.getReadPointer (c), r.getReadPointer (c) + n);
+        if (sdt::peak (a.data(), a.size()) > 0) worst = std::max (worst, sdt::diffDb (a, b));
+        ++ci;
+    }
+    sdt::note ("renderVsV010_worstDiffDb", worst);
+    CHECK (worst <= -120.0);
+    // kit preset written by v0.1.0
+    auto p2 = makeProc();
+    juce::String e; CHECK (p2->loadKit (fx.getChildFile ("kit_v010.dudukit"), e));
+    CHECK (p2->waitForLoads (10000));
+    CHECK (p2->getKit().name == "Compat v0.1.0" && p2->getLayerStates()[0][0].status == SampleStatus::Ok);
+}

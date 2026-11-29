@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
-# Sampler Dudu v0.1.1 (M1 corrective). Pinned toolchain: JUCE 9.0.6, VST3 SDK 3.8.0 (bundled with JUCE), MSVC 17.14 on windows-2022.
-project(SamplerDudu VERSION 0.1.1 LANGUAGES C CXX)
+# Sampler Dudu v0.1.2 (M1 corrective). Pinned toolchain: JUCE 9.0.6, VST3 SDK 3.8.0 (bundled with JUCE), MSVC 17.14 on windows-2022.
+project(SamplerDudu VERSION 0.1.2 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -51,7 +51,7 @@ if(SD_BUILD_TESTS)
   target_sources(sd_tests PRIVATE
     tests/TestMain.cpp tests/RtHooks.cpp tests/TestUtil.cpp
     tests/test_kit.cpp tests/test_audio.cpp tests/test_selection.cpp tests/test_src.cpp
-    tests/test_engine.cpp tests/test_v011.cpp tests/test_fade.cpp tests/test_disc.cpp tests/test_lifetime.cpp tests/test_golden.cpp)
+    tests/test_engine.cpp tests/test_v011.cpp tests/test_v012.cpp tests/test_fade.cpp tests/test_disc.cpp tests/test_lifetime.cpp tests/test_golden.cpp)
   target_compile_definitions(sd_tests PRIVATE JUCE_STANDALONE_APPLICATION=1 SD_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
   target_link_libraries(sd_tests PRIVATE sd_core juce::juce_audio_formats juce::juce_audio_basics juce::juce_core
     juce::juce_recommended_config_flags)

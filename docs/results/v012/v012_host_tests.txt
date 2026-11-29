@@ -1,0 +1,29 @@
+[ RUN  ] host.v012_v011_01_kit_saved_during_load_keeps_identity
+[  OK  ] host.v012_v011_01_kit_saved_during_load_keeps_identity (457 ms)
+[ RUN  ] host.v012_v011_02_timeout_save_never_silently_verifies
+[  OK  ] host.v012_v011_02_timeout_save_never_silently_verifies (1601 ms)
+[ RUN  ] host.v012_v011_03_concurrent_edits_are_not_lost
+[  OK  ] host.v012_v011_03_concurrent_edits_are_not_lost (613 ms)
+[ RUN  ] host.v012_v011_06_state_capture_is_never_mixed
+    mixed = 0
+    seenA = 197
+    seenB = 203
+[  OK  ] host.v012_v011_06_state_capture_is_never_mixed (4775 ms)
+[ RUN  ] host.v012_interrupted_kit_save_never_damages_the_kit
+    kills = 40
+    validAfterKill = 40
+    damaged = 0
+    tempFilesLeft = 139
+[  OK  ] host.v012_interrupted_kit_save_never_damages_the_kit (11326 ms)
+[ RUN  ] host.v012_t_p01_v010_state_and_kit_open_identically
+    paramsChecked = 322
+    renderVsV010_worstDiffDb = -141.789665972297655
+[  OK  ] host.v012_t_p01_v010_state_and_kit_open_identically (22 ms)
+[ RUN  ] v012.v011_04_transport_recorder_saturation_is_counted_and_safe
+    dropped = 488
+    kept = 1023
+[  OK  ] v012.v011_04_transport_recorder_saturation_is_counted_and_safe (27 ms)
+[ RUN  ] v012.renderer_is_block_size_invariant_at_chunk_boundaries
+    high_hash = "ffb9277464b203fa"
+    draft_hash = "81df63933686b399"
+[  OK  ] v012.renderer_is_block_size_invariant_at_chunk_boundaries (293 ms)

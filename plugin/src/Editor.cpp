@@ -711,7 +711,7 @@ int Editor::padStatus (int pad) const
     int s = 0;
     for (auto& st : states[(size_t) pad])
     {
-        if (st.status == SampleStatus::Ok) { if (st.unverified) s = juce::jmax (s, 1); continue; }
+        if (st.status == SampleStatus::Ok) { if (st.unverified || st.identityPending) s = juce::jmax (s, 1); continue; }
         s = juce::jmax (s, st.status == SampleStatus::Changed ? 1 : 2);
     }
     return s;

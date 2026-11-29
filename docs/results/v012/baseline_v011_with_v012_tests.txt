@@ -1,0 +1,33 @@
+## v0.1.1 baseline (branch v0.1.1-baseline = 05dfa45) with the v0.1.2 tests (same test source)
+[ RUN  ] host.v012_v011_01_kit_saved_during_load_keeps_identity
+    FAIL HostTests.cpp:458 CHECK failed: k.pads[0].layers[0].sample.pcmDigest == committed && committed.length() == 64
+    FAIL HostTests.cpp:463 CHECK failed: p2->getLayerStates()[0][0].status == SampleStatus::Changed
+[ FAIL ] host.v012_v011_01_kit_saved_during_load_keeps_identity (474 ms)
+[ RUN  ] host.v012_v011_02_timeout_save_never_silently_verifies
+    FAIL HostTests.cpp:499 CHECK failed: layerPending (s0)
+    FAIL HostTests.cpp:502 CHECK failed: k.pads[0].layers[0].sample.pcmDigest.isEmpty()
+    FAIL HostTests.cpp:504 CHECK failed: layerPending (p3->getLayerStates()[0][0])
+[ FAIL ] host.v012_v011_02_timeout_save_never_silently_verifies (6601 ms)
+[ RUN  ] host.v012_v011_03_concurrent_edits_are_not_lost
+    FAIL HostTests.cpp:527 CHECK failed: k.pads[1].chokeGroup == 7
+    FAIL HostTests.cpp:538 CHECK failed: p->getKit().name == "Restored"
+[ FAIL ] host.v012_v011_03_concurrent_edits_are_not_lost (12 ms)
+[ RUN  ] host.v012_v011_06_state_capture_is_never_mixed
+    mixed = 112
+    seenA = 130
+    seenB = 158
+    FAIL HostTests.cpp:582 CHECK failed: mixed == 0
+[ FAIL ] host.v012_v011_06_state_capture_is_never_mixed (4490 ms)
+[ RUN  ] host.v012_interrupted_kit_save_never_damages_the_kit
+    kills = 40
+    validAfterKill = 40
+    damaged = 0
+[  OK  ] host.v012_interrupted_kit_save_never_damages_the_kit (11273 ms)
+[ RUN  ] host.v012_t_p01_v010_state_and_kit_open_identically
+    paramsChecked = 322
+    renderVsV010_worstDiffDb = -141.789665972297655
+[  OK  ] host.v012_t_p01_v010_state_and_kit_open_identically (30 ms)
+[ RUN  ] v012.renderer_is_block_size_invariant_at_chunk_boundaries
+    high_hash = "ffb9277464b203fa"
+    draft_hash = "81df63933686b399"
+[  OK  ] v012.renderer_is_block_size_invariant_at_chunk_boundaries (363 ms)

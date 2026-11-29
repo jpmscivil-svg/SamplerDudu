@@ -6,6 +6,14 @@ namespace sdp
 {
 std::atomic<int> Processor::loadDelayMsForTests { 0 };
 std::function<void()> Processor::afterSnapshotBuildForTests;
+std::atomic<int> Processor::settleMsForTests { 0 };
+std::function<void()> Processor::duringEditForTests;
+std::function<void()> Processor::duringSetStateForTests;
+void Processor::markUnverified (sd::Kit& k)
+{   // GPT-V011-02: a reference saved without its audio identity must never get one silently later
+    for (auto& p : k.pads) if (p.used) for (auto& l : p.layers) if (l.sample.pcmDigest.isEmpty()) l.sample.identityPending = true;
+}
+int Processor::settleTimeoutMs() const { const int t = settleMsForTests.load(); return t > 0 ? t : kStateSettleMs; }
 
 using namespace sd;
 
@@ -97,7 +105,7 @@ juce::String Processor::testStatsLine() const
       << " loopWrapsViaReset=" << (juce::int64) s.loopWrapsViaReset.load() << " seeksViaReset=" << (juce::int64) s.seeksViaReset.load()
       << " startsViaReset=" << (juce::int64) s.startsViaReset.load() << " stalePublishDropped=" << (juce::int64) s.stalePublishDropped.load()
       << " highRatioVoices=" << (juce::int64) s.highRatioVoices.load() << " discardedOutputVoices=" << (juce::int64) s.discardedOutputVoices.load()
-      << " resetsCuttingAudio=" << (juce::int64) s.resetsCuttingAudio.load() << " srcKernel=" << sd::srcKernelName()
+      << " resetsCuttingAudio=" << (juce::int64) s.resetsCuttingAudio.load() << " diagDropped=" << (juce::int64) s.diagDropped.load() << " srcKernel=" << sd::srcKernelName()
       << " maintCalls=" << (juce::int64) maintenanceCost.calls.load() << " maintSumUs=" << juce::String (maintenanceCost.sumUs.load(), 1) << " maintMaxUs=" << juce::String (maintenanceCost.maxUs.load(), 1)
       << " editorCalls=" << (juce::int64) editorTimerCost.calls.load() << " editorSumUs=" << juce::String (editorTimerCost.sumUs.load(), 1) << " editorMaxUs=" << juce::String (editorTimerCost.maxUs.load(), 1)
       << " voicesNow=" << eng.activeVoices() << " calls=" << (juce::int64) cbStats.calls.load() << " offlineCalls=" << (juce::int64) cbStats.offlineCalls.load()
@@ -266,7 +274,7 @@ Processor::LoadResult Processor::runLoad (Kit k, std::uint64_t gen, bool verifyA
             auto& ref = pd.layers[li].sample;
             auto& st = r.states[(size_t) p][li];
             const auto key = ref.absPath + "|" + ref.pcmDigest;
-            if (! verifyAll && ref.pcmDigest.isNotEmpty())
+            if (! verifyAll && ref.pcmDigest.isNotEmpty() && ! ref.identityPending)
                 if (auto it = reuse.find (key); it != reuse.end() && it->second != nullptr)
                 { r.data[(size_t) p][li] = it->second; st.status = SampleStatus::Ok; st.file = ref.absPath; continue; }
             auto rr = resolveSample (ref, kitDir, search);
@@ -277,8 +285,16 @@ Processor::LoadResult Processor::runLoad (Kit k, std::uint64_t gen, bool verifyA
                 if (rr.file.getFullPathName() != ref.absPath)
                     st.message = "found at " + rr.file.getFullPathName();
                 ref.absPath = rr.file.getFullPathName();
-                ref.pcmDigest = rr.decoded.fp.digest; ref.fileHash = rr.decoded.fileHash;
-                ref.frames = rr.decoded.frames; ref.rate = rr.decoded.rate; ref.channels = rr.decoded.fileChannels;
+                if (ref.identityPending)
+                {   // GPT-V011-02: saved before its identity was known – play it, never record its digest silently
+                    st.identityPending = true;
+                    st.message = "audio identity was not recorded when this was saved (sample still loading) – check it is the right sample, then Accept audio";
+                }
+                else
+                {
+                    ref.pcmDigest = rr.decoded.fp.digest; ref.fileHash = rr.decoded.fileHash;
+                    ref.frames = rr.decoded.frames; ref.rate = rr.decoded.rate; ref.channels = rr.decoded.fileChannels;
+                }
             }
             else if (rr.status == SampleStatus::Changed)
                 st.message = "the file's audio differs from the audio saved in the kit – not used. Accept it or locate the original.";
@@ -290,13 +306,38 @@ Processor::LoadResult Processor::runLoad (Kit k, std::uint64_t gen, bool verifyA
     return r;
 }
 
-void Processor::startLoad (Kit k, bool verifyAll, bool synchronous)
+void Processor::startLoad (Kit k, bool verifyAll, bool synchronous) { startLoadImpl (&k, nullptr, verifyAll, synchronous); }
+
+void Processor::startEdit (const std::function<void (Kit&)>& change) { startLoadImpl (nullptr, &change, false, false); }
+
+void Processor::startLoadImpl (Kit* given, const std::function<void (Kit&)>* change, bool verifyAll, bool synchronous)
 {
     std::map<juce::String, std::shared_ptr<const SampleData>> reuse;
     juce::File kitDir; juce::Array<juce::File> search;
     std::uint64_t gen;
+    Kit k;
     {
         const juce::ScopedLock sl (lock);
+        if (given != nullptr) k = std::move (*given);
+        else
+        {   // GPT-V011-03: an edit is read-modify-write of the CURRENT kit under the lock, so concurrent edits (or an
+            // edit racing a host state restore) are applied one after the other and none is lost
+            k = kit;
+            (*change) (k);
+            if (duringEditForTests) duringEditForTests();
+            // apply synchronously when every sample is already in memory (no file access), otherwise in the background
+            bool allInMemory = pendingJobs.load() == 0;
+            std::map<juce::String, bool> have;
+            for (int p = 0; p < kMaxPads && p < (int) data.size(); ++p)
+                for (size_t li = 0; li < data[(size_t) p].size() && li < liveKit.pads[(size_t) p].layers.size(); ++li)
+                    if (data[(size_t) p][li] && ! liveKit.pads[(size_t) p].layers[li].sample.identityPending)
+                        have[liveKit.pads[(size_t) p].layers[li].sample.absPath + "|" + liveKit.pads[(size_t) p].layers[li].sample.pcmDigest] = true;
+            for (auto& pd : k.pads)
+                if (pd.used)
+                    for (auto& l : pd.layers)
+                        if (l.sample.identityPending || ! have.count (l.sample.absPath + "|" + l.sample.pcmDigest)) allInMemory = false;
+            synchronous = allInMemory;
+        }
         for (int p = 0; p < kMaxPads && p < (int) data.size(); ++p)
             for (size_t li = 0; li < data[(size_t) p].size() && li < liveKit.pads[(size_t) p].layers.size(); ++li)
                 if (data[(size_t) p][li] != nullptr)
@@ -421,22 +462,7 @@ LoadReport Processor::getLastReport() const { const juce::ScopedLock sl (lock); 
 
 void Processor::editKit (const std::function<void (Kit&)>& change)
 {
-    Kit k = getKit();
-    change (k);
-    // apply synchronously when every sample is already in memory (no file access), otherwise load in the background
-    bool allInMemory = pendingJobs.load() == 0;
-    {
-        const juce::ScopedLock sl (lock);
-        std::map<juce::String, bool> have;
-        for (int p = 0; p < kMaxPads && p < (int) data.size(); ++p)
-            for (size_t li = 0; li < data[(size_t) p].size() && li < liveKit.pads[(size_t) p].layers.size(); ++li)
-                if (data[(size_t) p][li]) have[liveKit.pads[(size_t) p].layers[li].sample.absPath + "|" + liveKit.pads[(size_t) p].layers[li].sample.pcmDigest] = true;
-        for (auto& pd : k.pads)
-            if (pd.used)
-                for (auto& l : pd.layers)
-                    if (! have.count (l.sample.absPath + "|" + l.sample.pcmDigest)) allInMemory = false;
-    }
-    startLoad (std::move (k), false, allInMemory);
+    startEdit (change);   // GPT-V011-03: the change is applied to the current kit under the lock
 }
 
 void Processor::newKit()
@@ -459,8 +485,13 @@ bool Processor::loadKit (const juce::File& f, juce::String& error)
 
 bool Processor::saveKit (const juce::File& f, juce::String& error)
 {
+    // GPT-V011-01: same coherent capture as the host state – finish running sample loads first (bounded), then save the
+    // committed kit; a reference still without identity is written as "identity": "pending"
+    const juce::ScopedLock stl (stateLock);
+    settleLoads (settleTimeoutMs());
     Kit k = getKit();
     paramsToKit (k);
+    markUnverified (k);
     if (readOnly && f == kitFile) { error = "this kit was written by a newer version and is read-only – use Save As"; return false; }
     if (! saveKitFile (k, f, error)) return false;
     const juce::ScopedLock sl (lock);
@@ -531,7 +562,7 @@ void Processor::acceptChangedAudio (int pad, int layer)
     {
         if (pad < 0 || pad >= kMaxPads || layer < 0 || layer >= (int) k.pads[(size_t) pad].layers.size()) return;
         auto& s = k.pads[(size_t) pad].layers[(size_t) layer].sample;
-        s.pcmDigest = {}; s.fileHash = {};
+        s.pcmDigest = {}; s.fileHash = {}; s.identityPending = false;   // the user accepts the file's audio as the identity
     });
 }
 
@@ -549,9 +580,11 @@ void Processor::getStateInformation (juce::MemoryBlock& dest)
     // The saved state is the committed kit with complete sample identities (GPT-M1-06): finish any sample load first
     // (bounded wait; the loader never needs this thread). If a load is still running after the wait, the requested kit
     // is saved; its new samples carry no digest yet and are identified when the project is reopened.
-    const bool settled = settleLoads (kStateSettleMs);
+    const juce::ScopedLock stl (stateLock);   // GPT-V011-06: never captured half-way through a restore
+    const bool settled = settleLoads (settleTimeoutMs());
     Kit k = getKit();
     paramsToKit (k);
+    markUnverified (k);
     auto* extra = new juce::DynamicObject();
     {
         const juce::ScopedLock sl (lock);
@@ -569,6 +602,7 @@ void Processor::getStateInformation (juce::MemoryBlock& dest)
 
 void Processor::setStateInformation (const void* d, int size)
 {
+    const juce::ScopedLock stl (stateLock);   // GPT-V011-06: a restore is one operation for getStateInformation/saveKit
     Kit k; juce::String id; juce::var extra; LoadReport rep;
     if (! decodeState (d, (size_t) juce::jmax (0, size), k, id, extra, rep))
     {
@@ -584,6 +618,7 @@ void Processor::setStateInformation (const void* d, int size)
         if (auto* a = extra.getProperty ("searchFolders", {}).getArray()) for (auto& v : *a) searchFolders.add (v.toString());
         readOnly = rep.readOnlyNewerSchema; lastReport = rep;
     }
+    if (duringSetStateForTests) duringSetStateForTests();
     kitToParams (k);
     startLoad (std::move (k), true, true);   // synchronous: a render straight after project load must hear every pad
    #if SD_TEST_BUILD

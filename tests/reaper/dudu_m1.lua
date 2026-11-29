@@ -318,6 +318,66 @@ function jobs.m1_cpu11()
   close_project()
 end
 
+-- v0.1.2 T-P01 (GPT-V011-05): projects SAVED BY v0.1.0 in REAPER run 1 (copied unchanged into v012_stage\compat) are
+-- opened by this version under the same identity: recall render compared offline with run 1's v0.1.0 render
+-- m1_recall_A.wav; automation envelopes must still be bound to Pad 5 Level / Pad 7 Tune; Pad 3 Pan value kept.
+function jobs.m1_upgrade()
+  env_info(); autoload("kitB"); bench(0)   -- a fresh instance would load kitB: the v0.1.0 project state must override it
+  for _, nm in ipairs({ "m1_v010_recall.rpp", "m1_v010_tid.rpp" }) do copyfile(WS .. "\\v012_stage\\compat\\" .. nm, PROJ .. "\\" .. nm) end
+  R.Main_openProject("noprompt:" .. PROJ .. "\\m1_v010_recall.rpp"); log("OPENED v0.1.0 project m1_v010_recall.rpp")
+  render("m1_v010_recall_in_v012", 48000)
+  close_project()
+  R.Main_openProject("noprompt:" .. PROJ .. "\\m1_v010_tid.rpp"); log("OPENED v0.1.0 project m1_v010_tid.rpp")
+  local tr = R.GetTrack(0, 0)
+  for e = 0, R.CountTrackEnvelopes(tr) - 1 do
+    local env = R.GetTrackEnvelope(tr, e); local _, en = R.GetEnvelopeName(env, ""); local _, fi, pi = R.Envelope_GetParentTrack(env)
+    local _, pn = R.TrackFX_GetParamName(tr, fi, pi, "")
+    log("UPGRADE_ENVELOPE", en, "paramIndex=" .. tostring(pi), "paramNameNow=" .. tostring(pn), "points=" .. R.CountEnvelopePoints(env))
+  end
+  local p3 = param_by_name(tr, 0, "Pad 3 Pan"); local _, pn3 = R.TrackFX_GetParamName(tr, 0, p3, "")
+  log("UPGRADE_VALUE", pn3, string.format("%.3f", R.TrackFX_GetParamNormalized(tr, 0, p3)))
+  close_project(); autoload("kitA")
+end
+
+-- v0.1.2 T-LOOP-2 (GPT-V011-08): short and non-block-aligned loops, a tempo ramp, loop points changed while playing,
+-- transport jumps inside a running loop. Run twice by the launcher: REAPER defaults, then with "Flush FX when looping"
+-- (reaper.ini loopstopfx=1, restored afterwards). REAPER's wrap count polled per segment for comparison.
+local function loopSegment(len, start, n, label)
+  R.GetSet_LoopTimeRange(true, true, start, start + len, false); R.GetSetRepeat(1)
+  R.SetEditCurPos(start, false, false); R.OnPlayButton()
+  log("ACTION", string.format("loop2_start %s len=%.4f start=%.4f", label, len, start))
+  local wraps, last = 0, nil
+  local stopAt = R.time_precise() + len * n + 0.6 * len
+  while R.time_precise() < stopAt do
+    local pp = R.GetPlayPosition2(); if last and pp < last - 0.5 * len then wraps = wraps + 1 end; last = pp
+    coroutine.yield()
+  end
+  R.OnStopButton(); log("ACTION", string.format("loop2_end %s reaperWraps=%d", label, wraps)); wait(0.5)
+  return wraps
+end
+function jobs.m1_loop2()
+  env_info(); autoload("kitT"); bench(0); new_project(48000)
+  local _, loopflush = R.get_config_var_string("loopstopfx"); log("PREF loopstopfx=" .. tostring(loopflush))
+  local tr = add_track_fx("loop2", TEST, 34)
+  midi_item(tr, 60, function(t) for k = 0, 2000 do note(t, 20.0 + k * 0.0371, 0.01, 38, 100) end end)   -- round-robin hits
+  R.SetCurrentBPM(0, 120, false)
+  loopSegment(0.0517, 20.0031, 60, "short")          -- 2482 samples: shorter than 5 render blocks, not aligned
+  loopSegment(0.1113, 20.0177, 40, "short2")
+  -- tempo ramp across the loop (linear 90 -> 170 bpm)
+  R.SetTempoTimeSigMarker(0, -1, 19.0, -1, -1, 90, 0, 0, true); R.SetTempoTimeSigMarker(0, -1, 22.0, -1, -1, 170, 0, 0, false); R.UpdateTimeline()
+  loopSegment(0.7333, 20.2, 15, "tempo_ramp")
+  for i = R.CountTempoTimeSigMarkers(0) - 1, 0, -1 do R.DeleteTempoTimeSigMarker(0, i) end; R.SetCurrentBPM(0, 120, false); R.UpdateTimeline()
+  -- loop points changed while playing, and jumps inside the running loop
+  R.GetSet_LoopTimeRange(true, true, 20.0, 20.5, false); R.GetSetRepeat(1); R.SetEditCurPos(20.0, false, false); R.OnPlayButton()
+  log("ACTION loop2_start moving len=0.5000 start=20.0000")
+  wait(1.6); R.GetSet_LoopTimeRange(true, true, 20.1, 20.43, false); log("ACTION loop2_points_changed 20.1-20.43")
+  wait(1.6); R.SetEditCurPos(20.25, false, true); log("ACTION loop2_jump_inside 20.25")
+  wait(1.2); R.SetEditCurPos(20.12, false, true); log("ACTION loop2_jump_inside 20.12")
+  wait(1.2); R.OnStopButton(); log("ACTION loop2_end moving"); wait(0.5)
+  R.GetSetRepeat(0)
+  wait(2.5); close_project()
+end
+
 function jobs.none() log("no job") end
 
 local function finish()

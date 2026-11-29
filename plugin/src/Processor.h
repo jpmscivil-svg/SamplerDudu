@@ -14,7 +14,10 @@ namespace sdp
 juce::String padParamId (int pad, const char* what);   // "p01_level" … "p64_solo"
 inline const char* kMasterId = "master";
 
-struct LayerState { sd::SampleStatus status = sd::SampleStatus::Missing; juce::String message; juce::String file; bool unverified = false; };
+struct LayerState { sd::SampleStatus status = sd::SampleStatus::Missing; juce::String message; juce::String file; bool unverified = false;
+                    bool identityPending = false;   // v0.1.2: plays, but its audio identity was never recorded (GPT-V011-02)
+                  };
+#define SD_PROCESSOR_V012 1   // lets the v0.1.2 regression tests compile against v0.1.1 too
 
 class Processor : public juce::AudioProcessor, public juce::ChangeBroadcaster, private juce::Timer, private juce::AsyncUpdater
 {
@@ -76,6 +79,9 @@ public:
     // any non-audio thread: wait (bounded) for running sample loads and apply finished ones; true when none is left
     bool settleLoads (int timeoutMs);
     static constexpr int kStateSettleMs = 5000;
+    static std::atomic<int> settleMsForTests;      // host tests: overrides kStateSettleMs when > 0
+    static std::function<void()> duringEditForTests;    // host tests: runs inside an edit, while it is applied
+    static std::function<void()> duringSetStateForTests; // host tests: runs inside setStateInformation, mid-way
     static std::atomic<int> loadDelayMsForTests;   // host tests: slows every load (0 = off)
     static std::function<void()> afterSnapshotBuildForTests;   // host tests: runs between building and publishing
     bool isOutputEnabled (int output) const;       // output bus o (0 = main) is enabled in the host
@@ -93,6 +99,7 @@ private:
         std::vector<std::vector<LayerState>> states;
     };
     void startLoad (sd::Kit k, bool verifyAll, bool synchronous);
+    void startLoadImpl (sd::Kit* given, const std::function<void (sd::Kit&)>* change, bool verifyAll, bool synchronous);
     LoadResult runLoad (sd::Kit k, std::uint64_t gen, bool verifyAll, juce::File kitDir, juce::Array<juce::File> search,
                         std::map<juce::String, std::shared_ptr<const sd::SampleData>> reuse);
     void applyLoad (LoadResult r);
@@ -127,6 +134,12 @@ private:
     sd::Kit liveKit;                               // the kit that `data` and the published snapshot belong to
     std::uint64_t liveRevision = 0;                // load generation of liveKit (snapshot revision)
     juce::CriticalSection publishLock;             // build + publish of a snapshot as one step
+    // v0.1.2 (GPT-V011-06): host state save/restore and kit-file save are whole operations: a state is never captured
+    // half-way through a restore. Lock order: stateLock -> publishLock -> lock.
+    juce::CriticalSection stateLock;
+    void startEdit (const std::function<void (sd::Kit&)>& change);   // read-modify-write of the kit under the lock
+    int settleTimeoutMs() const;
+    static void markUnverified (sd::Kit& k);
    #if SD_TEST_BUILD
     // test identity only (isolated REAPER): autoload, sub-block timing, statistics log
     juce::File testDir() const;
