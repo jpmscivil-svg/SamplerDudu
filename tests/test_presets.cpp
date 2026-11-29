@@ -263,7 +263,10 @@ TEST (presets, collect_copies_verified_samples_and_never_touches_originals)   //
 TEST (presets, monolith_write_validate_open_and_cache)   // T-PRE-08, T-S10
 {
     const auto src = fresh ("mono_src"), cache = fresh ("mono_cache");
-    auto a = wavIn (src, "kick.wav", 12), b = wavIn (src, "Kick.WAV", 13), c = wavIn (src, "hat.wav", 14);
+    // same name except case, in different folders (one folder cannot hold both on Windows/macOS): the monolith must
+    // still keep them apart
+    auto sub = src.getChildFile ("Alt"); sub.createDirectory();
+    auto a = wavIn (src, "kick.wav", 12), b = wavIn (sub, "Kick.WAV", 13), c = wavIn (src, "hat.wav", 14);
     Kit k = Kit::makeDefault(); k.name = "Mono";
     k.pads[0].layers = { layerFor (a) }; k.pads[1].layers = { layerFor (b), layerFor (c) }; k.pads[2].layers = { layerFor (c) };
     const auto file = src.getChildFile ("Mono.dudukitz");
