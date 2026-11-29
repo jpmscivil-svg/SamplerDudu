@@ -1,11 +1,12 @@
-# Sampler Dudu M1 (v0.1.0): core tests (Linux + Windows), sanitizers, host harness, pluginval strictness 10,
-# screenshots and the versioned Windows VST3. Results are published to branch m1-binaries (artifact storage is not
-# reachable from Claude sessions).
+# Sampler Dudu M1 (v0.1.0, v0.1.1 corrective): core tests (Linux + Windows), sanitizers, host harness, pluginval strictness 10,
+# screenshots and the versioned Windows VST3. Results are published to branch m1-binaries (from m1-dev) or
+# binaries-<branch> (any other branch, so earlier results are never overwritten); artifact storage is not reachable
+# from Claude sessions.
 name: m1
 
 on:
   push:
-    branches: [ m1-dev ]
+    branches: [ m1-dev, v0.1.1-dev ]
     paths: [ "core/**", "plugin/**", "tests/**", "tools/**", "CMakeLists.txt", ".github/workflows/m1.yml" ]
   workflow_dispatch:
 
@@ -36,6 +37,10 @@ jobs:
       - name: Core tests
         shell: bash
         run: (cd build && ./sd_tests_artefacts/Release/sd_tests --results ../out/linux-release-sd_tests.jsonl) 2>&1 | tee out/linux-release-sd_tests.txt
+      - name: SRC kernels give identical bits (scalar / SSE2 / AVX vs golden references)
+        shell: bash
+        run: |
+          for k in scalar sse avx; do echo "== SAMPLERDUDU_SIMD=$k"; (cd build && SAMPLERDUDU_SIMD=$k ./sd_tests_artefacts/Release/sd_tests --filter golden); done 2>&1 | tee out/linux-src-kernels.txt
       - name: Toolchain
         shell: bash
         run: |
@@ -53,6 +58,7 @@ jobs:
         include:
           - { san: "address;undefined", tag: asan-ubsan, filter: "" }
           - { san: "thread", tag: tsan, filter: "lifetime" }
+          - { san: "thread", tag: tsan-v011, filter: "v011" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -133,6 +139,17 @@ jobs:
           cd build
           & .\sd_tests_artefacts\Release\sd_tests.exe --results ..\out\windows-sd_tests.jsonl 2>&1 | Tee-Object ..\out\windows-sd_tests.txt
           if ($LASTEXITCODE -ne 0) { throw "sd_tests failed" }
+      - name: SRC kernels give identical bits (scalar / SSE2 / AVX vs golden references)
+        shell: pwsh
+        run: |
+          cd build
+          foreach ($k in @("scalar", "sse", "avx")) {
+            "== SAMPLERDUDU_SIMD=$k" | Tee-Object -Append ..\out\windows-src-kernels.txt
+            $env:SAMPLERDUDU_SIMD = $k
+            & .\sd_tests_artefacts\Release\sd_tests.exe --filter golden 2>&1 | Tee-Object -Append ..\out\windows-src-kernels.txt
+            if ($LASTEXITCODE -ne 0) { throw "golden failed with kernel $k" }
+          }
+          Remove-Item Env:SAMPLERDUDU_SIMD
       - name: Host harness
         shell: pwsh
         run: |
@@ -147,7 +164,7 @@ jobs:
       - name: Package
         shell: pwsh
         run: |
-          $v = "0.1.0"
+          $v = (Select-String -Path CMakeLists.txt -Pattern 'project\(SamplerDudu VERSION ([0-9.]+)').Matches[0].Groups[1].Value
           $stage = "out\SamplerDudu-v$v-VST3-Windows"
           New-Item -ItemType Directory -Force $stage | Out-Null
           Copy-Item -Recurse "build\plugin\SamplerDudu_artefacts\Release\VST3\Sampler Dudu.vst3" $stage
@@ -175,7 +192,8 @@ jobs:
             if ($ok) { "pluginval source: $u" | Tee-Object -Append out\TOOLCHAIN-windows.txt; break }
           }
           Expand-Archive pv.zip -DestinationPath pv
-          $vst3 = Get-Item "out\SamplerDudu-v0.1.0-VST3-Windows\Sampler Dudu.vst3"
+          $v = (Select-String -Path CMakeLists.txt -Pattern 'project\(SamplerDudu VERSION ([0-9.]+)').Matches[0].Groups[1].Value
+          $vst3 = Get-Item "out\SamplerDudu-v$v-VST3-Windows\Sampler Dudu.vst3"
           $a = @("--strictness-level", "10", "--validate-in-process", "--timeout-ms", "900000", "--output-dir", "out", "--validate", "`"$($vst3.FullName)`"")
           $q = Start-Process -FilePath .\pv\pluginval.exe -ArgumentList $a -Wait -PassThru -NoNewWindow -RedirectStandardOutput out\windows-pluginval.txt -RedirectStandardError out\windows-pluginval-err.txt
           Get-Content out\windows-pluginval.txt | Select-Object -Last 20
@@ -185,7 +203,7 @@ jobs:
         with: { name: windows, path: out/ }
 
   publish:
-    name: Publish results to branch m1-binaries
+    name: Publish results (m1-binaries from m1-dev, binaries-<branch> otherwise)
     if: always()
     needs: [ linux-core, linux-sanitizers, linux-plugin, windows ]
     runs-on: ubuntu-24.04
@@ -203,7 +221,8 @@ jobs:
             echo "linux-plugin: ${{ needs.linux-plugin.result }}"
             echo "windows: ${{ needs.windows.result }}"
           } > BUILD.txt
-          git init -q -b m1-binaries
+          B="${{ github.ref_name == 'm1-dev' && 'm1-binaries' || format('binaries-{0}', github.ref_name) }}"
+          git init -q -b "$B"
           git config user.name "github-actions"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A && git commit -qm "M1 results, run ${{ github.run_id }} from ${{ github.sha }}"
-          git push --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:m1-binaries
+          git push --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:"$B"

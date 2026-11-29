@@ -79,6 +79,10 @@ public:
     static std::atomic<int> loadDelayMsForTests;   // host tests: slows every load (0 = off)
     static std::function<void()> afterSnapshotBuildForTests;   // host tests: runs between building and publishing
     bool isOutputEnabled (int output) const;       // output bus o (0 = main) is enabled in the host
+    // GPT-M1-11: message-thread work, measured separately from the audio thread (microseconds, accumulated)
+    struct ThreadCost { std::atomic<double> sumUs { 0 }, maxUs { 0 }; std::atomic<std::int64_t> calls { 0 };
+                        void add (double us) { sumUs.store (sumUs.load() + us); calls.fetch_add (1); if (us > maxUs.load()) maxUs.store (us); } };
+    ThreadCost maintenanceCost, editorTimerCost;   // processor timer (snapshot reclamation) / editor timer (UI refresh)
 
 private:
     struct LoadResult

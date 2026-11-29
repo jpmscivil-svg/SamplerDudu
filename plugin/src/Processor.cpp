@@ -97,6 +97,9 @@ juce::String Processor::testStatsLine() const
       << " loopWrapsViaReset=" << (juce::int64) s.loopWrapsViaReset.load() << " seeksViaReset=" << (juce::int64) s.seeksViaReset.load()
       << " startsViaReset=" << (juce::int64) s.startsViaReset.load() << " stalePublishDropped=" << (juce::int64) s.stalePublishDropped.load()
       << " highRatioVoices=" << (juce::int64) s.highRatioVoices.load() << " discardedOutputVoices=" << (juce::int64) s.discardedOutputVoices.load()
+      << " resetsCuttingAudio=" << (juce::int64) s.resetsCuttingAudio.load() << " srcKernel=" << sd::srcKernelName()
+      << " maintCalls=" << (juce::int64) maintenanceCost.calls.load() << " maintSumUs=" << juce::String (maintenanceCost.sumUs.load(), 1) << " maintMaxUs=" << juce::String (maintenanceCost.maxUs.load(), 1)
+      << " editorCalls=" << (juce::int64) editorTimerCost.calls.load() << " editorSumUs=" << juce::String (editorTimerCost.sumUs.load(), 1) << " editorMaxUs=" << juce::String (editorTimerCost.maxUs.load(), 1)
       << " voicesNow=" << eng.activeVoices() << " calls=" << (juce::int64) cbStats.calls.load() << " offlineCalls=" << (juce::int64) cbStats.offlineCalls.load()
       << " misses=" << (juce::int64) cbStats.deadlineMisses.load() << " maxUs=" << juce::String (cbStats.maxUs.load(), 1)
       << " meanUs=" << juce::String (cbStats.calls.load() - cbStats.offlineCalls.load() > 0 ? cbStats.sumUs.load() / (double) (cbStats.calls.load() - cbStats.offlineCalls.load()) : 0.0, 2)
@@ -138,7 +141,7 @@ void Processor::prepareToPlay (double sr, int maxBlock)
     subBlock = 0;
     if (auto f = testDir().getChildFile ("bench.txt"); f.existsAsFile())
         subBlock = juce::jlimit (0, 4096, f.loadFileAsString().fromFirstOccurrenceOf ("sub=", false, false).getIntValue());
-    testLog ("EVENT prepare rate=" + juce::String (sr) + " maxBlock=" + juce::String (maxBlock) + " sub=" + juce::String (subBlock) + " nonRealtime=" + juce::String ((int) nonRealtime.load()));
+    testLog ("EVENT prepare srcKernel=" + juce::String (sd::srcKernelName()) + " rate=" + juce::String (sr) + " maxBlock=" + juce::String (maxBlock) + " sub=" + juce::String (subBlock) + " nonRealtime=" + juce::String ((int) nonRealtime.load()));
    #endif
 }
 
@@ -379,7 +382,11 @@ bool Processor::isOutputEnabled (int o) const
 
 void Processor::timerCallback()
 {
-    eng.collectGarbage();
+    {   // essential background maintenance: runs with the editor open or closed (GPT-M1-11 measures it separately)
+        const double m0 = juce::Time::getMillisecondCounterHiRes();
+        eng.collectGarbage();
+        maintenanceCost.add ((juce::Time::getMillisecondCounterHiRes() - m0) * 1000.0);
+    }
    #if SD_TEST_BUILD
     const double now = juce::Time::getMillisecondCounterHiRes();
     if (now - lastLogMs > 2000) { lastLogMs = now; testLog (testStatsLine()); }
@@ -394,7 +401,8 @@ void Processor::timerCallback()
                          + " pos=" + juce::String (e.pos) + " expected=" + juce::String (e.expected) + " ppq=" + juce::String (e.ppq, 6)
                          + " loop=" + juce::String (e.loopStart, 4) + "-" + juce::String (e.loopEnd, 4) + " bpm=" + juce::String (e.bpm, 3)
                          + " playing=" + juce::String (e.flags & 1) + " looping=" + juce::String ((e.flags >> 1) & 1) + " hasPpq=" + juce::String ((e.flags >> 2) & 1)
-                         + " hasLoop=" + juce::String ((e.flags >> 3) & 1) + " hasPos=" + juce::String ((e.flags >> 4) & 1));
+                         + " hasLoop=" + juce::String ((e.flags >> 3) & 1) + " hasPos=" + juce::String ((e.flags >> 4) & 1)
+                         + " cutDb=" + juce::String (e.level > 0 ? 20.0 * std::log10 ((double) e.level) : -999.0, 1));
             }
     }
    #endif

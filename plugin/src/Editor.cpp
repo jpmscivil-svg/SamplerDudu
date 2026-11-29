@@ -842,6 +842,8 @@ void Editor::assignLastNoteToSelected()
 
 void Editor::timerCallback()
 {
+    const double tStart = juce::Time::getMillisecondCounterHiRes();
+    struct Done { Processor& p; double t0; ~Done() { p.editorTimerCost.add ((juce::Time::getMillisecondCounterHiRes() - t0) * 1000.0); } } done { proc, tStart };   // GPT-M1-11
     bool any = false;
     for (int i = 0; i < kit.layout; ++i)
     {

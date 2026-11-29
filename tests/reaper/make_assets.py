@@ -20,6 +20,10 @@ for i in range(4):   # selection layers: constant levels 0.1..0.4 for 30 ms, 48 
     wav("sel%d.wav" % i, np.full(int(0.03 * 48000), 0.1 * (i + 1)), 48000)
 for i in range(32):  # long stereo tails for CPU and steal tests (2 s, 44.1 kHz -> sinc path at 48 kHz)
     wav("long%02d.wav" % i, burst(2.0, 44100, 60 + 25 * i, 0.9, 0.3, ch=2), 44100)
+# v0.1.1 transition test (GPT-M1-07/08): sustained 60 Hz (kick-like low end) and a 6 s cymbal-like noise tail
+_t = np.arange(int(10.0 * 48000)) / 48000
+wav("sus60.wav", 0.5 * np.sin(2 * np.pi * 60 * _t), 48000)
+wav("cym.wav", burst(6.0, 44100, 3000, 2.0, 1.0, ch=2), 44100)
 def pad(idx, name, files, **kw):
     p = {"index": idx, "name": name, "notes": [{"note": kw.pop("note", 36 + idx), "channel": 0}],
          "layers": [{"sample": {"path": win("samples", f), "rel": "../samples/" + f}, **(kw.pop("layer", {}))} for f in files]}
@@ -35,4 +39,6 @@ kit("kitR", [pad(0, "random", ["sel%d.wav" % i for i in range(4)], layerMode="ra
 kit("kitP", [pad(i, "long%02d" % i, ["long%02d.wav" % i], polyLimit=4) for i in range(32)], maxVoices=64, quality="high")
 kit("kitPdraft", [pad(i, "long%02d" % i, ["long%02d.wav" % i], polyLimit=4) for i in range(32)], maxVoices=64, quality="draft")
 kit("kitF", [pad(i, "long%02d" % (i % 32), ["long%02d.wav" % (i % 32)], polyLimit=1, note=i) for i in range(64)], maxVoices=128, layout=64)
+kit("kitT", [pad(0, "sus60", ["sus60.wav"], velSens=0), pad(1, "cymbal", ["cym.wav"]),
+             pad(2, "rr", ["sel%d.wav" % i for i in range(3)], layerMode="roundRobin", velSens=0, polyLimit=16)])
 print("assets in", M1, sum(len(f) for _, _, f in os.walk(M1)), "files")

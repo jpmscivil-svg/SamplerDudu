@@ -260,6 +260,64 @@ function jobs.m1_x14()
   local f = io.open(dir .. "\\data\\settings.json"); log("X14 data/settings.json exists=" .. tostring(f ~= nil)); if f then log("X14 settings", f:read("a")); f:close() end
 end
 
+-- v0.1.1 T-TRANS (GPT-M1-07/08): what REAPER does at seek / stop / start / bypass and at loop wraps, with the test
+-- identity's transport diagnostics (TRANSPORT lines in the plugin log: every reset with the level it cut, every wrap,
+-- the blocks reaching the loop end). Sustained 60 Hz + 6 s cymbal tail make any cut measurable. Then 120 loop wraps:
+-- four loop lengths x four tempi, loop start not on a block boundary; REAPER's own wrap count (play position going
+-- back, polled ~30 Hz) is logged per segment so the analysis can compare it with the wraps the plugin identified.
+function jobs.m1_trans()
+  env_info(); autoload("kitT"); bench(0); new_project(48000)
+  local tr, fx = add_track_fx("trans", TEST, 34)
+  midi_item(tr, 60, function(t)
+    note(t, 0.10, 9.5, 36, 110); note(t, 0.10, 5.5, 37, 110)
+    note(t, 5.10, 4.5, 36, 110); note(t, 5.10, 4.5, 37, 110)
+    note(t, 20.013, 0.02, 38, 100)   -- round robin at every loop pass (selection history must reset each pass)
+  end)
+  local function A(s) log("ACTION", s) end
+  R.SetEditCurPos(0, false, false); R.OnPlayButton(); A("play"); wait(1.5)
+  R.SetEditCurPos(5.0, false, true); A("seek_playing"); wait(1.5)
+  R.OnStopButton(); A("stop"); wait(0.6)
+  R.OnPlayButton(); A("start"); wait(1.5)
+  R.TrackFX_SetEnabled(tr, fx, false); A("bypass_playing"); wait(0.5)
+  R.TrackFX_SetEnabled(tr, fx, true); A("unbypass_playing"); wait(1.0)
+  R.OnStopButton(); A("stop2"); wait(0.6)
+  local total = 0
+  for _, c in ipairs({ { 0.5, 120, 30 }, { 0.37, 173.3, 30 }, { 1.13, 90, 20 }, { 0.2347, 140, 40 } }) do
+    local len, bpm, n = c[1], c[2], c[3]
+    R.SetCurrentBPM(0, bpm, false)
+    R.GetSet_LoopTimeRange(true, true, 20.0, 20.0 + len, false); R.GetSetRepeat(1)
+    R.SetEditCurPos(20.0, false, false)
+    R.OnPlayButton(); A(string.format("loop_start len=%.4f bpm=%.1f target=%d", len, bpm, n))
+    local wraps, last = 0, R.GetPlayPosition2()
+    local stopAt = R.time_precise() + len * n + 0.6 * len
+    while R.time_precise() < stopAt do
+      local p = R.GetPlayPosition2(); if p < last - 0.5 * len then wraps = wraps + 1 end; last = p
+      coroutine.yield()
+    end
+    R.OnStopButton(); total = total + wraps
+    A(string.format("loop_end len=%.4f bpm=%.1f reaperWraps=%d", len, bpm, wraps)); wait(0.6)
+  end
+  R.GetSetRepeat(0); A("loops_done reaperWrapsTotal=" .. total)
+  wait(2.5)   -- let the plugin write its last TRANSPORT lines (20 Hz drain) and a STATS line
+  close_project()
+end
+
+-- v0.1.1 GPT-M1-11: audio-thread cost vs message-thread costs (essential maintenance, editor refresh), editor closed and
+-- open, stopped and playing. The plugin log's STATS lines (every 2 s) carry cumulative maint*/editor* counters.
+function jobs.m1_cpu11()
+  env_info(); autoload("kitA"); bench(0); new_project(48000)
+  local tr, fx = add_track_fx("cpu11", TEST, 34)
+  midi_item(tr, 60, function(t) for step = 0, 479 do note(t, step / 8, 0.05, 36 + step % 16, 100) end end)
+  local function phase(name, sec) log("ACTION phase_begin", name); wait(sec); log("ACTION phase_end", name) end
+  wait(2.5); phase("stopped_editor_closed", 8.5)
+  R.TrackFX_Show(tr, fx, 3); wait(1.0); phase("stopped_editor_open", 8.5)
+  R.TrackFX_Show(tr, fx, 2); wait(1.0)
+  R.SetEditCurPos(0, false, false); R.OnPlayButton(); wait(1.0); phase("playing_editor_closed", 8.5)
+  R.TrackFX_Show(tr, fx, 3); wait(1.0); phase("playing_editor_open", 8.5)
+  R.TrackFX_Show(tr, fx, 2); R.OnStopButton(); wait(2.5)
+  close_project()
+end
+
 function jobs.none() log("no job") end
 
 local function finish()
