@@ -179,10 +179,38 @@ function jobs.m1_perf()
     render("m1_perf_" .. k, 48000)
     close_project()
   end
-  bench(0); autoload("kitP"); new_project(48000)
-  local tr = add_track_fx("perf_rt", TEST, 34)
-  midi_item(tr, 20, function(t) dense(t, 20) end)
-  R.SetEditCurPos(0, false, false); R.OnPlayButton(); log("ACTION realtime_play"); wait(8.0); R.OnStopButton(); log("ACTION realtime_stop"); wait(0.5)
+  -- real-time playback at the device block size, editor closed then open (B-07: audio-thread cost with the UI open)
+  bench(0); autoload("kitP")
+  for _, show in ipairs({ false, true }) do
+    new_project(48000)
+    local tr, fx = add_track_fx(show and "perf_rt_editor" or "perf_rt", TEST, 34)
+    midi_item(tr, 20, function(t) dense(t, 20) end)
+    if show then R.TrackFX_Show(tr, fx, 3) end
+    R.SetEditCurPos(0, false, false); R.OnPlayButton(); log("ACTION realtime_play editor=" .. tostring(show)); wait(8.0); R.OnStopButton(); log("ACTION realtime_stop"); wait(0.5)
+    if show then R.TrackFX_Show(tr, fx, 2) end
+    close_project()
+  end
+  -- B-01: idle cost with a 64-pad kit loaded, transport running, no notes
+  autoload("kitF"); new_project(48000)
+  local tri = add_track_fx("idle", TEST, 34); midi_item(tri, 20, function(t) end)
+  R.SetEditCurPos(0, false, false); R.OnPlayButton(); log("ACTION idle_play"); wait(5.0); R.OnStopButton(); wait(0.5)
+  close_project()
+  -- B-02: render time, Sampler Dudu (bench off) vs 32 RS5K instances, same MIDI and samples (M0 X-04c method)
+  autoload("kitP"); new_project(48000)
+  local trd = add_track_fx("b02_dudu", TEST, 34); midi_item(trd, 20, function(t) dense(t, 20) end)
+  local dd = render("m1_b02_dudu", 48000); log(string.format("B02 RESULT dudu render_s=%.3f realtime_factor=%.1f", dd, 20 / dd))
+  close_project()
+  new_project(48000)
+  local trr = select(1, add_track_fx("b02_rs5k", "ReaSamplOmatic5000 (Cockos)")); R.TrackFX_Delete(trr, 0)
+  for p = 0, 31 do
+    local fx = R.TrackFX_AddByName(trr, "ReaSamplOmatic5000 (Cockos)", false, -1)
+    R.TrackFX_SetNamedConfigParm(trr, fx, "FILE0", M1 .. string.format("\\samples\\long%02d.wav", p)); R.TrackFX_SetNamedConfigParm(trr, fx, "DONE", "")
+    local ns = param_by_name(trr, fx, "Note range start"); local ne = param_by_name(trr, fx, "Note range end")
+    if ns and ne then R.TrackFX_SetParamNormalized(trr, fx, ns, (36 + p) / 127); R.TrackFX_SetParamNormalized(trr, fx, ne, (36 + p) / 127) end
+  end
+  log("RS5K instances=" .. R.TrackFX_GetCount(trr))
+  midi_item(trr, 20, function(t) dense(t, 20) end)
+  local dr = render("m1_b02_rs5k", 48000); log(string.format("B02 RESULT rs5k render_s=%.3f realtime_factor=%.1f", dr, 20 / dr))
   close_project()
 end
 
