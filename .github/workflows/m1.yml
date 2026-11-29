@@ -93,7 +93,7 @@ jobs:
         run: |
           curl -fsSL -o pv.zip "https://github.com/Tracktion/pluginval/releases/download/$PLUGINVAL_VERSION/pluginval_Linux.zip" || curl -fsSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Linux.zip
           unzip -q pv.zip -d pv && chmod +x pv/pluginval
-          xvfb-run -a ./pv/pluginval --strictness-level 10 --validate-in-process --timeout-ms 900000 --output-dir out --validate "build/plugin/SamplerDudu_artefacts/Release/VST3/Sampler Dudu.vst3" 2>&1 | tee out/linux-pluginval.txt; exit ${PIPESTATUS[0]}
+          xvfb-run -a ./pv/pluginval --strictness-level 10 --repeat 3 --randomise --validate-in-process --timeout-ms 900000 --output-dir out --validate "build/plugin/SamplerDudu_artefacts/Release/VST3/Sampler Dudu.vst3" 2>&1 | tee out/linux-pluginval.txt; exit ${PIPESTATUS[0]}
       - run: xvfb-run -a ./build/plugin/SamplerDuduShots out/screenshots-linux
       - name: Host harness under ASan/UBSan (processor, editor, loader threads)
         shell: bash
