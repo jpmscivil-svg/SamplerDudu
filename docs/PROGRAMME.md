@@ -95,3 +95,5 @@ sanitizer), [R] REAPER on PC, [D] device measurement (needs approval), [L] liste
 | Date | Checkpoint | Notes |
 |---|---|---|
 | 29 Nov 2026 | v0.1.2-dev 33a7325 | V011-01…06 resolved (4 reproduced on v0.1.1), 07 open (release gate), 08 pending PC |
+| 29 Nov 2026 | v0.1.2 CI run 46316270527 | All green: core 72/72 (Linux, ASan/UBSan), TSan 4+10, host 20/20 Linux/ASan/Windows, pluginval 10 Linux+Windows, SRC parity scalar/SSE2/AVX. Preserved: `v0.1.2-baseline`, `v0.1.2-ci-results` |
+| 29 Nov 2026 | beta-cp-01 ff9b7b3 | Schema v2; buses + chains + master; DSP blocks (analytic tests); voice SVF; pitch env; macros (engine); layer Stack/Probability/crossfade. Defect found by test and fixed: chain output depended on block size (−25…−31 dB diff) — causes (a) slot control-rate clock ran per-slot and paused while asleep, (b) pitch-env voices switched SRC band/copy path mid-voice. Fix: absolute sample-clock control points; exact-rest sleep; per-voice band choice. Now bit-identical at 1/64/333/4096. Core 95/95, host 20/20 |
