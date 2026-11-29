@@ -1,0 +1,44 @@
+Microsoft (R) COFF/PE Dumper Version 14.29.30159.0
+Copyright (C) Microsoft Corporation.  All rights reserved.
+
+
+Dump of file D:\a\SamplerDudu\SamplerDudu\out\SamplerDudu-v0.1.0-VST3-Windows\Sampler Dudu.vst3\Contents\x86_64-win\Sampler Dudu.vst3
+
+File Type: DLL
+
+  Image has the following dependencies:
+
+    KERNEL32.dll
+    USER32.dll
+    GDI32.dll
+    SHELL32.dll
+    ole32.dll
+    OLEAUT32.dll
+    COMDLG32.dll
+    ADVAPI32.dll
+    WININET.dll
+    WS2_32.dll
+    VERSION.dll
+    SHLWAPI.dll
+    WINMM.dll
+    dbghelp.dll
+    api-ms-win-shcore-scaling-l1-1-1.dll
+    DWrite.dll
+    d2d1.dll
+    dxgi.dll
+    d3d11.dll
+    dcomp.dll
+    IMM32.dll
+    COMCTL32.dll
+    dwmapi.dll
+
+  Summary
+
+       4E000 .data
+        1000 .fptable
+       55000 .pdata
+      19B000 .rdata
+        E000 .reloc
+        1000 .rsrc
+      722000 .text
+        1000 _RDATA

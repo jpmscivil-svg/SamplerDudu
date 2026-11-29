@@ -1,0 +1,10 @@
+{"id": "host.parameter_ids_are_frozen", "ok": true, "ms": 20.578600000008009, "values": {"count": 321}, "failures": []}
+{"id": "host.buses_main_plus_16_stereo_aux", "ok": true, "ms": 11.726900000008754, "values": {"defaultChannels": 34}, "failures": []}
+{"id": "host.state_recall_restores_kit_params_and_sample_status", "ok": true, "ms": 39.96750000002794, "values": {"stateBytes": 1385}, "failures": []}
+{"id": "host.process_bypass_offline_and_no_rt_allocations", "ok": true, "ms": 14.006900000036694, "values": {"allocations": 0, "locks": 0, "seeks": 1}, "failures": []}
+{"id": "host.destruction_while_loading_and_rapid_kit_changes", "ok": true, "ms": 5873.451299999956973, "values": {}, "failures": []}
+{"id": "host.kit_file_save_load_with_relative_paths", "ok": true, "ms": 17.037599999923259, "values": {}, "failures": []}
+{"id": "host.e11_e14_latency_zero_and_offline_equals_realtime", "ok": true, "ms": 18.314699999988079, "values": {}, "failures": []}
+{"id": "host.s07_sources_never_modified_and_e12_state_changes_while_playing", "ok": true, "ms": 70.531200000084937, "values": {"allocations": 0, "locks": 0}, "failures": []}
+{"id": "ui.listen_and_learn_headless", "ok": true, "ms": 12.266199999954551, "values": {}, "failures": []}
+{"id": "host.browse_previous_next_random_sample_in_folder", "ok": true, "ms": 15.515499999979511, "values": {}, "failures": []}

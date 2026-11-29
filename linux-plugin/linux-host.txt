@@ -1,0 +1,34 @@
+[ RUN  ] host.parameter_ids_are_frozen
+    count = 321
+[  OK  ] host.parameter_ids_are_frozen (21 ms)
+[ RUN  ] host.buses_main_plus_16_stereo_aux
+    defaultChannels = 34
+[  OK  ] host.buses_main_plus_16_stereo_aux (8 ms)
+[ RUN  ] host.state_recall_restores_kit_params_and_sample_status
+    stateBytes = 1349
+[  OK  ] host.state_recall_restores_kit_params_and_sample_status (27 ms)
+[ RUN  ] host.process_bypass_offline_and_no_rt_allocations
+    allocations = 0
+    locks = 0
+    seeks = 1
+    calls 200 (offline 0), block 128, period 2666.67 us
+process time: mean 6.8 us, max 18.0 us, p99 <= 3.1 %, p99.9 <= 3.1 % of period
+plugin deadline misses (process > period): 0  [not a device-dropout measurement]
+
+[  OK  ] host.process_bypass_offline_and_no_rt_allocations (11 ms)
+[ RUN  ] host.destruction_while_loading_and_rapid_kit_changes
+[  OK  ] host.destruction_while_loading_and_rapid_kit_changes (4860 ms)
+[ RUN  ] host.kit_file_save_load_with_relative_paths
+[  OK  ] host.kit_file_save_load_with_relative_paths (11 ms)
+[ RUN  ] host.e11_e14_latency_zero_and_offline_equals_realtime
+[  OK  ] host.e11_e14_latency_zero_and_offline_equals_realtime (15 ms)
+[ RUN  ] host.s07_sources_never_modified_and_e12_state_changes_while_playing
+    allocations = 0
+    locks = 0
+[  OK  ] host.s07_sources_never_modified_and_e12_state_changes_while_playing (49 ms)
+[ RUN  ] ui.listen_and_learn_headless
+[  OK  ] ui.listen_and_learn_headless (34 ms)
+[ RUN  ] host.browse_previous_next_random_sample_in_folder
+[  OK  ] host.browse_previous_next_random_sample_in_folder (8 ms)
+
+10 cases, 0 failed (5.0 s)
