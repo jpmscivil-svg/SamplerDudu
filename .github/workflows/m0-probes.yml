@@ -1,0 +1,97 @@
+# Sampler Dudu M0: build the throwaway REAPER probes with the PRODUCTION toolchain (JUCE 9 + MSVC, static CRT)
+# and run pluginval on them. Artifacts are copied to Joao's isolated test REAPER by Claude. Not product code.
+name: m0-probes
+
+on:
+  push:
+  workflow_dispatch:
+
+env:
+  JUCE_VERSION: "9.0.6"   # pinned production JUCE; change deliberately
+
+jobs:
+  windows-probes:
+    name: Windows probes (JUCE ${{ env.JUCE_VERSION }} + MSVC)
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache JUCE
+        id: juce-cache
+        uses: actions/cache@v4
+        with:
+          path: JUCE
+          key: juce-${{ env.JUCE_VERSION }}
+
+      - name: Get JUCE ${{ env.JUCE_VERSION }}
+        if: steps.juce-cache.outputs.cache-hit != 'true'
+        run: git clone --depth 1 --branch ${{ env.JUCE_VERSION }} https://github.com/juce-framework/JUCE.git JUCE
+
+      - name: Toolchain versions
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property catalog_productDisplayVersion
+          $vsname = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property displayName
+          $juceSha = git -C JUCE rev-parse HEAD
+          $sdk = Select-String -Path JUCE\modules\juce_audio_processors_headless\format_types\VST3_SDK\pluginterfaces\vst\vsttypes.h -Pattern 'define kVstVersionString' -ErrorAction SilentlyContinue | Select-Object -First 1
+          @("JUCE tag: $env:JUCE_VERSION", "JUCE commit: $juceSha", "Visual Studio: $vsname $vs", "CMake: $(cmake --version | Select-Object -First 1)",
+            "Runner image: $env:ImageOS $env:ImageVersion", "VST3 SDK: $sdk") | Tee-Object -FilePath dist\TOOLCHAIN.txt
+
+      - name: Configure
+        run: cmake -S m0/probe -B build -A x64 -DJUCE_DIR="${{ github.workspace }}/JUCE" -DCMAKE_POLICY_DEFAULT_CMP0091=NEW
+
+      - name: Build
+        run: cmake --build build --config Release --parallel --target ProbeBench_VST3 ProbeBenchCC_VST3 ProbeCompatA_VST3 ProbeCompatB_VST3 ProbeCompatC_VST3 DuduPortableProbe
+
+      - name: Collect
+        shell: pwsh
+        run: |
+          $map = @{ "ProbeBench"="bench"; "ProbeBenchCC"="benchcc"; "ProbeCompatA"="compatA"; "ProbeCompatB"="compatB"; "ProbeCompatC"="compatC" }
+          foreach ($t in $map.Keys) {
+            $d = "dist\plugins\$($map[$t])"; New-Item -ItemType Directory -Force $d | Out-Null
+            Copy-Item -Recurse "build\$($t)_artefacts\Release\VST3\*.vst3" $d
+          }
+          New-Item -ItemType Directory -Force dist\portable_app | Out-Null
+          Copy-Item "build\DuduPortableProbe_artefacts\Release\DuduPortableProbe.exe" dist\portable_app\
+          Get-ChildItem -Recurse dist -File | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.FullName.Substring((Resolve-Path dist).Path.Length+1) } | Tee-Object -FilePath dist\SHA256SUMS.txt
+          # dependency check: should list only Windows system DLLs (static CRT)
+          $dumpbin = Get-ChildItem "${env:ProgramFiles}\Microsoft Visual Studio" -Recurse -Filter dumpbin.exe -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1
+          $bin = Get-ChildItem -Recurse dist\plugins\bench -Filter "*.vst3" -File | Select-Object -First 1
+          if ($dumpbin -and $bin) { & $dumpbin.FullName /dependents $bin.FullName | Tee-Object -FilePath dist\DEPENDENCIES.txt }
+
+      - name: Get pluginval
+        shell: pwsh
+        run: |
+          $url = "https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip"
+          $ok = $false
+          for ($i = 1; $i -le 10 -and -not $ok; $i++) {
+            try { Invoke-WebRequest $url -OutFile pluginval.zip; $ok = $true }
+            catch { Write-Host "attempt $i failed: $($_.Exception.Message)"; Start-Sleep -Seconds 30 }
+          }
+          if (-not $ok) { throw "Could not download pluginval" }
+          Expand-Archive pluginval.zip -DestinationPath pluginval
+
+      - name: pluginval (Bench, BenchCC, Compat C; strictness 10)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist\pluginval | Out-Null
+          $fail = 0
+          foreach ($p in @("bench","benchcc","compatC")) {
+            $vst3 = Get-ChildItem -Path "dist\plugins\$p" -Directory -Filter "*.vst3" | Select-Object -First 1
+            $pvArgs = @("--strictness-level", "10", "--validate-in-process", "--timeout-ms", "600000", "--output-dir", "dist\pluginval", "--validate", "`"$($vst3.FullName)`"")
+            $q = Start-Process -FilePath .\pluginval\pluginval.exe -ArgumentList $pvArgs -Wait -PassThru -NoNewWindow `
+                   -RedirectStandardOutput "dist\pluginval\$p-console.txt" -RedirectStandardError "dist\pluginval\$p-err.txt"
+            Get-Content "dist\pluginval\$p-console.txt" | Select-Object -Last 15
+            Write-Host "pluginval $p exit code: $($q.ExitCode)"
+            if ($q.ExitCode -ne 0) { $fail++ }
+          }
+          if ($fail -ne 0) { throw "pluginval failed for $fail probe(s)" }
+
+      - name: Upload probes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SamplerDudu-M0-probes-JUCE${{ env.JUCE_VERSION }}-MSVC
+          path: dist/
+          if-no-files-found: warn
