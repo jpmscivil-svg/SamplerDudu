@@ -1,0 +1,146 @@
+// Kit schema, unknown-field preservation, corruption handling, migrations, host state (spec 13 §5).
+#include "TestUtil.h"
+
+using namespace sd;
+
+static Kit richKit()
+{
+    Kit k = Kit::makeDefault();
+    k.name = "Rich"; k.layout = 64; k.masterDb = -3; k.maxVoices = 96; k.quality = Quality::Draft; k.rrResetNote = 24;
+    auto& p = k.pads[3];
+    p.playMode = PlayMode::Gate; p.layerMode = LayerMode::Random; p.randomMode = RandomMode::ReproducibleNoRepeat;
+    p.levelDb = -6.5; p.pan = 0.25; p.tuneSemis = 2; p.tuneCents = -12; p.velSens = 0.5; p.env = { 1, 2, 30, 0.5, 120 };
+    p.chokeGroup = 2; p.polyLimit = 3; p.output = 5; p.mute = true;
+    p.notes.push_back ({ 60, 10 });
+    for (int i = 0; i < 3; ++i)
+    {
+        Layer l; l.sample.absPath = "D:/s/snare_" + juce::String (i) + ".wav"; l.sample.pcmDigest = juce::String::repeatedString ("ab", 32);
+        l.sample.frames = 48000 + i; l.sample.rate = 48000; l.sample.channels = 2;
+        l.start = 10 * i; l.end = 40000; l.fadeInMs = 0.5; l.fadeOutMs = 3; l.reverse = i == 1; l.gainDb = -1; l.tuneSemis = 0.5; l.velLo = 1 + 40 * i; l.velHi = 40 + 40 * i;
+        p.layers.push_back (l);
+    }
+    return k;
+}
+
+TEST (kit, roundtrip_is_stable)
+{
+    const auto k = richKit();
+    const auto j1 = kitToJson (k, {});
+    LoadReport r; const auto k2 = kitFromJson (j1, r);
+    CHECK (r.ok); CHECK (r.padErrors.isEmpty());
+    const auto j2 = kitToJson (k2, {});
+    CHECK_MSG (j1 == j2, j1.substring (0, 200) + " vs " + j2.substring (0, 200));
+    CHECK (k2.pads[3].layers.size() == 3 && k2.pads[3].layers[1].reverse && k2.pads[3].output == 5 && k2.pads[3].env.releaseMs == 120);
+    CHECK (k2.layout == 64 && k2.quality == Quality::Draft && k2.rrResetNote == 24);
+}
+
+TEST (kit, unknown_fields_and_library_namespace_survive)
+{
+    const auto j = kitToJson (richKit(), {});
+    juce::var v; juce::JSON::parse (j, v);
+    v.getDynamicObject()->setProperty ("futureRoot", "keep me");
+    auto* lib = new juce::DynamicObject(); lib->setProperty ("tags", juce::Array<juce::var> { "rock", "dry" }); lib->setProperty ("rating", 4);
+    v.getDynamicObject()->setProperty ("library", juce::var (lib));
+    auto* pads = v.getProperty ("pads", {}).getArray();
+    for (auto& p : *pads)
+        if ((int) p.getProperty ("index", -1) == 3)
+        {
+            p.getDynamicObject()->setProperty ("futurePad", 42);
+            p.getProperty ("layers", {}).getArray()->getReference (0).getDynamicObject()->setProperty ("futureLayer", juce::var (true));
+        }
+    LoadReport r; const auto k = kitFromVar (v, r);
+    CHECK (r.ok);
+    const auto out = kitToVar (k, {});
+    CHECK (out.getProperty ("futureRoot", {}).toString() == "keep me");
+    CHECK ((int) out["library"].getProperty ("rating", 0) == 4 && out["library"]["tags"][0].toString() == "rock");
+    juce::var pad3; for (auto& p : *out["pads"].getArray()) if ((int) p["index"] == 3) pad3 = p;
+    CHECK ((int) pad3.getProperty ("futurePad", 0) == 42);
+    CHECK ((bool) pad3["layers"][0].getProperty ("futureLayer", false));
+}
+
+TEST (kit, corruption_is_reported_per_pad)
+{
+    LoadReport r1; kitFromJson ("{not json", r1);
+    CHECK (! r1.ok && r1.fatal.startsWith ("JSON error"));
+    LoadReport r2; kitFromJson ("[1,2]", r2);
+    CHECK (! r2.ok);
+    const char* bad = R"({"format":"dudu.kit","schemaVersion":1,"name":"x","pads":[
+        {"index":0,"name":"ok","layers":[{"sample":{"path":"/a.wav"}}],"notes":[{"note":36,"channel":0}]},
+        {"index":0,"name":"dup"},
+        {"index":999},
+        {"index":2,"layers":[{"sample":{}} , {"sample":{"path":"/b.wav"},"start":100,"end":50}],"notes":[{"note":200}]}
+    ]})";
+    LoadReport r3; const auto k = kitFromJson (bad, r3);
+    CHECK (r3.ok);
+    CHECK (k.pads[0].used && k.pads[0].name == "ok" && k.pads[0].layers.size() == 1);
+    CHECK (k.pads[2].used && k.pads[2].layers.size() == 1 && k.pads[2].layers[0].end == -1);
+    CHECK (k.pads[2].notes.empty());
+    sdt::note ("errors", r3.padErrors.joinIntoString (" | "));
+    CHECK (r3.padErrors.size() == 5);
+    LoadReport r4; const auto k4 = kitFromJson (R"({"schemaVersion":1,"pads":{"a":1}})", r4);
+    CHECK (r4.ok && r4.padErrors.size() == 1); juce::ignoreUnused (k4);
+}
+
+TEST (kit, newer_schema_opens_read_only)
+{
+    LoadReport r; const auto k = kitFromJson (R"({"format":"dudu.kit","schemaVersion":7,"name":"future","pads":[{"index":1,"name":"p","layers":[{"sample":{"path":"/x.wav"}}]}],"newThing":{"a":1}})", r);
+    CHECK (r.ok && r.readOnlyNewerSchema);
+    CHECK (k.pads[1].used && k.name == "future");
+    CHECK ((int) kitToVar (k, {})["newThing"].getProperty ("a", 0) == 1);
+}
+
+TEST (kit, migration_v0_fixture)
+{
+    const auto in = juce::File (SD_TEST_DATA).getChildFile ("fixtures/kit_v0.json");
+    const auto expectedFile = juce::File (SD_TEST_DATA).getChildFile ("fixtures/kit_v0_migrated_v1.json");
+    LoadReport r; const auto k = kitFromJson (in.loadFileAsString(), r);
+    CHECK (r.ok);
+    const auto out = kitToJson (k, {});
+    if (! expectedFile.existsAsFile()) { expectedFile.replaceWithText (out); sdt::log ("created fixture " + expectedFile.getFullPathName()); }
+    CHECK_MSG (out == expectedFile.loadFileAsString().trim(), out);
+    CHECK (k.pads[0].layers.size() == 1 && k.pads[0].notes[0].note == 36 && k.pads[1].name == "Snare" && k.pads[5].layers.empty());
+}
+
+TEST (kit, host_state_roundtrip_and_manifest)
+{
+    auto k = richKit();
+    k.pads[0].output = 1; k.pads[1].output = 1; k.pads[2].output = 16;
+    auto* ps = new juce::DynamicObject(); ps->setProperty ("editorView", 32);
+    const auto mb = encodeState (k, "inst-123", juce::var (ps));
+    const auto manifest = routingManifest (k, "inst-123");
+    CHECK (manifest.startsWith ("DUDU-ROUTING-V1") && manifest.endsWith ("DUDU-END"));
+    CHECK (manifest.contains ("\"ch\":3") && manifest.contains ("\"ch\":33"));
+    CHECK (manifest.contains ("\"ch\":11"));   // pad 3 -> output 5 -> channels 11/12
+    // the manifest must be findable as plain bytes in the state blob (the REAPER script reads it without decompressing)
+    const char* mp = (const char*) mb.getData(); bool found = false;
+    for (size_t i = 0; i + 15 < mb.getSize(); ++i) if (std::memcmp (mp + i, "DUDU-ROUTING-V1", 15) == 0) { found = true; break; }
+    CHECK (found);
+    Kit k2; juce::String id; juce::var extra; LoadReport r;
+    CHECK (decodeState (mb.getData(), mb.getSize(), k2, id, extra, r));
+    CHECK (id == "inst-123" && (int) extra.getProperty ("editorView", 0) == 32);
+    CHECK (kitToJson (k2, {}) == kitToJson (k, {}));
+    sdt::note ("stateBytes", (int) mb.getSize());
+    // truncated / damaged state is rejected, never half-applied
+    LoadReport r2; Kit k3;
+    CHECK (! decodeState (mb.getData(), mb.getSize() - 7, k3, id, extra, r2));
+    juce::MemoryBlock damaged (mb); ((char*) damaged.getData())[damaged.getSize() - 20] ^= 0x5a;
+    LoadReport r3; Kit k4;
+    const bool ok = decodeState (damaged.getData(), damaged.getSize(), k4, id, extra, r3);
+    CHECK (! ok);
+}
+
+TEST (kit, file_save_is_atomic_with_backup)
+{
+    auto f = sdt::tempDir().getChildFile ("kits/My Kit.dudukit");
+    f.getParentDirectory().createDirectory();
+    juce::String err;
+    auto k = richKit();
+    // a layer inside the kit folder gets a relative path
+    k.pads[3].layers[0].sample.absPath = f.getParentDirectory().getChildFile ("samples/a.wav").getFullPathName();
+    CHECK (saveKitFile (k, f, err));
+    CHECK (f.loadFileAsString().contains ("\"rel\": \"samples/a.wav\""));   // kit files are pretty-printed
+    k.name = "Second";
+    CHECK (saveKitFile (k, f, err));
+    CHECK (f.withFileExtension ("dudukit.bak").existsAsFile());
+    Kit k2; LoadReport r; CHECK (loadKitFile (f, k2, r) && k2.name == "Second");
+}

@@ -1,0 +1,98 @@
+{
+ "a16.aiff": {
+  "digest": "66e10081d878852fb87e3d271af1ef75b88d337eb9587bd9e2ac4ef7a5f5e3f4",
+  "domain": "I24",
+  "layout": 3,
+  "nonfinite": 0
+ },
+ "a16.flac": {
+  "digest": "66e10081d878852fb87e3d271af1ef75b88d337eb9587bd9e2ac4ef7a5f5e3f4",
+  "domain": "I24",
+  "layout": 3,
+  "nonfinite": 0
+ },
+ "a16.wav": {
+  "digest": "66e10081d878852fb87e3d271af1ef75b88d337eb9587bd9e2ac4ef7a5f5e3f4",
+  "domain": "I24",
+  "layout": 3,
+  "nonfinite": 0
+ },
+ "a24.wav": {
+  "digest": "66e10081d878852fb87e3d271af1ef75b88d337eb9587bd9e2ac4ef7a5f5e3f4",
+  "domain": "I24",
+  "layout": 3,
+  "nonfinite": 0
+ },
+ "af32_i24.wav": {
+  "digest": "66e10081d878852fb87e3d271af1ef75b88d337eb9587bd9e2ac4ef7a5f5e3f4",
+  "domain": "I24",
+  "layout": 3,
+  "nonfinite": 0
+ },
+ "empty.wav": {
+  "rejected": "empty audio"
+ },
+ "f32.wav": {
+  "digest": "fc047421225e8b234f28b1e1f2543b1d462408e17aee7cb977bbc0e496581eb2",
+  "domain": "F32",
+  "layout": 3,
+  "nonfinite": 0
+ },
+ "f64.wav": {
+  "digest": "a5c26caf9ae59e1945cd850de1f64c8442308715dbe8e9b5214f2847f424955b",
+  "domain": "F64",
+  "layout": 4,
+  "nonfinite": 0
+ },
+ "garbage.wav": {
+  "rejected": "undecodable: Error opening '/garbage.wav': Format not recognised."
+ },
+ "hdronly.wav": {
+  "rejected": "undecodable: Error opening '/hdronly.wav': Error in WAV file. No 'data' chunk ma"
+ },
+ "i32.wav": {
+  "digest": "e01537a996ea28e05b23caf01ca6afce15f9c5098499e8f88423c6e3a5857ede",
+  "domain": "I32",
+  "layout": 3,
+  "nonfinite": 0
+ },
+ "m24_44k.wav": {
+  "digest": "35f8aa786eb0b92e33c8f24a72fb13d40707d16bf9bcec1bb9ed147aa5e003c1",
+  "domain": "I24",
+  "layout": 4,
+  "nonfinite": 0
+ },
+ "mask_flfr.wav": {
+  "digest": "66e10081d878852fb87e3d271af1ef75b88d337eb9587bd9e2ac4ef7a5f5e3f4",
+  "domain": "I24",
+  "layout": 3,
+  "nonfinite": 0
+ },
+ "mask_sides.wav": {
+  "digest": "6fdf81aa4401bf355d529f71b31309dd72586213f77b80643eee3ea9efd1d455",
+  "domain": "I24",
+  "layout": 1536,
+  "nonfinite": 0
+ },
+ "nan1.wav": {
+  "digest": "22b4772ac9fea8a9a90521c7978c5e7875884f7ab4f0b3f20853fb23d4290212",
+  "domain": "F32",
+  "layout": 3,
+  "nonfinite": 2
+ },
+ "nan2.wav": {
+  "digest": "22b4772ac9fea8a9a90521c7978c5e7875884f7ab4f0b3f20853fb23d4290212",
+  "domain": "F32",
+  "layout": 3,
+  "nonfinite": 2
+ },
+ "trunc.aiff": {
+  "rejected": "truncated: data chunk declares more audio than the file contains"
+ },
+ "trunc.flac": {
+  "rejected": "decode failed: Error : flac decoder lost sync."
+ },
+ "trunc.wav": {
+  "rejected": "truncated: data chunk declares more audio than the file contains"
+ }
+}
