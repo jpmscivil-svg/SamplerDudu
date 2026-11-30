@@ -83,6 +83,11 @@ Processor::Processor() : juce::AudioProcessor (buses()), apvts (*this, nullptr, 
         if (loadKitFile (f, k, rep)) { kitToParams (k); { const juce::ScopedLock sl (lock); kitFile = f; } startLoad (std::move (k), true, true); }
         testLog ("EVENT autoload " + f.getFullPathName() + " ok=" + juce::String ((int) rep.ok));
     }
+    else if (auto z = testDir().getChildFile ("autoload.dudukitz"); z.existsAsFile())
+    {   // run 4: a portable kit (provenance / cache recovery inside REAPER)
+        juce::String e; const bool ok = loadKit (z, e); waitForLoads (20000);
+        testLog ("EVENT autoload " + z.getFullPathName() + " ok=" + juce::String ((int) ok) + " " + e);
+    }
    #endif
    #if SD_TEST_BUILD
     eng.setTransportDiagnostics (true);   // test identity only
@@ -216,6 +221,12 @@ void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer
             }
     }
    #if SD_TEST_BUILD
+    // test identity only (run 4): MIDI channel 16 CC 119 = 127 presses "Stop all sounds", so REAPER renders can test it
+    for (const auto meta : midi)
+    {
+        const auto m = meta.getMessage();
+        if (m.getChannel() == 16 && m.isControllerOfType (119) && m.getControllerValue() == 127) eng.stopAllSounds();
+    }
     if (subBlock > 0 && n > subBlock)
     {   // test identity: time each 64-sample (configurable) piece separately – a per-call CPU measure, not a device measure
         std::array<float*, kNumOutputs> sl {}, sr2 {};
@@ -306,6 +317,7 @@ Processor::LoadResult Processor::runLoad (Kit k, std::uint64_t gen, bool verifyA
     // GPT-V021-03: a sample extracted from a portable kit whose cached copy is gone is re-extracted from its archive
     // (once per archive per load)
     std::map<juce::String, std::map<juce::String, juce::File>> restored; std::map<juce::String, juce::String> restoreErr;
+    std::map<juce::String, juce::StringArray> damagedIn;
     for (int p = 0; p < kMaxPads; ++p)
     {
         auto& pd = k.pads[(size_t) p];
@@ -323,13 +335,18 @@ Processor::LoadResult Processor::runLoad (Kit k, std::uint64_t gen, bool verifyA
             if (rr.status == SampleStatus::Missing && ref.originArchive.isNotEmpty() && ref.originEntry.isNotEmpty())
             {
                 if (! restored.count (ref.originArchive))
-                    restored[ref.originArchive] = restoreArchiveEntries (ref.originArchive, userDataDir().getChildFile ("Monolith cache"), restoreErr[ref.originArchive]);
+                    restored[ref.originArchive] = restoreArchiveEntries (ref.originArchive, userDataDir().getChildFile ("Monolith cache"), restoreErr[ref.originArchive], &damagedIn[ref.originArchive]);
                 const auto& m = restored[ref.originArchive];
                 if (auto it = m.find (ref.originEntry); it != m.end())
                 {
                     auto copy = ref; copy.absPath = it->second.getFullPathName();
                     auto r2 = resolveSample (copy, kitDir, search);
                     if (r2.status == SampleStatus::Ok) { rr = std::move (r2); rr.decoded.message = {}; }
+                }
+                else if (damagedIn[ref.originArchive].contains (ref.originEntry))
+                {   // GPT-V022-05: say exactly what it is
+                    st.archiveDamaged = true;
+                    rr.decoded.message = "damaged inside the portable kit " + juce::File (ref.originArchive).getFileName() + " and no verified copy is left - silent";
                 }
                 else if (restoreErr[ref.originArchive].isNotEmpty()) rr.decoded.message = "could not be restored from its portable kit: " + restoreErr[ref.originArchive];
             }
@@ -592,7 +609,26 @@ juce::File Processor::userDataDirForTests;
 juce::File Processor::userDataDir()
 {
     if (userDataDirForTests != juce::File()) return userDataDirForTests;
+   #if SD_TEST_BUILD
+    // test identity (isolated REAPER): its cache and data stay inside the isolated test folder
+    return juce::File (juce::SystemStats::getEnvironmentVariable ("USERPROFILE", juce::File::getSpecialLocation (juce::File::userHomeDirectory).getFullPathName()))
+        .getChildFile ("Documents").getChildFile ("SamplerDudu-M0").getChildFile ("m1").getChildFile ("userdata");
+   #else
     return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Sampler Dudu");
+   #endif
+}
+
+void Processor::restoreMissingFromOrigins (Kit& k)
+{
+    std::map<juce::String, std::map<juce::String, juce::File>> m;
+    for (auto& pd : k.pads)
+        for (auto& l : pd.layers)
+        {
+            auto& s = l.sample;
+            if (s.originArchive.isEmpty() || s.originEntry.isEmpty() || (s.absPath.isNotEmpty() && juce::File (s.absPath).existsAsFile())) continue;
+            if (! m.count (s.originArchive)) { juce::String e; m[s.originArchive] = restoreArchiveEntries (s.originArchive, userDataDir().getChildFile ("Monolith cache"), e); }
+            if (auto it = m[s.originArchive].find (s.originEntry); it != m[s.originArchive].end()) s.absPath = it->second.getFullPathName();
+        }
 }
 
 bool Processor::openMonolithKit (const juce::File& f, Kit& k, LoadReport& rep)
@@ -708,6 +744,7 @@ bool Processor::collectKit (const juce::File& folder, CollectReport& report, juc
     const StateTxn stl (*this);
     settleLoads (settleTimeoutMs());
     Kit k = getKit(); paramsToKit (k);
+    restoreMissingFromOrigins (k);   // GPT-V022-04
     Kit out;
     const bool ok = sd::collectKit (k, folder, report, &out);
     // GPT-BETA-07: switch to the collected kit only if THIS collect wrote it (an older kit file there proves nothing)
@@ -779,6 +816,7 @@ bool Processor::saveKit (const juce::File& f, juce::String& error)
     if (readOnly && f == kitFile) { error = "this kit was written by a newer version and is read-only – use Save As"; return false; }
     if (f.hasFileExtension ("dudukitz"))
     {
+        restoreMissingFromOrigins (k);   // GPT-V022-04: a cleared cache never makes a portable Save As drop samples
         // GPT-V021-07: the previous portable kit is kept as a verified copy, or nothing is written
         if (f.existsAsFile()) { juce::String be; if (! copyFileVerified (f, f.withFileExtension ("dudukitz.bak"), be)) { error = "the previous version could not be backed up (" + be + ") - nothing was changed"; return false; } }
         CollectReport rep;
@@ -848,10 +886,22 @@ juce::File Processor::browseSample (int pad, int layer, int direction)
     if (direction == 0 && files.size() > 1) { int r; do r = juce::Random::getSystemRandom().nextInt (files.size()); while (r == i); i = r; }
     else i = i < 0 ? 0 : (i + direction + files.size()) % files.size();
     const auto next = files[i];
+    // GPT-V022-04: browsing inside a portable kit's extracted samples keeps the provenance of the new sample
+    juce::String nextArchive, nextEntry;
+    {
+        const auto& cs = k.pads[(size_t) pad].layers[(size_t) layer].sample;
+        if (cs.originArchive.isNotEmpty())
+        {
+            juce::String e;
+            for (auto& [entry, file] : restoreArchiveEntries (cs.originArchive, userDataDir().getChildFile ("Monolith cache"), e))
+                if (file == next) { nextArchive = cs.originArchive; nextEntry = entry; }
+        }
+    }
     editKit ([&] (Kit& kk)
     {
         auto& l = kk.pads[(size_t) pad].layers[(size_t) layer];
         l.sample = SampleRef(); l.sample.absPath = next.getFullPathName();
+        l.sample.originArchive = nextArchive; l.sample.originEntry = nextEntry;
         l.start = 0; l.end = -1;   // a different file: the trim no longer applies; fades, gain, tune, velocity stay
         if (layer == 0) kk.pads[(size_t) pad].name = next.getFileNameWithoutExtension();
     });
@@ -952,22 +1002,24 @@ void Processor::setStateInformation (const void* d, int size)
             }
             const juce::ScopedLock sl (lock);
             for (auto& e : mr.padErrors) lastReport.padErrors.add ("portable kit " + kitFile.getFileName() + ": " + e);
-            for (auto& [p, li] : archiveDamaged)
-                lastReport.padErrors.add ("pad " + juce::String (p + 1) + " layer " + juce::String ((int) li + 1)
-                                          + ": its copy inside " + kitFile.getFileName() + " is damaged - playing the earlier verified extracted copy; re-save the kit to repair it");
         }
     }
     if (duringSetStateForTests) duringSetStateForTests();
     kitToParams (k);
     startLoad (std::move (k), true, true);   // synchronous: a render straight after project load must hear every pad
     if (! archiveDamaged.empty())
-    {
+    {   // GPT-V021-04 / V022-05: flagged from what actually happened - an earlier verified copy playing, or silent
         const juce::ScopedLock sl (lock);
         for (auto& [p, li] : archiveDamaged)
             if ((size_t) p < states.size() && li < states[(size_t) p].size())
             {
-                auto& m = states[(size_t) p][li].message;
-                m = (m.isEmpty() ? juce::String() : m + " - ") + "damaged inside the portable kit (playing the earlier verified copy)";
+                auto& st = states[(size_t) p][li];
+                const bool playing = st.status == SampleStatus::Ok;
+                st.archiveDamaged = true;
+                const juce::String what = playing ? "damaged inside the portable kit - playing the earlier verified copy (re-save the kit to repair it)"
+                                                  : "damaged inside the portable kit and no verified copy is left - silent";
+                if (! st.message.contains ("damaged inside")) st.message = (st.message.isEmpty() ? juce::String() : st.message + " - ") + what;
+                lastReport.padErrors.add ("pad " + juce::String (p + 1) + " layer " + juce::String ((int) li + 1) + ": " + what);
             }
     }
    #if SD_TEST_BUILD

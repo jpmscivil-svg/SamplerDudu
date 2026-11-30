@@ -37,7 +37,7 @@ endfunction()
 # Screenshot tool: renders the real editor offscreen at 840 / 1120 / 1680 px (methodology snapshot widths)
 sd_tool(SamplerDuduShots src/Shots.cpp)
 # Host harness: params, state, buses, lifecycle, RT checks on the real processor
-sd_tool(SamplerDuduHostTests src/HostTests.cpp src/HostTestsV022.cpp ${CMAKE_SOURCE_DIR}/tests/RtHooks.cpp ${CMAKE_SOURCE_DIR}/tests/TestMain.cpp ${CMAKE_SOURCE_DIR}/tests/TestUtil.cpp)
+sd_tool(SamplerDuduHostTests src/HostTests.cpp src/HostTestsV022.cpp src/HostTestsV023.cpp ${CMAKE_SOURCE_DIR}/tests/RtHooks.cpp ${CMAKE_SOURCE_DIR}/tests/TestMain.cpp ${CMAKE_SOURCE_DIR}/tests/TestUtil.cpp)
 
 # WS-Q binary test host: hosts the BUILT bundle through JUCE's VST3 hosting (no plugin code linked). SD_VST3_BUNDLE=<path>
 juce_add_console_app(SamplerDuduBinaryHost PRODUCT_NAME "SamplerDuduBinaryHost")

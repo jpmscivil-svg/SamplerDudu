@@ -206,5 +206,13 @@
   "replace": "return d.createDirectory().wasOk();",
   "filter": "v022",
   "why": "GPT-V021-05/06: a folder created by a concurrent collect is not an error"
+ },
+ {
+  "id": "M27",
+  "file": "core/src/Presets.cpp",
+  "find": "            if (! errs.isEmpty())\n            {\n                const auto own = dir.getSiblingFile (dir.getFileName() + \"-partial-\" + juce::Uuid().toString().substring (0, 12));\n                if (moveFileNoReplace (part, own)) { dir = own; cached = true; }\n                break;\n            }",
+  "replace": "",
+  "filter": "v023",
+  "why": "GPT-V022-03: an incomplete extraction never replaces an existing cache folder (the last verified copy survives)"
  }
 ]

@@ -117,7 +117,7 @@ juce::StringArray RoutingView::checks() const
         if (src.size() > 1) c.add (outputName (o) + " is shared by " + juce::String (src.size()) + " sources (" + src.joinIntoString (", ") + ") - one track in the DAW");
     }
     const auto states = ed.proc.getLayerStates();
-    int missing = 0, changed = 0;
+    int missing = 0, changed = 0, damagedPlaying = 0, damagedSilent = 0;
     for (int p = 0; p < kV1Pads; ++p)
     {
         const auto& pd = k.pads[(size_t) p];
@@ -127,12 +127,16 @@ juce::StringArray RoutingView::checks() const
         if ((size_t) p < states.size())
             for (auto& st : states[(size_t) p])
             {
+                if (st.archiveDamaged) { ++(st.status == SampleStatus::Ok ? damagedPlaying : damagedSilent); continue; }
                 if (st.status == SampleStatus::Missing) ++missing;
                 else if (st.status != SampleStatus::Ok) ++changed;
             }
     }
     if (missing > 0) c.add (juce::String (missing) + " layer(s) with missing samples (Find missing)");
     if (changed > 0) c.add (juce::String (changed) + " layer(s) changed on disk or unreadable (Accept audio / Locate)");
+    // GPT-V022-05: unresolved archive damage is a serious problem (in the badge), worded by what is actually heard
+    if (damagedPlaying > 0) c.add (juce::String (damagedPlaying) + " layer(s) damaged inside the portable kit - playing an earlier verified copy (re-save the kit to repair it)");
+    if (damagedSilent > 0) c.add (juce::String (damagedSilent) + " layer(s) damaged inside the portable kit - silent (no verified copy left)");
     return c;
 }
 

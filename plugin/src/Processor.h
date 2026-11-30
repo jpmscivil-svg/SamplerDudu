@@ -19,6 +19,8 @@ inline const char* kMasterId = "master";
 
 struct LayerState { sd::SampleStatus status = sd::SampleStatus::Missing; juce::String message; juce::String file; bool unverified = false;
                     bool identityPending = false;   // v0.1.2: plays, but its audio identity was never recorded (GPT-V011-02)
+                    bool archiveDamaged = false;    // v0.2.3 (GPT-V022-05): its copy inside the portable kit is damaged -
+                                                    // Ok = an earlier verified copy plays; Missing = silent
                   };
 #define SD_PROCESSOR_V012 1   // lets the v0.1.2 regression tests compile against v0.1.1 too
 #define SD_PROCESSOR_V021 1   // v0.2.1 API (stopAllSounds, problem badge, settle refusal in render)
@@ -197,6 +199,8 @@ private:
         JUCE_DECLARE_NON_COPYABLE (StateTxn)
     };
     void setParamFromKit (const juce::String& id, float plainValue);
+    // GPT-V022-04: before a sample's file is needed (portable save, collect), a missing one is restored from its archive
+    void restoreMissingFromOrigins (sd::Kit& k);
     void startEdit (const std::function<void (sd::Kit&)>& change);   // read-modify-write of the kit under the lock
     int settleTimeoutMs() const;
     static void markUnverified (sd::Kit& k);

@@ -1,0 +1,43 @@
+[ RUN  ] host.v023_v022_04_provenance_survives_browse_saves_presets_clipboard_and_portable_save_as
+    browsed_to = "2.wav"
+    referenced kit (browsed pad) = "missing not found (tried 2 locations)"
+    FAIL HostTestsV023.cpp:88 CHECK failed: layerOk (*q, c.pad) && got == c.want – referenced kit (browsed pad)
+    referenced kit (hat) = "ok "
+    pad preset (browsed pad) = "missing not found (tried 1 locations)"
+    FAIL HostTestsV023.cpp:88 CHECK failed: layerOk (*q, c.pad) && got == c.want – pad preset (browsed pad)
+    pad preset (hat) = "ok "
+    clipboard (snare) = "ok "
+    save_as_ok = true
+    save_as_message = "saved without 3 missing or changed sample(s)"
+    FAIL HostTestsV023.cpp:95 CHECK failed: saved && ! e2.contains ("missing")
+    saved_as_pad1 = "missing not found (tried 0 locations)"
+    saved_as_pad3 = "ok found at /tmp/sd_tests_1796063281220_88502608/v023_prov/userdata/Monolith cache/06aaea0cf9b767197bb9703ef8348680/3.wav"
+    FAIL HostTestsV023.cpp:99 CHECK failed: layerOk (*r, 0) && layerDigest (*r, 0) == browsedDigest
+    collect_missing = "pad 1 layer 1: /tmp/sd_tests_1796063281220_88502608/v023_prov/userdata/Monolith cache/06aaea0cf9b767197bb9703ef8348680/2.wav | pad 2 layer 1: /tmp/sd_tests_1796063281220_88502608/v023_prov/userdata/Monolith cache/06aaea0cf9b767197bb9703ef8348680/2.wav | pad 3 layer 1: /tmp/sd_tests_1796063281220_88502608/v023_prov/userdata/Monolith cache/06aaea0cf9b767197bb9703ef8348680/3.wav"
+    FAIL HostTestsV023.cpp:106 CHECK failed: cr.missing.isEmpty()
+[ FAIL ] host.v023_v022_04_provenance_survives_browse_saves_presets_clipboard_and_portable_save_as (164 ms)
+[ RUN  ] ui.v023_v022_05_archive_damage_warning_is_accurate_and_in_the_badge
+    cached_copy_layer = "ok damaged inside the portable kit (playing the earlier verified copy)"
+    cached_copy_badge = "⚠ 0 problems - show | "
+    FAIL HostTestsV023.cpp:136 CHECK failed: badge.contains ("damaged inside the portable kit")
+    no_copy_layer = "missing not found (tried 1 locations) - could not be restored from its portable kit: samples/v023_dmg_snare.wav: CRC mismatch (damaged data) - not loaded; pad 2 layer 1: \"samples/v023_dmg_snare.wav\" is not in the monolith – missing - damaged inside the portable kit (playing the earlier verified copy)"
+    no_copy_badge = "⚠ 1 problem - show | 1 layer(s) with missing samples (Find missing)"
+    no_copy_report = "portable kit A.dudukitz: samples/v023_dmg_snare.wav: CRC mismatch (damaged data) - not loaded | portable kit A.dudukitz: pad 2 layer 1: \"samples/v023_dmg_snare.wav\" is not in the monolith – missing | pad 2 layer 1: its copy inside A.dudukitz is damaged - playing the earlier verified extracted copy; re-save the kit to repair it"
+    FAIL HostTestsV023.cpp:145 CHECK failed: st.contains ("silent") && ! st.contains ("playing")
+    FAIL HostTestsV023.cpp:146 CHECK failed: ! rep.contains ("playing the earlier")
+    FAIL HostTestsV023.cpp:147 CHECK failed: badge.contains ("damaged inside the portable kit")
+[ FAIL ] ui.v023_v022_05_archive_damage_warning_is_accurate_and_in_the_badge (81 ms)
+[ RUN  ] host.v023_v022_06_notification_order_is_deterministic_around_a_transaction
+    events = "inside transaction > capture waiting > notify level -9.00 > transaction returned"
+    lock_held_at_notification = 0
+    notified_value_not_in_kit = 0
+    captured_level = -9.0
+[  OK  ] host.v023_v022_06_notification_order_is_deterministic_around_a_transaction (160 ms)
+[ RUN  ] host.v023_v022_06_concurrent_transactions_automation_captures_and_audio_stay_consistent
+    captures = 268
+    mixed_captures = 0
+    audio_blocks = 188191
+    kit_param_notified_capture = "-19 / -19 / -19 / -19"
+[  OK  ] host.v023_v022_06_concurrent_transactions_automation_captures_and_audio_stay_consistent (1629 ms)
+
+4 cases, 2 failed (2.0 s)

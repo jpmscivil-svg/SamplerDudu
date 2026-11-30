@@ -15,7 +15,7 @@
 --
 -- Install: Actions > Show action list > New action > Load ReaScript..., pick this file. Select instrument tracks (or
 -- none = every track with Sampler Dudu) and run it.
-local M = { VERSION = "1.2" }
+local M = { VERSION = "1.3" }
 local R = reaper
 local TAG, ITAG = "P_EXT:SamplerDudu_out", "P_EXT:SamplerDudu_inst"
 
@@ -160,7 +160,7 @@ function M.plan(track, fx)
   local m, err = M.manifest(track, fx); if not m then p.error = err; return p end
   local guid = R.GetTrackGUID(track); p.instance, p.guid, p.outs = m.instance, guid, m.outs
   local key = m.instance .. "|" .. guid
-  local function act(kind, changesExisting, text, fn) p.actions[#p.actions + 1] = { kind = kind, changesExisting = changesExisting, text = text, fn = fn } end
+  local function act(kind, changesExisting, text, fn, prereq) p.actions[#p.actions + 1] = { kind = kind, changesExisting = changesExisting, text = text, fn = fn, prereq = prereq } end
   local function find(text) p.findings[#p.findings + 1] = text end
 
   local others = duduFx(track)
@@ -184,7 +184,7 @@ function M.plan(track, fx)
       if setNum(track, "I_NCHAN", need) then return true end
       state.blocked = string.format("the instrument track's channels could not be raised to %d", need)   -- outputs would carry nothing
       return false, state.blocked
-    end) end
+    end, true) end   -- v1.3 (GPT-V022-02): a prerequisite - if it is not approved, no output is created
   -- parent send must carry only the main pair once aux outputs exist, or aux audio is heard twice
   local mainNch = R.GetMediaTrackInfo_Value(track, "C_MAINSEND_NCH")   -- 0 = all channels
   if #m.outs > 0 and (mainNch == 0 or mainNch > 2) and R.GetMediaTrackInfo_Value(track, "B_MAINSEND") == 1 then
@@ -195,7 +195,8 @@ function M.plan(track, fx)
       end)
   end
   -- user pin remaps: report only. v1.1 (GPT-BETA-04): BOTH pins of every pair in use, both halves of the channel mask
-  p.verify = { ok = 0, mismatch = 0, created = 0, unused = 0, missing = 0, pins = 0, feedback = 0, userModified = 0 }
+  p.verify = { ok = 0, mismatch = 0, created = 0, unused = 0, missing = 0, pins = 0, feedback = 0, userModified = 0, duplicates = 0 }
+  p.verify.channelsShort = nch < need and 1 or 0
   for pin = 0, need - 1 do
     local lo, hi = R.TrackFX_GetPinMappings(track, fx, 1, pin); lo, hi = lo or 0, hi or 0
     local elo, ehi = pin_expected(pin)
@@ -212,7 +213,8 @@ function M.plan(track, fx)
     local k, ch = tag:match("^(.-|.-)|(%d+)$")
     if k == key then ch = tonumber(ch); if existing[ch] then dups[ch] = (dups[ch] or 1) + 1 else existing[ch] = tr end end
   end
-  for ch, n in pairs(dups) do find(string.format("Output ch %d has %d tagged tracks (a duplicated output track?) – the first is used, the others are left alone.", ch, n)) end
+  -- v1.3 (GPT-V022-02): a duplicated output track is never verified (it may carry the output a second time)
+  for ch, n in pairs(dups) do p.verify.duplicates = p.verify.duplicates + 1; find(string.format("Output ch %d has %d tagged tracks (a duplicated output track?) – left alone, NOT verified: remove the copy or its tag.", ch, n)) end
 
   -- v1.1 (GPT-BETA-14): output tracks must never be inside the instrument's own folder (their parent send would feed
   -- the instrument's folder again: feedback), and a track that is a folder parent of the instrument receives it twice.
@@ -365,6 +367,21 @@ function M.preview(p)
   return table.concat(L, "\n")
 end
 
+-- v1.3 (GPT-V022-02): final read-only inspection of the actual configuration of one instrument track. Returns the
+-- counts and whether every output in use is verified. It only reads (it builds a fresh plan and never runs its actions).
+function M.inspect(track)
+  local fxs = duduFx(track)
+  if #fxs == 0 then return { ok = 0, mismatch = 0, userModified = 0, pins = 0, feedback = 0, unused = 0, findings = 1, open = { "no Sampler Dudu on the track" } }, false end
+  local q = M.plan(track, fxs[1])
+  if q.error then return { ok = 0, mismatch = 0, userModified = 0, pins = 0, feedback = 0, unused = 0, findings = 1, open = { q.error } }, false end
+  local v = q.verify; local open = {}
+  for _, a in ipairs(q.actions) do if a.kind == "required" then open[#open + 1] = a.text end end
+  local good = #open == 0 and v.missing == 0 and v.mismatch == 0 and v.userModified == 0 and v.pins == 0 and v.feedback == 0
+    and v.duplicates == 0 and v.channelsShort == 0 and v.ok == #q.outs
+  return { ok = v.ok, mismatch = v.mismatch + v.duplicates, userModified = v.userModified, pins = v.pins, feedback = v.feedback,
+           unused = v.unused, findings = #q.findings, open = open }, good
+end
+
 -- approve(action) -> bool. Default: required actions only.
 function M.apply(p, approve)
   if p.error then return { error = p.error } end
@@ -377,16 +394,20 @@ function M.apply(p, approve)
       local ok, why = a.fn(state)
       if ok == false then failures[#failures + 1] = why or a.text
       else done = done + 1; if a.text:find("^Create track") then state.created = state.created + 1 end end
-    else skipped = skipped + 1; if a.text:find("^Create track") then createSkipped = createSkipped + 1 end end
+    else
+      skipped = skipped + 1; if a.text:find("^Create track") then createSkipped = createSkipped + 1 end
+      if a.prereq then state.blocked = state.blocked or ("not approved: " .. a.text) end
+    end
   end
   if depthSum() ~= depth0 then failures[#failures + 1] = string.format("the folder structure changed unexpectedly (folder depth total %d -> %d): check the folders around \"%s\"", depth0, depthSum(), name_of(p.track)) end
-  local v = p.verify
-  -- verified = every output in use is confirmed (existing ok + created now): no mismatch, user change, pin remap,
-  -- feedback or failure. The record is rewritten on every run, also when nothing was changed (GPT-V021-02).
-  local verified = v.mismatch == 0 and v.userModified == 0 and v.pins == 0 and v.feedback == 0 and #failures == 0 and v.ok + state.created == #p.outs
+  -- v1.3 (GPT-V022-02): verification is a final READ-ONLY inspection of what is actually in the project now (the same
+  -- reading the plan does: tags, channels, parent send, pins, folders, every send's channels/mode/MIDI/mute, duplicates),
+  -- never derived from what this run intended to do. It changes nothing.
+  local v, inspected = M.inspect(p.track)
+  local verified = inspected and #failures == 0
   local function makeRecord()
     return string.format('{"time":"%s","instance":"%s","verified":%s,"ok":%d,"mismatches":%d,"userModified":%d,"pinRemaps":%d,"feedback":%d,"created":%d,"failed":%d,"notCreated":%d,"unused":%d,"findings":%d,"script":"%s"}',
-      os.date("!%Y-%m-%dT%H:%M:%SZ"), p.instance, verified and "true" or "false", v.ok, v.mismatch, v.userModified, v.pins, v.feedback, state.created, #failures, createSkipped, v.unused, #p.findings, M.VERSION)
+      os.date("!%Y-%m-%dT%H:%M:%SZ"), p.instance, verified and "true" or "false", v.ok, v.mismatch, v.userModified, v.pins, v.feedback, state.created, #failures, createSkipped, v.unused, v.findings, M.VERSION)
   end
   local record = makeRecord()
   -- GPT-V021-01: the record write is checked too (read back); if it cannot be stored, the run is not verified and says so
@@ -397,7 +418,7 @@ function M.apply(p, approve)
     failures[#failures + 1] = "the verification record could not be stored in the project (the next run cannot compare with it)"
     verified = false; record = makeRecord()
   end
-  return { done = done, skipped = skipped, record = record, verified = verified, failed = #failures, failures = failures, created = state.created }
+  return { done = done, skipped = skipped, record = record, verified = verified, failed = #failures, failures = failures, created = state.created, open = v.open }
 end
 
 -- all plans in ONE undo step
@@ -419,30 +440,31 @@ function M.main()
   end
   local body = table.concat(text, "\n\n")
   R.ShowConsoleMsg("\n" .. body .. "\n")
-  -- v1.1 (GPT-BETA-02): "matches" only when every output in use is verified; problems left untouched are said so
-  local problems = 0
-  for _, p in ipairs(plans) do local v = p.verify or {}; problems = problems + (v.mismatch or 0) + (v.userModified or 0) + (v.pins or 0) + (v.feedback or 0) + (p.error and 1 or 0) end
-  local function recordOnly() M.applyAll(plans, function() return false end) end   -- refresh the verification records, change nothing
+  local T = "Sampler Dudu routing " .. M.VERSION
+  -- v1.3 (GPT-V022-01): every message about the result comes from the result itself (the final read-only inspection and
+  -- the stored record), also when nothing is changed or the user declines
+  local function report(res, intro)
+    local L, allOk = {}, true
+    for i, r in ipairs(res) do
+      if r.error then allOk = false; L[#L + 1] = "Not synced: " .. r.error
+      else
+        allOk = allOk and r.verified
+        L[#L + 1] = string.format("\"%s\": %d output track%s created, %d failed - routing %s", name_of(plans[i].track), r.created, r.created == 1 and "" or "s", r.failed, r.verified and "verified" or "NOT verified")
+        for _, f in ipairs(r.failures) do L[#L + 1] = "   FAILED: " .. f end
+        for _, o in ipairs(r.open or {}) do L[#L + 1] = "   still to do: " .. o end
+      end
+    end
+    local tail = allOk and "\n\nEverything matches." or "\n\nRouting NOT verified (see above and the notes). Run the script again after fixing the problems; it never deletes or overwrites your routing."
+    R.ShowMessageBox((intro and (intro .. "\n\n") or "") .. table.concat(L, "\n") .. tail, T, 0)
+  end
   if not anyRequired and not anyOptional then
-    recordOnly()
-    if problems > 0 then R.ShowMessageBox(body .. string.format("\n\nRouting NOT verified: %d problem%s found (see the notes above). Nothing was changed - these are left for you to fix.", problems, problems == 1 and "" or "s"), "Sampler Dudu routing " .. M.VERSION, 0)
-    else R.ShowMessageBox(body .. "\n\nEverything matches. Nothing was changed.", "Sampler Dudu routing " .. M.VERSION, 0) end
+    report(M.applyAll(plans, function() return false end), body .. "\n\nNothing to change.")
     return
   end
-  local applyReq = anyRequired and R.ShowMessageBox(body .. "\n\nApply the required actions listed above? (one undo step)", "Sampler Dudu routing " .. M.VERSION, 4) == 6
-  local applyOpt = anyOptional and R.ShowMessageBox("Also apply the optional \"(unused)\" label changes?", "Sampler Dudu routing " .. M.VERSION, 4) == 6
-  if not applyReq and not applyOpt then recordOnly(); return end
-  local res = M.applyAll(plans, function(a) return (a.kind == "required" and applyReq) or (a.kind == "optional" and applyOpt) end)
-  local L, allOk = {}, true
-  for i, r in ipairs(res) do
-    if r.error then allOk = false; L[#L + 1] = "Not synced: " .. r.error
-    else
-      allOk = allOk and r.verified
-      L[#L + 1] = string.format("\"%s\": %d output track%s created, %d failed - routing %s", name_of(plans[i].track), r.created, r.created == 1 and "" or "s", r.failed, r.verified and "verified" or "NOT verified")
-      for _, f in ipairs(r.failures) do L[#L + 1] = "   FAILED: " .. f end
-    end
-  end
-  R.ShowMessageBox(table.concat(L, "\n") .. (allOk and "" or "\n\nRun the script again after fixing the problems; it never deletes or overwrites your routing."), "Sampler Dudu routing " .. M.VERSION, 0)
+  local applyReq = anyRequired and R.ShowMessageBox(body .. "\n\nApply the required actions listed above? (one undo step)", T, 4) == 6
+  local applyOpt = anyOptional and R.ShowMessageBox("Also apply the optional \"(unused)\" label changes?", T, 4) == 6
+  if not applyReq and not applyOpt then report(M.applyAll(plans, function() return false end), "Nothing was changed."); return end
+  report(M.applyAll(plans, function(a) return (a.kind == "required" and applyReq) or (a.kind == "optional" and applyOpt) end))
 end
 
 if reaper and not SAMPLERDUDU_ROUTING_AS_MODULE then M.main() end

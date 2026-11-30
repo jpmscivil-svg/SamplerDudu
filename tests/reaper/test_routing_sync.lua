@@ -71,7 +71,9 @@ function Mock.new()
     local s = {}
     for _, t in ipairs(only or P.tracks) do
       local sends = {}
-      for _, x in ipairs(t.sends) do sends[#sends + 1] = string.format("%s:%s:%s:%s:%s:%s", x.dest.guid, x.I_SRCCHAN, x.I_DSTCHAN, x.I_SENDMODE, x.D_VOL, x.B_MUTE) end
+      for _, x in ipairs(t.sends) do sends[#sends + 1] = string.format("%s:%s:%s:%s:%s:%s:%s", x.dest.guid, x.I_SRCCHAN, x.I_DSTCHAN, x.I_SENDMODE, x.D_VOL, x.B_MUTE, tostring(x.I_MIDIFLAGS)) end
+      local ext = {}; for k, v in pairs(t.ext) do ext[#ext + 1] = k .. "=" .. tostring(v) end; table.sort(ext); sends[#sends + 1] = table.concat(ext, ",")
+      if t.fx[1] and t.fx[1].pins then for pin, m in pairs(t.fx[1].pins) do sends[#sends + 1] = "pin" .. pin .. "=" .. m[1] .. "/" .. (m[2] or 0) end end
       local vals = {}; for k, v in pairs(t.vals) do vals[#vals + 1] = k .. "=" .. tostring(v) end; table.sort(vals)
       local fx = {}; for _, f in ipairs(t.fx) do fx[#fx + 1] = f.name end
       s[t.guid] = t.name .. "|" .. table.concat(vals, ",") .. "|" .. table.concat(sends, ";") .. "|" .. table.concat(fx, ",")
@@ -273,7 +275,8 @@ test("RS11 main(): preview shown, answered No changes nothing; Yes applies", fun
   local P, inst = setup("kitA")
   P.answer = 7
   S.main()
-  check(#P.tracks == 3 and P.lastBox:find("Apply the required actions"), "No = nothing")
+  -- v1.3: after "No" the result is still reported (nothing changed, NOT verified)
+  check(#P.tracks == 3 and P.lastBox:find("Nothing was changed") and P.lastBox:find("NOT verified"), "No = nothing")
   P.answer = 6
   S.main()
   check(#P.tracks == 6)
@@ -461,6 +464,73 @@ test("RS19 GPT probe 4 (as designed in 1.2): a refused MIDI flag undoes that out
   local flags = {}; for _, x in ipairs(inst.sends) do flags[#flags + 1] = tostring(x.I_MIDIFLAGS) end
   print("   rerun: " .. r2.record .. "  MIDI flags of the sends: " .. table.concat(flags, ","))
   check(r2.verified and consistent(P, inst), "rerun")
+end)
+
+-- ------------------------------------------------------------------------------------------------ v0.2.2 (GPT corrective review)
+-- GPT-V022-02: verification is a final read-only inspection of the actual project. Every condition below is applied to
+-- a verified setup; a run that changes nothing must then (a) not verify, (b) change nothing at all, (c) store a record
+-- that says so. The untouched setup verifies, and the inspection itself never modifies anything.
+test("RS20 GPT-V022-02: final read-only inspection - every broken condition is caught, nothing is modified", function()
+  local function recordOf(P) for k, v in pairs(P.ext) do if k:find("verify_") then return v end end end
+  local conds = {
+    { "instrument channels reduced", function(P, inst) inst.vals.I_NCHAN = 2 end },
+    { "parent send carries all channels again", function(P, inst) inst.vals.C_MAINSEND_NCH = 0 end },
+    { "send muted", function(P, inst) inst.sends[1].B_MUTE = 1 end },
+    { "MIDI sent", function(P, inst) inst.sends[2].I_MIDIFLAGS = 0 end },
+    { "send mode", function(P, inst) inst.sends[3].I_SENDMODE = 0 end },
+    { "wrong source channels", function(P, inst) inst.sends[1].I_SRCCHAN = 7 end },
+    { "wrong destination channels", function(P, inst) inst.sends[1].I_DSTCHAN = 2 end },
+    { "second send to the same output", function(P, inst) local x = inst.sends[1]; inst.sends[#inst.sends + 1] = { dest = x.dest, I_SRCCHAN = x.I_SRCCHAN, I_DSTCHAN = 0, I_SENDMODE = 3, I_MIDIFLAGS = 31, D_VOL = 1, B_MUTE = 0 } end },
+    { "duplicated tagged output track with a live send", function(P, inst)
+        local x = inst.sends[1]; local d = P.addTrack("Copied"); d.ext.SamplerDudu_out = x.dest.ext.SamplerDudu_out
+        inst.sends[#inst.sends + 1] = { dest = d, I_SRCCHAN = x.I_SRCCHAN, I_DSTCHAN = 0, I_SENDMODE = 3, I_MIDIFLAGS = 31, D_VOL = 1, B_MUTE = 0 } end },
+    { "duplicated tagged output track without a send", function(P, inst) local d = P.addTrack("Copied"); d.ext.SamplerDudu_out = inst.sends[1].dest.ext.SamplerDudu_out end },
+    { "pin remap (right pin disconnected)", function(P, inst) inst.fx[1].pins = { [3] = { 0, 0 } } end },
+    { "send removed", function(P, inst) table.remove(inst.sends, 1) end },
+    { "output track lost its tag", function(P, inst) inst.sends[1].dest.ext.SamplerDudu_out = nil end },
+  }
+  local P0, i0 = setup("kitA"); S.applyAll({ planOne(P0, i0) })
+  check(S.inspect ~= nil, "no final inspection (M.inspect) in this script version")
+  if S.inspect then
+    local snap = P0.snapshot(); local v, good = S.inspect(i0)
+    check(good and v.ok == 3, "untouched setup must verify")
+    local same = true; for g, x in pairs(P0.snapshot()) do same = same and snap[g] == x end; check(same, "inspect modified the project")
+  end
+  for _, c in ipairs(conds) do
+    local P, inst = setup("kitA"); S.applyAll({ planOne(P, inst) })
+    check(recordOf(P):find('"verified":true') ~= nil, c[1] .. ": initial")
+    c[2](P, inst)
+    local before = P.snapshot()
+    local r = S.applyAll({ planOne(P, inst) }, function() return false end)[1]
+    local after = P.snapshot(); local unchanged = true
+    for g, x in pairs(before) do unchanged = unchanged and after[g] == x end
+    for g in pairs(after) do unchanged = unchanged and before[g] ~= nil end
+    check(not r.verified, c[1] .. ": verified " .. r.record)
+    check(recordOf(P):find('"verified":false') ~= nil, c[1] .. ": record " .. tostring(recordOf(P)))
+    check(unchanged, c[1] .. ": the verification run changed the project")
+    P.answer = 7; S.main()
+    check(not P.lastBox:find("Everything matches"), c[1] .. ": message " .. P.lastBox)
+  end
+end)
+
+-- GPT-V022-02 (creation side): a skipped prerequisite creates nothing; a send that REAPER creates muted is not verified
+test("RS21 GPT-V022-02: skipped prerequisite blocks creation; a newly created muted send is not verified", function()
+  local P, inst = setup("kitA")
+  local r = S.applyAll({ planOne(P, inst) }, function(a) return a.kind == "required" and not a.text:find("Instrument track channels") end)[1]
+  check(not r.verified and #inst.sends == 0 and #P.tracks == 3, "prerequisite skipped: " .. r.record)
+  local P2, i2 = setup("kitA"); local create = P2.api.CreateTrackSend
+  P2.api.CreateTrackSend = function(src, dst) local i = create(src, dst); src.sends[i + 1].B_MUTE = 1; return i end
+  local r2 = S.applyAll({ planOne(P2, i2) })[1]
+  check(not r2.verified and r2.record:find('"userModified":3') ~= nil, "created muted: " .. r2.record)
+end)
+
+-- GPT-V022-01: the final message always reflects the returned result (a refused record write is never "matches")
+test("RS22 GPT-V022-01: nothing to change + record refused -> NOT verified in the message", function()
+  local P, inst = setup("kitA"); S.applyAll({ planOne(P, inst) })
+  P.refuse["SetProjExtState:*"] = true; P.answer = 6; S.main()
+  check(not P.lastBox:find("Everything matches") and P.lastBox:find("NOT verified") and P.lastBox:find("record could not be stored"), P.lastBox)
+  P.refuse = {}; S.main()
+  check(P.lastBox:find("Everything matches") ~= nil, "after the refusal is gone: " .. P.lastBox)
 end)
 
 print(string.format("%d cases, %d failed", cases, failures))

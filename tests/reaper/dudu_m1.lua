@@ -28,7 +28,9 @@ local PROD = "VST3:Sampler Dudu (Dudu)"
 
 local function copyfile(a, b) local f = io.open(a, "rb"); local d = f:read("a"); f:close(); f = io.open(b, "wb"); f:write(d); f:close() end
 local function writefile(p, s) local f = io.open(p, "w"); f:write(s); f:close() end
-local function autoload(kitname) copyfile(M1 .. "\\kits\\" .. kitname .. ".dudukit", M1 .. "\\autoload.dudukit"); log("AUTOLOAD", kitname) end
+local function autoload(kitname) os.remove(M1 .. "\\autoload.dudukitz"); copyfile(M1 .. "\\kits\\" .. kitname .. ".dudukit", M1 .. "\\autoload.dudukit"); log("AUTOLOAD", kitname) end
+-- run 4: a portable kit (.dudukitz) instead (the .dudukit autoload file wins, so it is removed)
+local function autoloadZ(kitname) os.remove(M1 .. "\\autoload.dudukit"); copyfile(M1 .. "\\kits\\" .. kitname .. ".dudukitz", M1 .. "\\autoload.dudukitz"); log("AUTOLOADZ", kitname) end
 local function bench(sub) writefile(M1 .. "\\bench.txt", "sub=" .. sub .. "\n"); log("BENCH sub=" .. sub) end
 local function env_info()
   local _, mode = R.GetAudioDeviceInfo("MODE", ""); local _, bs = R.GetAudioDeviceInfo("BSIZE", ""); local _, sr = R.GetAudioDeviceInfo("SRATE", "")
@@ -491,6 +493,134 @@ function jobs.m1_driver()
     if sc[4] then R.TrackFX_Show(tr, fx, 2) end
     close_project()
   end
+  autoload("kitA")
+end
+
+
+-- ================================================================================================ run 4 (v0.2.3)
+-- Render stems of the given tracks (each track's own output) into renders\<prefix>_<track name>.wav
+local function render_stems(prefix, tracks, len)
+  R.Main_OnCommand(40297, 0)                                                     -- unselect all tracks
+  for _, tr in ipairs(tracks) do R.SetTrackSelected(tr, true) end
+  R.GetSetProjectInfo_String(0, "RENDER_FILE", WS .. "\\renders", true)
+  R.GetSetProjectInfo_String(0, "RENDER_PATTERN", prefix .. "_$track", true)
+  R.GetSetProjectInfo_String(0, "RENDER_FORMAT", "ZXZhdxgAAQ==", true)
+  R.GetSetProjectInfo(0, "RENDER_BOUNDSFLAG", 1, true); R.GetSetProjectInfo(0, "RENDER_SETTINGS", 3, true)   -- master mix + selected tracks (stems)
+  R.GetSetProjectInfo(0, "RENDER_SRATE", 48000, true); R.GetSetProjectInfo(0, "RENDER_CHANNELS", 2, true)
+  for _, tr in ipairs(tracks) do local _, n = R.GetSetMediaTrackInfo_String(tr, "P_NAME", "", false); os.remove(WS .. "\\renders\\" .. prefix .. "_" .. n .. ".wav") end
+  os.remove(WS .. "\\renders\\" .. prefix .. "_.wav")
+  local m = R.GetMasterTrack(0); R.SetMediaTrackInfo_Value(m, "B_MUTE", 0); R.SetMediaTrackInfo_Value(m, "D_VOL", 1)
+  R.Main_OnCommand(ACT.RENDER, 0); mute_master()
+  R.GetSetProjectInfo(0, "RENDER_SETTINGS", 0, true)
+  log("RENDER_STEMS", prefix, "tracks=" .. #tracks)
+end
+local function routing()
+  SAMPLERDUDU_ROUTING_AS_MODULE = true
+  local S = dofile(WS .. "\\beta\\SamplerDudu_RoutingSync.lua"); S.setApi(R); log("RS_VERSION", S.VERSION); return S
+end
+local function allTracks() local t = {}; for i = 0, R.CountTracks(0) - 1 do t[#t + 1] = R.GetTrack(0, i) end; return t end
+local function rec(S, p) local _, r = R.GetProjExtState(0, "SamplerDudu", "verify_" .. p.instance .. "_" .. p.guid); return r end
+
+-- r4_tones (T-RS02): kitTone = pad i plays a sine of 300 + 150*i Hz on output i (main + 16 auxes). The routing script
+-- 1.3 builds the output tracks; every track's stem and the master mix are rendered. Analysis: each output track holds
+-- exactly its pad's tone, the instrument track only pad 1's, and the master holds every tone once (no doubling).
+function jobs.r4_tones()
+  env_info(); autoload("kitTone"); bench(0); new_project(48000)
+  local S = routing()
+  local tr = add_track_fx("Tone kit", TEST, 2); wait(1.5)
+  local plans = S.planAll({ tr }); local r = S.applyAll(plans)[1]
+  log("R4_TONES applied verified=" .. tostring(r.verified), "created=" .. r.created, "failed=" .. r.failed, "record=" .. r.record)
+  for _, f in ipairs(r.failures) do log("R4_TONES failure", f) end
+  midi_item(tr, 3, function(t) for i = 0, 16 do note(t, 0.5, 2.0, 36 + i, 100) end end)
+  render_stems("r4_tone", allTracks(), 3)
+  save("r4_tones.rpp"); close_project()
+end
+
+-- r4_script: script 1.3 on the real REAPER API. Verified after apply and after an idempotent rerun; then real user
+-- changes made with REAPER's own functions - each must leave the routing untouched and NOT verified.
+function jobs.r4_script()
+  env_info(); autoload("kitBeta"); bench(0)
+  local S = routing()
+  local changes = {
+    { "none", function(tr) end },
+    { "send muted", function(tr) R.SetTrackSendInfo_Value(tr, 0, 0, "B_MUTE", 1) end },
+    { "MIDI sent", function(tr) R.SetTrackSendInfo_Value(tr, 0, 1, "I_MIDIFLAGS", 0) end },
+    { "send mode pre-fx", function(tr) R.SetTrackSendInfo_Value(tr, 0, 0, "I_SENDMODE", 1) end },
+    { "instrument channels reduced", function(tr) R.SetMediaTrackInfo_Value(tr, "I_NCHAN", 2) end },
+    { "parent send all channels", function(tr) R.SetMediaTrackInfo_Value(tr, "C_MAINSEND_NCH", 0) end },
+    { "output track duplicated (REAPER action)", function(tr) R.SetOnlyTrackSelected(R.GetTrack(0, 1)); R.Main_OnCommand(40062, 0) end },
+    { "send removed", function(tr) R.RemoveTrackSend(tr, 0, 0) end },
+    { "pin remap (right pin of out 2 off)", function(tr) R.TrackFX_SetPinMappings(tr, 0, 1, 3, 0, 0) end },
+  }
+  for _, c in ipairs(changes) do
+    new_project(48000)
+    local tr = add_track_fx("Beta kit", TEST, 2); wait(1.5)
+    local p = S.planAll({ tr })[1]; local r = S.applyAll({ p })[1]
+    local p2 = S.planAll({ tr })[1]; local r2 = S.applyAll({ p2 })[1]
+    log("R4_SCRIPT case=" .. c[1], "apply_verified=" .. tostring(r.verified), "rerun_actions=" .. #p2.actions, "rerun_verified=" .. tostring(r2.verified))
+    c[2](tr); wait(0.3)
+    local before = {}; for _, t in ipairs(allTracks()) do before[#before + 1] = R.GetTrackGUID(t) .. ":" .. R.GetTrackNumSends(t, 0) .. ":" .. R.GetMediaTrackInfo_Value(t, "I_NCHAN") end
+    local nb = R.CountTracks(0)
+    local p3 = S.planAll({ tr })[1]; local r3 = S.applyAll({ p3 }, function() return false end)[1]   -- verification only
+    local after = {}; for _, t in ipairs(allTracks()) do after[#after + 1] = R.GetTrackGUID(t) .. ":" .. R.GetTrackNumSends(t, 0) .. ":" .. R.GetMediaTrackInfo_Value(t, "I_NCHAN") end
+    log("R4_SCRIPT case=" .. c[1], "verify_only_verified=" .. tostring(r3.verified), "unchanged=" .. tostring(table.concat(before, ",") == table.concat(after, ",") and nb == R.CountTracks(0)),
+        "record=" .. tostring(rec(S, p3)))
+    for _, f in ipairs(p3.findings) do log("R4_SCRIPT finding", f) end
+    for _, o in ipairs(r3.open or {}) do log("R4_SCRIPT open", o) end
+    close_project()
+  end
+  -- folder-parent instrument (GPT-BETA-14): outputs after the folder, never inside it
+  new_project(48000)
+  local tr = add_track_fx("Folder parent kit", TEST, 2); wait(1.5)
+  local child = (function() R.InsertTrackAtIndex(1, true); return R.GetTrack(0, 1) end)()
+  R.SetMediaTrackInfo_Value(tr, "I_FOLDERDEPTH", 1); R.SetMediaTrackInfo_Value(child, "I_FOLDERDEPTH", -1)
+  local r = S.applyAll(S.planAll({ tr }))[1]
+  log("R4_SCRIPT folder_parent verified=" .. tostring(r.verified), "names=" .. trackNames())
+  for i = 0, R.CountTracks(0) - 1 do log("R4_SCRIPT folder_parent track", i, R.GetMediaTrackInfo_Value(R.GetTrack(0, i), "I_FOLDERDEPTH")) end
+  close_project()
+end
+
+-- r4_stop: "Stop all sounds" (test hook: MIDI ch 16 CC 119 = 127) with every output in use, buses and chains (kitTone +
+-- kitBeta). Analysis: every stem and the master are silent from 2.0 s + one block + 5 ms.
+function jobs.r4_stop()
+  env_info(); bench(0)
+  for _, k in ipairs({ "kitTone", "kitBeta" }) do
+    autoload(k); new_project(48000)
+    local S = routing()
+    local tr = add_track_fx("Stop " .. k, TEST, 2); wait(1.5)
+    S.applyAll(S.planAll({ tr }))
+    midi_item(tr, 4, function(t)
+      for i = 0, 16 do note(t, 0.5, 3.0, 36 + i, 110) end
+      R.MIDI_InsertCC(t, false, false, ppq(t, 2.0), 0xB0, 15, 119, 127)          -- channel 16 (0-based 15)
+    end)
+    render_stems("r4_stop_" .. k, allTracks(), 4)
+    close_project()
+  end
+end
+
+-- r4_recall: project recall of a portable kit, also after the monolith cache was cleared (provenance inside REAPER),
+-- with automated level/pan/macro. Analysis: renders before/after are identical (null test).
+function jobs.r4_recall()
+  env_info(); bench(0); autoloadZ("kitBetaZ"); new_project(48000)
+  local tr, fx = add_track_fx("Recall", TEST, 34); wait(2.0)
+  local function env(name, pts)
+    local i = param_by_name(tr, fx, name); if not i then log("R4_RECALL no param", name); return end
+    local e = R.GetFXEnvelope(tr, fx, i, true)
+    for _, pt in ipairs(pts) do R.InsertEnvelopePoint(e, pt[1], pt[2], 0, 0, false, true) end
+    R.Envelope_SortPoints(e); log("R4_RECALL envelope", name, #pts)
+  end
+  env("Pad 1 Level", { { 0, 0.9 }, { 2, 0.5 }, { 4, 0.95 } })
+  env("Pad 3 Pan", { { 0, 0.0 }, { 4, 1.0 } })
+  env("Macro 1", { { 0, 0.1 }, { 4, 0.9 } })
+  midi_item(tr, 5, function(t) for k = 0, 39 do note(t, 0.1 + k * 0.12, 0.1, 36 + k % 8, 100) end end)
+  render("r4_recall_before", 48000)
+  render("r4_recall_before_again", 48000)                                         -- automation is deterministic
+  local p = save("r4_recall.rpp"); close_project()
+  os.remove(M1 .. "\\autoload.dudukitz"); autoload("kitB")                        -- a fresh instance would load kitB
+  R.Main_openProject("noprompt:" .. p); wait(2.5); render("r4_recall_after", 48000); close_project()
+  os.execute('rmdir /s /q "' .. M1 .. '\\userdata\\Monolith cache"')               -- isolated test folder only
+  log("R4_RECALL cache cleared exists=" .. tostring(R.file_exists(M1 .. "\\userdata\\Monolith cache\\.") ))
+  R.Main_openProject("noprompt:" .. p); wait(3.0); render("r4_recall_after_cache_cleared", 48000); close_project()
   autoload("kitA")
 end
 
