@@ -65,6 +65,7 @@ jobs:
           - { san: "address;undefined", tag: asan-ubsan, filter: "" }
           - { san: "thread", tag: tsan, filter: "lifetime" }
           - { san: "thread", tag: tsan-v011, filter: "v011" }
+          - { san: "thread", tag: tsan-soak, filter: "soak" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
