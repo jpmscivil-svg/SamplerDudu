@@ -378,6 +378,81 @@ function jobs.m1_loop2()
   wait(2.5); close_project()
 end
 
+-- ================================================================================================ beta (run 3)
+-- b_script: the companion script 1.0 against the REAL REAPER API (its offline tests use a mock). The script is loaded
+-- as a module from the workspace copy; every decision it takes is logged.
+local function trackNames() local t = {}; for i = 0, R.CountTracks(0) - 1 do local _, n = R.GetSetMediaTrackInfo_String(R.GetTrack(0, i), "P_NAME", "", false); t[#t + 1] = n end; return table.concat(t, " | ") end
+function jobs.b_script()
+  env_info(); autoload("kitBeta"); bench(0); new_project(48000)
+  SAMPLERDUDU_ROUTING_AS_MODULE = true
+  local S = dofile(WS .. "\\beta\\SamplerDudu_RoutingSync.lua"); S.setApi(R)
+  local tr = add_track_fx("Beta kit", TEST, 2); wait(1.5)
+  local plans = S.planAll({ tr })
+  log("RS_PLAN", #plans, plans[1] and (plans[1].error or ("outs=" .. #plans[1].outs .. " actions=" .. #plans[1].actions)) or "none")
+  for line in (S.preview(plans[1]) .. "\n"):gmatch("(.-)\n") do log("RS_PREVIEW", line) end
+  local nBefore = R.CountTracks(0)
+  S.applyAll(plans)
+  log("RS_APPLIED tracks=" .. R.CountTracks(0), "nchan=" .. R.GetMediaTrackInfo_Value(tr, "I_NCHAN"), "mainsendNch=" .. R.GetMediaTrackInfo_Value(tr, "C_MAINSEND_NCH"), "names=" .. trackNames())
+  for s = 0, R.GetTrackNumSends(tr, 0) - 1 do
+    local d = R.GetTrackSendInfo_Value(tr, 0, s, "P_DESTTRACK"); local _, dn = R.GetSetMediaTrackInfo_String(d, "P_NAME", "", false)
+    log("RS_SEND", s, "src=" .. R.GetTrackSendInfo_Value(tr, 0, s, "I_SRCCHAN"), "dst=" .. R.GetTrackSendInfo_Value(tr, 0, s, "I_DSTCHAN"), "mode=" .. R.GetTrackSendInfo_Value(tr, 0, s, "I_SENDMODE"), "to=" .. dn)
+  end
+  R.Main_OnCommand(40029, 0); wait(0.3); log("RS_UNDO tracks=" .. R.CountTracks(0), "expect=" .. nBefore, "names=" .. trackNames())
+  R.Main_OnCommand(40030, 0); wait(0.3); log("RS_REDO tracks=" .. R.CountTracks(0), "names=" .. trackNames())
+  local p2 = S.planAll({ tr })[1]; log("RS_SECOND_RUN actions=" .. #p2.actions, "ok=" .. p2.verify.ok, "mismatch=" .. p2.verify.mismatch)
+  -- user changes: rename an output track, change a send volume: must be reported, never changed back
+  local out1 = R.GetTrack(0, 1); R.GetSetMediaTrackInfo_String(out1, "P_NAME", "MY KICKS", true); R.SetTrackSendInfo_Value(tr, 0, 0, "D_VOL", 0.5)
+  local p3 = S.planAll({ tr })[1]; S.applyAll({ p3 })
+  local _, n1 = R.GetSetMediaTrackInfo_String(out1, "P_NAME", "", false)
+  log("RS_USER_CHANGES actions=" .. #p3.actions, "nameAfter=" .. n1, "sendVol=" .. R.GetTrackSendInfo_Value(tr, 0, 0, "D_VOL"), "findings=" .. #p3.findings)
+  for _, f in ipairs(p3.findings) do log("RS_FINDING", f) end
+  -- copied instrument track (REAPER's own Duplicate tracks)
+  R.SetOnlyTrackSelected(tr); R.Main_OnCommand(40062, 0); wait(1.0)
+  local copy = R.GetSelectedTrack(0, 0)
+  local pc = S.planAll({ copy })[1]
+  log("RS_COPY sameTrack=" .. tostring(copy == tr), "actions=" .. #pc.actions)
+  for _, f in ipairs(pc.findings) do log("RS_COPY_FINDING", f) end
+  S.applyAll({ pc }); log("RS_COPY_APPLIED tracks=" .. R.CountTracks(0), "names=" .. trackNames())
+  local _, rec = R.GetProjExtState(0, "SamplerDudu", "verify_" .. plans[1].instance .. "_" .. plans[1].guid); log("RS_RECORD", rec)
+  midi_item(tr, 6, function(t) for k = 0, 23 do note(t, 0.2 + k * 0.24, 0.1, 36 + k % 8, 100) end end)
+  render("b_script_mix", 48000)
+  save("b_script.rpp"); wait(1.0); close_project()
+end
+
+-- b_state: schema v2 state through a saved project: buses, chains, filter, macro + automated cutoff/macro values
+function jobs.b_state()
+  env_info(); autoload("kitBeta"); bench(0); new_project(48000)
+  local tr, fx = add_track_fx("Beta state", TEST, 34); wait(1.5)
+  local pc, pm = param_by_name(tr, fx, "Pad 6 Cutoff"), param_by_name(tr, fx, "Macro 1")
+  log("B_STATE params numParams=" .. R.TrackFX_GetNumParams(tr, fx), "cutoffIdx=" .. tostring(pc), "macroIdx=" .. tostring(pm))
+  if pc then R.TrackFX_SetParamNormalized(tr, fx, pc, 0.4) end
+  if pm then R.TrackFX_SetParamNormalized(tr, fx, pm, 0.7) end
+  midi_item(tr, 8, function(t) for k = 0, 31 do note(t, 0.1 + k * 0.24, 0.2, 36 + k % 8, 90) end end)
+  render("b_state_before", 48000)
+  local p = save("b_state.rpp"); close_project()
+  autoload("kitB")                      -- a fresh instance would load kitB: the saved state must win
+  R.Main_openProject("noprompt:" .. p); wait(1.5)
+  local tr2 = R.GetTrack(0, 0)
+  log("B_STATE reopened cutoff=" .. string.format("%.4f", pc and R.TrackFX_GetParamNormalized(tr2, 0, pc) or -1), "macro=" .. string.format("%.4f", pm and R.TrackFX_GetParamNormalized(tr2, 0, pm) or -1))
+  render("b_state_after", 48000)
+  close_project(); autoload("kitA")
+end
+
+-- b_cc: does REAPER deliver CC 120 (all sound off) / CC 123 (all notes off) to the VST3 (JUCE CC emulation off)?
+-- Rendered: a long one-shot then CC120 at 2.0 s on ch 1; a gate pad held then CC123 at 5.0 s. Analysis reads the levels.
+function jobs.b_cc()
+  env_info(); autoload("kitT"); bench(0); new_project(48000)
+  local tr = add_track_fx("cc", TEST, 2); wait(1.0)
+  midi_item(tr, 8, function(t)
+    note(t, 1.0, 3.0, 36, 110)                                                        -- sus60 one-shot (long)
+    R.MIDI_InsertCC(t, false, false, ppq(t, 2.0), 0xB0, 0, 120, 0)                   -- all sound off
+    note(t, 4.0, 3.0, 36, 110)
+    R.MIDI_InsertCC(t, false, false, ppq(t, 5.0), 0xB0, 0, 123, 0)                   -- all notes off (one-shot keeps ringing)
+  end)
+  render("b_cc", 48000)
+  close_project()
+end
+
 function jobs.none() log("no job") end
 
 local function finish()

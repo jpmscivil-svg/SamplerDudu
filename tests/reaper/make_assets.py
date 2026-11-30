@@ -41,4 +41,13 @@ kit("kitPdraft", [pad(i, "long%02d" % i, ["long%02d.wav" % i], polyLimit=4) for 
 kit("kitF", [pad(i, "long%02d" % (i % 32), ["long%02d.wav" % (i % 32)], polyLimit=1, note=i) for i in range(64)], maxVoices=128, layout=64)
 kit("kitT", [pad(0, "sus60", ["sus60.wav"], velSens=0), pad(1, "cymbal", ["cym.wav"]),
              pad(2, "rr", ["sel%d.wav" % i for i in range(3)], layerMode="roundRobin", velSens=0, polyLimit=16)])
+# beta (schema v2): outputs, a bus with processing, master limiter, voice filter, a macro – for run 3 (b_script, b_state)
+kb = [pad(i, n, [n + ".wav"]) for i, n in enumerate(names[:8])]
+kb[0]["output"] = 1; kb[1]["output"] = 1; kb[4]["output"] = 2
+kb[2]["bus"] = 0; kb[3]["bus"] = 0; kb[5]["filter"] = {"type": "lp", "cutoffHz": 1200.0, "resonance": 0.3}
+kit("kitBeta", kb, schemaVersion=2,
+    buses=[{"index": 0, "name": "Toms", "colour": "ff9bc53d", "output": 3, "levelDb": -2.0, "pan": 0.0,
+            "fx": [{"type": "comp", "enabled": True, "params": {"threshDb": -20.0, "ratio": 4.0}}]}],
+    masterFx=[{"type": "limiter", "enabled": True, "params": {"ceilingDb": -1.0}}],
+    macros=[{"index": 0, "name": "Tone", "targets": [{"path": "pad.5.cutoff", "min": 200.0, "max": 8000.0}]}])
 print("assets in", M1, sum(len(f) for _, _, f in os.walk(M1)), "files")
