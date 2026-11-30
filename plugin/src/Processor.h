@@ -5,6 +5,7 @@
 #include "Stats.h"
 #include "sd/Engine.h"
 #include "sd/Presets.h"
+#include "sd/Render.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <map>
@@ -58,6 +59,8 @@ public:
     sd::Kit getKit() const;                                             // copy
     std::vector<std::vector<LayerState>> getLayerStates() const;
     std::shared_ptr<const sd::SampleData> getLayerData (int pad, int layer) const;   // for the waveform view
+    // WS-F: one hit of the pad (with its own chain, without bus/master processing) into a NEW file; any thread
+    sd::RenderPadResult renderPadToNewFile (int pad, const juce::File& target, int velocity) const;
     sd::LoadReport getLastReport() const;
     juce::File getKitFile() const { return kitFile; }
     juce::String getInstanceId() const { return instanceId; }

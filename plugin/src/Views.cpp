@@ -29,13 +29,23 @@ float decay (float shown, float peak) { return std::max (peak, shown * 0.82f); }
 RoutingView::RoutingView (Editor& e) : ed (e)
 {
     setOpaque (true);
-    for (auto* b : { &bCables, &bMatrix, &bAddBus, &bSelAll, &bSelNone }) addAndMakeVisible (*b);
+    for (auto* b : { &bCables, &bMatrix, &bAddBus, &bSelAll, &bSelNone, &bChecks }) addAndMakeVisible (*b);
     bCables.setClickingTogglesState (false); bMatrix.setClickingTogglesState (false);
     bCables.onClick = [this] { matrix = false; repaint(); resized(); };
     bMatrix.onClick = [this] { matrix = true; repaint(); resized(); };
     bAddBus.onClick = [this] { addBus(); };
     bSelAll.onClick = [this] { selection.clear(); for (int p : pads) selection.insert (p); repaint(); };
     bSelNone.onClick = [this] { selection.clear(); repaint(); };
+    bChecks.onClick = [this]
+    {
+        const auto c = checks();
+        juce::PopupMenu m;
+        m.addSectionHeader (c.isEmpty() ? "No problems found" : juce::String (c.size()) + " check" + (c.size() == 1 ? "" : "s") + " (nothing is changed from here)");
+        for (auto& line : c) m.addItem (line, false, false, nullptr);
+        m.addSeparator();
+        m.addItem ("DAW routing: unknown - verify in REAPER with the companion script", false, false, nullptr);
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&bChecks));
+    };
     addAndMakeVisible (status);
     status.setColour (juce::Label::textColourId, Theme::dim());
     status.setFont (juce::Font (juce::FontOptions (11.0f)));
@@ -60,6 +70,9 @@ void RoutingView::refresh()
                     + (w.isEmpty() ? juce::String() : "   " + juce::String (w.size()) + " warning" + (w.size() == 1 ? "" : "s") + ": " + w[0]),
                     juce::dontSendNotification);
     status.setColour (juce::Label::textColourId, w.isEmpty() ? Theme::dim() : Theme::warn());
+    const int nc = checks().size();
+    bChecks.setButtonText (nc == 0 ? juce::String ("Checks") : "Checks (" + juce::String (nc) + ")");
+    bChecks.setColour (juce::TextButton::textColourOffId, nc == 0 ? Theme::text() : Theme::warn());
     repaint();
 }
 
@@ -77,6 +90,39 @@ juce::StringArray RoutingView::warnings() const
     return w;
 }
 
+juce::StringArray RoutingView::checks() const
+{
+    auto c = warnings();
+    const auto& k = ed.kit;
+    for (int b = 0; b < kMaxBuses; ++b)
+    {
+        const auto& bu = k.buses[(size_t) b];
+        if (! bu.used) continue;
+        int n = 0; for (int p = 0; p < kV1Pads; ++p) if (k.pads[(size_t) p].used && k.pads[(size_t) p].bus == b) ++n;
+        const auto name = bu.name.isNotEmpty() ? bu.name : "Bus " + juce::String (b + 1);
+        if (n == 0) c.add ("bus " + name + " has no pads");
+        else if (bu.mute) c.add ("bus " + name + " is muted: " + juce::String (n) + " pad(s) silent");
+    }
+    const auto states = ed.proc.getLayerStates();
+    int missing = 0, changed = 0;
+    for (int p = 0; p < kV1Pads; ++p)
+    {
+        const auto& pd = k.pads[(size_t) p];
+        if (! pd.used || pd.layers.empty()) continue;
+        if (pd.notes.empty()) c.add ("pad " + juce::String (p + 1) + " " + pd.name + " has samples but no MIDI note");
+        if (ed.padExceedsValidatedRatio (p)) c.add ("pad " + juce::String (p + 1) + " " + pd.name + ": pitch above the validated SRC range (SRC>4) - may alias");
+        if ((size_t) p < states.size())
+            for (auto& st : states[(size_t) p])
+            {
+                if (st.status == SampleStatus::Missing) ++missing;
+                else if (st.status != SampleStatus::Ok) ++changed;
+            }
+    }
+    if (missing > 0) c.add (juce::String (missing) + " layer(s) with missing samples (Find missing)");
+    if (changed > 0) c.add (juce::String (changed) + " layer(s) changed on disk or unreadable (Accept audio / Locate)");
+    return c;
+}
+
 void RoutingView::resized()
 {
     auto r = getLocalBounds().reduced (12, 8);
@@ -85,7 +131,8 @@ void RoutingView::resized()
     bMatrix.setBounds (top.removeFromLeft (70)); top.removeFromLeft (12);
     bAddBus.setBounds (top.removeFromLeft (60)); top.removeFromLeft (12);
     bSelAll.setBounds (top.removeFromLeft (80)); top.removeFromLeft (4);
-    bSelNone.setBounds (top.removeFromLeft (110)); top.removeFromLeft (12);
+    bSelNone.setBounds (top.removeFromLeft (110)); top.removeFromLeft (4);
+    bChecks.setBounds (top.removeFromLeft (70)); top.removeFromLeft (12);
     status.setBounds (top);
     r.removeFromTop (24);   // room for the column captions
     matrixArea = r;

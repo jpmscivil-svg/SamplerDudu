@@ -483,6 +483,15 @@ std::shared_ptr<const SampleData> Processor::getLayerData (int pad, int layer) c
     if (pad < 0 || pad >= (int) data.size() || layer < 0 || layer >= (int) data[(size_t) pad].size()) return {};
     return data[(size_t) pad][(size_t) layer];
 }
+sd::RenderPadResult Processor::renderPadToNewFile (int pad, const juce::File& target, int velocity) const
+{
+    Kit k; std::vector<std::vector<std::shared_ptr<const SampleData>>> d;
+    { const juce::ScopedLock sl (lock); k = kit; d = data; }
+    paramsToKit (k);                                   // level/pan/tune/cutoff/macros as the host parameters hold them
+    sd::RenderPadOptions o; o.velocity = velocity;
+    const double sr = getSampleRate(); if (sr >= 8000) o.sampleRate = sr;
+    return sd::renderPadToNewFile (k, pad, d, target, o);
+}
 LoadReport Processor::getLastReport() const { const juce::ScopedLock sl (lock); return lastReport; }
 
 void Processor::editKit (const std::function<void (Kit&)>& change)

@@ -939,6 +939,40 @@ TEST (ui, beta_routing_view_batch_routing_buses_and_warnings)   // T-UI-R01..R05
     CHECK (rv.addBus() == -1);   // 8 buses max
 }
 
+TEST (ui, beta_checks_panel_and_render_pad_to_new_file)   // T-UI-R06, T-REN-06
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto p = makeProc();
+    p->prepareToPlay (48000, 512);
+    auto smp = sdt::writeWav ("ui_chk.wav", { sdt::noiseBurst (9600, 61) }, 48000, 24);
+    const auto srcHash = sd::fileSha256 (smp);
+    p->assignFiles ({ smp.getFullPathName(), smp.getFullPathName() }, 0, false); CHECK (p->waitForLoads (10000));
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
+    auto* e = dynamic_cast<sdp::Editor*> (ed.get());
+    e->showView (1); e->refreshForShots();
+    auto& rv = e->routingView();
+    CHECK (rv.checks().isEmpty());
+    const int b = rv.addBus(); CHECK (p->waitForLoads (5000)); e->refreshForShots();
+    CHECK (rv.checks().size() == 1 && rv.checks()[0].contains ("has no pads"));
+    rv.routePadsTo ({ 0 }, b, -1); CHECK (p->waitForLoads (5000));
+    p->editKit ([b] (sd::Kit& k) { k.buses[(size_t) b].mute = true; k.pads[1].notes.clear(); }); CHECK (p->waitForLoads (5000)); e->refreshForShots();
+    const auto c = rv.checks();
+    sdt::note ("checks", c.joinIntoString (" | "));
+    CHECK (c.size() == 2 && c.joinIntoString ("|").contains ("is muted: 1 pad(s) silent") && c.joinIntoString ("|").contains ("no MIDI note"));
+
+    // render pad 1 to a new file: exists afterwards, sources untouched, a second render to the same name is refused
+    auto out = sdt::tempDir().getChildFile ("ui_render").getChildFile ("pad1.wav"); out.getParentDirectory().deleteRecursively();
+    auto r0 = p->renderPadToNewFile (0, out.getSiblingFile ("pad1_0dB.wav"), 100);
+    auto* lv = p->params().getParameter (sdp::padParamId (0, "level")); lv->setValueNotifyingHost (lv->convertTo0to1 (-6.0f));
+    auto r = p->renderPadToNewFile (0, out, 100);
+    CHECK (r0.ok && r.ok && out.existsAsFile() && r.frames > 9000);
+    sdt::note ("render_peaks_db", juce::String (juce::Decibels::gainToDecibels (r0.peak), 2) + " / " + juce::String (juce::Decibels::gainToDecibels (r.peak), 2));
+    CHECK (std::abs (juce::Decibels::gainToDecibels (r.peak) - juce::Decibels::gainToDecibels (r0.peak) + 6.0f) < 0.1f);   // level parameter applied
+    CHECK (! p->renderPadToNewFile (0, out, 100).ok);
+    CHECK (sd::fileSha256 (smp) == srcHash);
+    CHECK (! p->renderPadToNewFile (40, out.getSiblingFile ("empty.wav"), 100).ok && ! out.getSiblingFile ("empty.wav").exists());
+}
+
 TEST (ui, beta_fx_panel_edits_chains_and_mixer_meters_only_while_open)   // T-UI-F01..F03, T-UI-M01
 {
     juce::ScopedJuceInitialiser_GUI gui;

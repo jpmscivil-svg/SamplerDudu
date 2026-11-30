@@ -94,5 +94,21 @@
     "replace": "",
     "filter": "presets",
     "why": "pad presets keep the target's routing unless asked"
+  },
+  {
+    "id": "M13",
+    "file": "core/src/Render.cpp",
+    "find": "p.bus = -1; p.output = 0;",
+    "replace": "p.output = 0;",
+    "filter": "render",
+    "why": "a pad render excludes bus processing and always reaches the main output"
+  },
+  {
+    "id": "M14",
+    "file": "core/src/Render.cpp",
+    "find": "if (target.exists()) { r.error = \"a file with this name exists",
+    "replace": "if (false) { r.error = \"a file with this name exists",
+    "filter": "render",
+    "why": "render never overwrites an existing file"
   }
 ]

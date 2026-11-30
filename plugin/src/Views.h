@@ -30,11 +30,13 @@ public:
     int addBus();                         // first unused bus, or -1
     void removeBus (int bus);             // its pads go straight to the bus's output
     juce::StringArray warnings() const;   // disabled-output and other routing problems shown in the view
+    juce::StringArray checks() const;     // checks panel: warnings() + kit checks (muted/empty buses, unmapped pads,
+                                          // missing/changed samples, SRC>4). Read-only list; nothing is changed.
     static juce::String outputName (int o);
 
 private:
     Editor& ed;
-    juce::TextButton bCables { "Cables" }, bMatrix { "Matrix" }, bAddBus { "+ Bus" }, bSelAll { "Select all" }, bSelNone { "Clear selection" };
+    juce::TextButton bCables { "Cables" }, bMatrix { "Matrix" }, bAddBus { "+ Bus" }, bSelAll { "Select all" }, bSelNone { "Clear selection" }, bChecks { "Checks" };
     juce::Label status;
     std::vector<int> pads;                // used pads shown (index order)
     juce::Rectangle<int> padCol, busCol, outCol, matrixArea;

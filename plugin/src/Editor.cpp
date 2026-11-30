@@ -409,6 +409,8 @@ void Waveform::menu()
     m.addSeparator();
     m.addItem (4, "Reset start/end"); m.addItem (5, "Reset fades");
     m.addItem (6, "Reverse", true, l.reverse);
+    m.addSeparator();
+    m.addItem (7, "Render pad to a new WAV file...");
     juce::Component::SafePointer<Waveform> safe (this);
     m.showMenuAsync (juce::PopupMenu::Options(), [safe] (int r)
     {
@@ -423,6 +425,34 @@ void Waveform::menu()
         else if (r == 4) e.editLayer ([] (Layer& x) { x.start = 0; x.end = -1; });
         else if (r == 5) e.editLayer ([] (Layer& x) { x.fadeInMs = 0; x.fadeOutMs = 0; });
         else if (r == 6) e.editLayer ([] (Layer& x) { x.reverse = ! x.reverse; });
+        else if (r == 7) e.renderSelectedPadToFile();
+    });
+}
+
+void Editor::renderSelectedPadToFile()
+{
+    const int pad = selectedPad;
+    const auto& pd = kit.pads[(size_t) pad];
+    const auto kf = proc.getKitFile();
+    auto dir = kf.existsAsFile() ? kf.getParentDirectory() : juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
+    auto name = juce::File::createLegalFileName ((pd.name.isNotEmpty() ? pd.name : "Pad " + juce::String (pad + 1)) + " render.wav");
+    chooser = std::make_unique<juce::FileChooser> ("Render pad to a NEW file (existing files are never overwritten)", dir.getChildFile (name).getNonexistentSibling(), "*.wav");
+    juce::Component::SafePointer<Editor> safe (this);
+    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles, [safe, pad] (const juce::FileChooser& fc)
+    {
+        if (safe == nullptr) return;
+        auto f = fc.getResult(); if (f == juce::File()) return;
+        if (! f.hasFileExtension ("wav")) f = f.withFileExtension ("wav");
+        // synchronous on the message thread: bounded (30 s of audio, offline engine) and nothing outlives the processor
+        juce::MouseCursor::showWaitCursor();
+        const auto r = safe->proc.renderPadToNewFile (pad, f, 100);
+        juce::MouseCursor::hideWaitCursor();
+        const double sr = safe->proc.getSampleRate() >= 8000 ? safe->proc.getSampleRate() : 48000.0;
+        const auto msg = r.ok ? f.getFullPathName() + "\n" + juce::String ((double) r.frames / sr, 2) + " s, peak "
+                                  + juce::String (juce::Decibels::gainToDecibels (r.peak), 1) + " dBFS" + (r.hitLengthLimit ? " (stopped at the 30 s limit)" : "")
+                              : r.error;
+        juce::AlertWindow::showMessageBoxAsync (r.ok ? juce::MessageBoxIconType::InfoIcon : juce::MessageBoxIconType::WarningIcon,
+                                                r.ok ? "Pad rendered (velocity 100, pad chain, no bus/master processing)" : "Render not written", msg, {}, safe.getComponent());
     });
 }
 

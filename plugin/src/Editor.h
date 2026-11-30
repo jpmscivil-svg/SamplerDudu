@@ -31,7 +31,7 @@ public:
     void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool over, bool down) override;
     void drawComboBox (juce::Graphics&, int w, int h, bool down, int bx, int by, int bw, int bh, juce::ComboBox&) override;
     juce::Font getComboBoxFont (juce::ComboBox&) override { return juce::Font (juce::FontOptions (13.0f)); }
-    juce::Font getTextButtonFont (juce::TextButton&, int) override { return juce::Font (juce::FontOptions (13.0f, juce::Font::bold)); }
+    juce::Font getTextButtonFont (juce::TextButton& b, int) override { return juce::Font (juce::FontOptions (b.getWidth() < 30 ? 10.0f : 13.0f, juce::Font::bold)); }   // BETA-G-03: narrow M/S buttons
     juce::Font getLabelFont (juce::Label&) override { return juce::Font (juce::FontOptions (13.0f)); }
 };
 
@@ -109,6 +109,7 @@ public:
     void selectLayer (int l);
     void edit (const std::function<void (sd::Pad&)>& f);
     void editLayer (const std::function<void (sd::Layer&)>& f);
+    void renderSelectedPadToFile();                 // WS-F: one hit into a new WAV (never overwrites)
     int padStatus (int pad) const;                 // 0 ok/empty, 1 changed/unverified, 2 missing/unreadable
     static juce::String noteName (int n);
     void refreshForShots() { refreshFromProcessor(); }
