@@ -27,7 +27,7 @@ function Mock.new()
   api.CountSelectedTracks = function() return #P.selected end
   api.GetSelectedTrack = function(_, i) return P.selected[i + 1] end
   api.GetTrackGUID = function(t) return t.guid end
-  api.InsertTrackAtIndex = function(i) local t = P.addTrack(""); table.remove(P.tracks); table.insert(P.tracks, i + 1, t) end
+  api.InsertTrackAtIndex = function(i) if P.failInsert then return end; local t = P.addTrack(""); table.remove(P.tracks); table.insert(P.tracks, i + 1, t) end
   api.GetMediaTrackInfo_Value = function(t, k) if k == "IP_TRACKNUMBER" then return trackIndex(t) end; return t.vals[k] or 0 end
   api.SetMediaTrackInfo_Value = function(t, k, v) assert(P.undoDepth > 0, "change outside an undo block: " .. k); t.vals[k] = v; return true end
   api.GetSetMediaTrackInfo_String = function(t, k, v, set)
@@ -40,11 +40,16 @@ function Mock.new()
   api.TrackFX_GetCount = function(t) return #t.fx end
   api.TrackFX_GetFXName = function(t, i) return true, t.fx[i + 1].name end
   api.TrackFX_GetNamedConfigParm = function(t, i, k) assert(k == "vst_chunk"); local c = t.fx[i + 1].chunk; return c ~= nil, c end
-  api.TrackFX_GetPinMappings = function(t, i, isOut, pin) local m = t.fx[i + 1].pins; if m and m[pin] then return m[pin] end; return 1 << pin end
+  -- real API: returns (low32, high32) channel bitmasks of the pin (v0.2.1: the mock now models both halves)
+  api.TrackFX_GetPinMappings = function(t, i, isOut, pin)
+    local m = t.fx[i + 1].pins; if m and m[pin] then return m[pin][1], m[pin][2] or 0 end
+    if pin < 32 then return 1 << pin, 0 end; return 0, 1 << (pin - 32)
+  end
   api.GetTrackNumSends = function(t) return #t.sends end
   api.GetTrackSendInfo_Value = function(t, _, s, k) local x = t.sends[s + 1]; if k == "P_DESTTRACK" then return x.dest end; return x[k] or 0 end
-  api.SetTrackSendInfo_Value = function(t, _, s, k, v) assert(P.undoDepth > 0); t.sends[s + 1][k] = v; return true end
-  api.CreateTrackSend = function(src, dst) assert(P.undoDepth > 0); src.sends[#src.sends + 1] = { dest = dst, I_SRCCHAN = 0, I_DSTCHAN = 0, I_SENDMODE = 0, D_VOL = 1, B_MUTE = 0 }; return #src.sends - 1 end
+  api.SetTrackSendInfo_Value = function(t, _, s, k, v) assert(P.undoDepth > 0); local x = t.sends[s + 1]; if x == nil or (P.failSetSend and P.failSetSend[k]) then return false end; x[k] = v; return true end
+  api.CreateTrackSend = function(src, dst) assert(P.undoDepth > 0); if P.failCreateSend then return -1 end
+    src.sends[#src.sends + 1] = { dest = dst, I_SRCCHAN = 0, I_DSTCHAN = 0, I_SENDMODE = 0, D_VOL = 1, B_MUTE = 0 }; return #src.sends - 1 end
   api.ColorToNative = function(r, g, b) return r | (g << 8) | (b << 16) end
   api.Undo_BeginBlock2 = function() P.undoDepth = P.undoDepth + 1 end
   api.Undo_EndBlock2 = function() P.undoDepth = P.undoDepth - 1; P.undoBlocks = P.undoBlocks + 1 end
@@ -266,6 +271,88 @@ test("RS11 main(): preview shown, answered No changes nothing; Yes applies", fun
   check(#P.tracks == 6)
   S.main()
   check(P.lastBox:find("Everything matches"), P.lastBox)
+end)
+
+
+-- ------------------------------------------------------------------------------------------------ v0.2.1 (GPT beta review)
+test("RS12 GPT-BETA-02: unresolved mismatches are never reported as 'Everything matches'", function()
+  local P, inst = setup("kitA")
+  S.applyAll({ planOne(P, inst) })
+  table.remove(inst.sends, 1)                         -- the user removed a send: nothing to do, but routing is NOT verified
+  P.answer = 6
+  S.main()
+  check(not P.lastBox:find("Everything matches"), P.lastBox)
+  check(P.lastBox:find("NOT verified") ~= nil, P.lastBox)
+  check(#inst.sends == 2, "nothing recreated or changed")
+end)
+
+test("RS13 GPT-BETA-03: refused operations are counted as failures, never as created", function()
+  local P, inst = setup("kitA")
+  P.failCreateSend = true
+  local r = S.applyAll({ planOne(P, inst) })[1]
+  check(r.record:find('"created":0'), r.record)
+  check(r.record:find('"failed":3'), r.record)
+  check(r.failed == 3 and #r.failures == 3, "failures listed")
+  local P2, inst2 = setup("kitA")
+  P2.failInsert = true                               -- REAPER refuses to insert the track
+  local r2 = S.applyAll({ planOne(P2, inst2) })[1]
+  check(r2.record:find('"created":0') and r2.record:find('"failed":3'), r2.record)
+  check(#inst2.sends == 0, "no send to a track that was never created (or to a wrong one)")
+  local P3, inst3 = setup("kitA")
+  P3.failSetSend = { I_SRCCHAN = true }              -- send created but its channel cannot be set
+  local r3 = S.applyAll({ planOne(P3, inst3) })[1]
+  check(r3.record:find('"created":0') and r3.record:find('"failed":3'), r3.record)
+  P3.failSetSend = nil
+  local p = planOne(P3, inst3)                       -- the read-back finds the wrong channels on the next run
+  check(p.verify.mismatch == 3, "mismatch " .. p.verify.mismatch)
+end)
+
+test("RS14 GPT-BETA-04: both pins of every output pair (and pins 33-34) are verified", function()
+  for _, case in ipairs({ { pin = 3, map = { 0, 0 }, why = "right pin disconnected" },
+                          { pin = 2, map = { 1 << 3, 0 }, why = "left pin moved to the right channel" },
+                          { pin = 3, map = { 1 << 2, 0 }, why = "right pin moved to the left channel" },
+                          { pin = 5, map = { (1 << 5) | (1 << 0), 0 }, why = "right pin also copied to main" } }) do
+    local P, inst = setup("kitA")
+    inst.fx[1].pins = { [case.pin] = case.map }
+    local txt = S.preview(planOne(P, inst))
+    check(txt:find(string.format("Plugin output pin %d is mapped", case.pin + 1)) ~= nil, case.why .. ": " .. txt)
+  end
+  local P, inst = setup("kitA")                       -- defaults (incl. pins 32/33 in the high word) are not reported
+  check(not S.preview(planOne(P, inst)):find("Plugin output pin"), S.preview(planOne(P, inst)))
+end)
+
+local function isDescendant(P, parent, tr)       -- folder ancestry from I_FOLDERDEPTH
+  local pi, ti; for i, t in ipairs(P.tracks) do if t == parent then pi = i end; if t == tr then ti = i end end
+  if not pi or not ti or ti <= pi then return false end
+  local level = 0
+  for i = pi, ti - 1 do level = level + P.tracks[i].vals.I_FOLDERDEPTH; if level <= 0 then return false end end
+  return true
+end
+
+test("RS15 GPT-BETA-14: no output track is created inside the instrument's own folder (feedback loop)", function()
+  local P = Mock.new(); S.setApi(P.api)
+  local inst = P.addTrack("Dudu Kit", { depth = 1, fx = { { name = "VST3i: Sampler Dudu (Dudu) (34 out)", chunk = chunk("kitA") } } })
+  local child = P.addTrack("Room mic", { depth = -1 })
+  local after = P.addTrack("Bass")
+  local p = planOne(P, inst)
+  S.applyAll({ p })
+  local created = 0
+  for _, tr in ipairs(P.tracks) do
+    local _, tag = P.api.GetSetMediaTrackInfo_String(tr, "P_EXT:SamplerDudu_out", "", false)
+    if tag ~= "" then created = created + 1; check(not isDescendant(P, inst, tr), "output track " .. tr.name .. " is inside the instrument's folder") end
+  end
+  check(created == 3 and #inst.sends == 3, "created " .. created)
+  check(child.vals.I_FOLDERDEPTH == -1 and inst.vals.I_FOLDERDEPTH == 1, "user folder structure unchanged")
+  -- an existing tagged output track that the user moved into the instrument's folder is reported, not used
+  local P2 = Mock.new(); S.setApi(P2.api)
+  local inst2 = P2.addTrack("Dudu Kit", { depth = 1, fx = { { name = "Sampler Dudu", chunk = chunk("kitA") } } })
+  local ch = P2.addTrack("Dudu 2 Kick", { depth = -1 })
+  P2.undoDepth = 1; P2.api.GetSetMediaTrackInfo_String(ch, "P_EXT:SamplerDudu_out", "", true); P2.undoDepth = 0
+  S.applyAll({ planOne(P2, inst2) })                -- first run tags the instrument
+  local key = inst2.ext.SamplerDudu_inst
+  ch.ext.SamplerDudu_out = key .. "|3"
+  local p2 = planOne(P2, inst2)
+  check(S.preview(p2):find("feedback") ~= nil, S.preview(p2))
 end)
 
 print(string.format("%d cases, %d failed", cases, failures))

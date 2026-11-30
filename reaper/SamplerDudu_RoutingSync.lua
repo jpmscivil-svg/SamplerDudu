@@ -15,7 +15,7 @@
 --
 -- Install: Actions > Show action list > New action > Load ReaScript..., pick this file. Select instrument tracks (or
 -- none = every track with Sampler Dudu) and run it.
-local M = { VERSION = "1.0" }
+local M = { VERSION = "1.1" }
 local R = reaper
 local TAG, ITAG = "P_EXT:SamplerDudu_out", "P_EXT:SamplerDudu_inst"
 
@@ -123,6 +123,23 @@ local function hexcol(h)
   if not (r and g and b) then r, g, b = 128, 128, 128 end
   return R.ColorToNative(r, g, b) | 0x1000000
 end
+-- folder structure from I_FOLDERDEPTH (v1.1, GPT-BETA-14)
+local function depth_of(tr) return math.floor(R.GetMediaTrackInfo_Value(tr, "I_FOLDERDEPTH")) end
+-- last track of `tr`'s folder subtree (tr itself if it is not a folder parent)
+local function subtree_end(tr)
+  local i = idx_of(tr); if depth_of(tr) <= 0 then return tr end
+  local level = 0
+  for j = i, R.CountTracks(0) - 1 do local t = R.GetTrack(0, j); level = level + depth_of(t); if level <= 0 then return t end end
+  return R.GetTrack(0, R.CountTracks(0) - 1)
+end
+local function is_descendant(parent, tr)
+  local pi, ti = idx_of(parent), idx_of(tr); if ti <= pi then return false end
+  local level = 0
+  for j = pi, ti - 1 do level = level + depth_of(R.GetTrack(0, j)); if level <= 0 then return false end end
+  return true
+end
+-- expected output-pin mapping of plugin pin `pin` (0-based): its own track channel; REAPER returns (low32, high32)
+local function pin_expected(pin) if pin < 32 then return 1 << pin, 0 end; return 0, 1 << (pin - 32) end
 local function sends_to(src, dst)
   local t = {}
   for s = 0, R.GetTrackNumSends(src, 0) - 1 do if R.GetTrackSendInfo_Value(src, 0, s, "P_DESTTRACK") == dst then t[#t + 1] = s end end
@@ -161,10 +178,15 @@ function M.plan(track, fx)
     act("required", true, string.format("Instrument parent send: channels %s -> 1-2 only (otherwise the outputs are heard twice)", mainNch == 0 and "all" or tostring(mainNch)),
       function() R.SetMediaTrackInfo_Value(track, "C_MAINSEND_NCH", 2) end)
   end
-  -- user pin remaps: report only
-  for k = 0, math.floor(need / 2) - 1 do
-    local lo = R.TrackFX_GetPinMappings(track, fx, 1, 2 * k)
-    if lo ~= nil and lo ~= (1 << (2 * k)) then find(string.format("Plugin output pin %d is mapped to track channel mask 0x%x (default 0x%x): a user remap, left as is; outputs may not land where the tracks expect.", 2 * k + 1, lo, 1 << (2 * k))) end
+  -- user pin remaps: report only. v1.1 (GPT-BETA-04): BOTH pins of every pair in use, both halves of the channel mask
+  p.verify = { ok = 0, mismatch = 0, created = 0, unused = 0, missing = 0, pins = 0, feedback = 0 }
+  for pin = 0, need - 1 do
+    local lo, hi = R.TrackFX_GetPinMappings(track, fx, 1, pin); lo, hi = lo or 0, hi or 0
+    local elo, ehi = pin_expected(pin)
+    if lo ~= elo or hi ~= ehi then
+      p.verify.pins = p.verify.pins + 1
+      find(string.format("Plugin output pin %d is mapped to track channel mask 0x%x (expected 0x%x): a user remap, left as is; that channel may not land where the tracks expect.", pin + 1, (hi << 32) | lo, (ehi << 32) | elo))
+    end
   end
 
   -- managed tracks of THIS instance + track; duplicates
@@ -176,12 +198,25 @@ function M.plan(track, fx)
   end
   for ch, n in pairs(dups) do find(string.format("Output ch %d has %d tagged tracks (a duplicated output track?) – the first is used, the others are left alone.", ch, n)) end
 
-  local anchor = track; for _, t in pairs(existing) do if idx_of(t) > idx_of(anchor) then anchor = t end end
-  p.verify = { ok = 0, mismatch = 0, created = 0, unused = 0, missing = 0 }
+  -- v1.1 (GPT-BETA-14): output tracks must never be inside the instrument's own folder (their parent send would feed
+  -- the instrument's folder again: feedback), and a track that is a folder parent of the instrument receives it twice.
+  for ch, t in pairs(existing) do
+    if is_descendant(track, t) then
+      p.verify.feedback = p.verify.feedback + 1
+      find(string.format("Output ch %d-%d: track \"%s\" is inside the instrument's own folder - a send to it would create a feedback loop. Not used; move it out of the folder.", ch, ch + 1, name_of(t)))
+      existing[ch] = nil; p.skipCh = p.skipCh or {}; p.skipCh[ch] = true
+    elseif is_descendant(t, track) then
+      find(string.format("Output ch %d-%d: track \"%s\" is a folder containing the instrument - it hears the instrument twice (parent send + output send). Left as is.", ch, ch + 1, name_of(t)))
+    end
+  end
+  local subEnd = subtree_end(track)            -- new tracks go after the instrument's own folder, never inside it
+  local anchor, keep = subEnd, (subEnd ~= track) and -1 or 0
+  for _, t in pairs(existing) do if idx_of(t) > idx_of(anchor) then anchor = t; keep = 0 end end
   local pending = {}
   for _, o in ipairs(m.outs) do
     local tr = existing[o.ch]
-    if not tr then pending[#pending + 1] = o
+    if p.skipCh and p.skipCh[o.ch] then p.verify.mismatch = p.verify.mismatch + 1
+    elseif not tr then pending[#pending + 1] = o
     else
       local s = sends_to(track, tr)
       if #s == 0 then p.verify.mismatch = p.verify.mismatch + 1; find(string.format("Output ch %d-%d: track \"%s\" exists but has no send from the instrument (removed by you?) – not recreated.", o.ch, o.ch + 1, name_of(tr)))
@@ -207,22 +242,34 @@ function M.plan(track, fx)
   end
   if #pending > 0 then
     local depth = R.GetMediaTrackInfo_Value(anchor, "I_FOLDERDEPTH")
-    if depth < 0 then
+    if depth < keep then
       act("required", true, string.format("Folder end moves from \"%s\" to the last new output track (keeps the new tracks in the same folder; if not approved they go after the folder)", name_of(anchor)),
         function(state) state.moveFolderEnd = true end)
     end
     for _, o in ipairs(pending) do
       p.verify.missing = p.verify.missing + 1
       act("required", false, string.format("Create track \"%s\" + send from instrument ch %d-%d", o.name, o.ch, o.ch + 1), function(state)
+        -- v1.1 (GPT-BETA-03): every REAPER call is checked and the result read back; a refused step is a failure,
+        -- never a "created" output, and nothing is written to a track this run did not create.
+        local what = string.format("output ch %d-%d (\"%s\")", o.ch, o.ch + 1, o.name)
         local at = idx_of(state.anchor) + 1; local d = R.GetMediaTrackInfo_Value(state.anchor, "I_FOLDERDEPTH")
+        local n0 = R.CountTracks(0)
         R.InsertTrackAtIndex(at, true); local tr = R.GetTrack(0, at)
-        if d < 0 and state.moveFolderEnd then R.SetMediaTrackInfo_Value(state.anchor, "I_FOLDERDEPTH", 0); R.SetMediaTrackInfo_Value(tr, "I_FOLDERDEPTH", d) end
+        local t0 = ""; if tr then local _, t = R.GetSetMediaTrackInfo_String(tr, TAG, "", false); t0 = t or "" end
+        if R.CountTracks(0) ~= n0 + 1 or not tr or t0 ~= "" or tr == state.anchor then return false, what .. ": REAPER did not insert the track" end
+        if d < state.keep and state.moveFolderEnd then R.SetMediaTrackInfo_Value(state.anchor, "I_FOLDERDEPTH", state.keep); R.SetMediaTrackInfo_Value(tr, "I_FOLDERDEPTH", d - state.keep) end
+        state.anchor = tr; state.keep = 0
         R.GetSetMediaTrackInfo_String(tr, TAG, key .. "|" .. o.ch, true)
         R.GetSetMediaTrackInfo_String(tr, "P_NAME", o.name, true); R.SetMediaTrackInfo_Value(tr, "I_CUSTOMCOLOR", hexcol(o.color))
         local s = R.CreateTrackSend(track, tr)
-        R.SetTrackSendInfo_Value(track, 0, s, "I_SRCCHAN", o.ch - 1); R.SetTrackSendInfo_Value(track, 0, s, "I_DSTCHAN", 0)
-        R.SetTrackSendInfo_Value(track, 0, s, "I_SENDMODE", 3); R.SetTrackSendInfo_Value(track, 0, s, "I_MIDIFLAGS", 31)
-        state.anchor = tr; state.created = state.created + 1
+        if s == nil or s < 0 then return false, what .. ": REAPER refused the send (track created, no send - the next run reports it)" end
+        local okAll = true
+        for _, kv in ipairs({ { "I_SRCCHAN", o.ch - 1 }, { "I_DSTCHAN", 0 }, { "I_SENDMODE", 3 }, { "I_MIDIFLAGS", 31 } }) do
+          local ok = R.SetTrackSendInfo_Value(track, 0, s, kv[1], kv[2])
+          okAll = okAll and ok ~= false and R.GetTrackSendInfo_Value(track, 0, s, kv[1]) == kv[2]
+        end
+        if not okAll then return false, what .. ": the send's channels/mode could not be set (left as REAPER made it - the next run reports it)" end
+        return true
       end)
     end
   end
@@ -232,7 +279,7 @@ function M.plan(track, fx)
     if not nm:find("%(unused%)") then act("optional", true, "Label \"" .. nm .. "\" as (unused) – nothing in the plugin feeds it now", function()
       R.GetSetMediaTrackInfo_String(tr, "P_NAME", nm .. " (unused)", true) end) end
   end
-  p.anchor = anchor
+  p.anchor, p.keep = anchor, keep
   return p
 end
 
@@ -267,14 +314,22 @@ end
 function M.apply(p, approve)
   if p.error then return { error = p.error } end
   approve = approve or function(a) return a.kind == "required" end
-  local state = { anchor = p.anchor, created = 0 }
-  local done, skipped = 0, 0
-  for _, a in ipairs(p.actions) do if approve(a) then a.fn(state); done = done + 1 else skipped = skipped + 1 end end
+  local state = { anchor = p.anchor, keep = p.keep or 0, created = 0 }
+  local done, skipped, failures, createSkipped = 0, 0, {}, 0
+  for _, a in ipairs(p.actions) do
+    if approve(a) then
+      local ok, why = a.fn(state)
+      if ok == false then failures[#failures + 1] = why or a.text
+      else done = done + 1; if a.text:find("^Create track") then state.created = state.created + 1 end end
+    else skipped = skipped + 1; if a.text:find("^Create track") then createSkipped = createSkipped + 1 end end
+  end
   local v = p.verify
-  local record = string.format('{"time":"%s","instance":"%s","ok":%d,"mismatches":%d,"created":%d,"unused":%d,"findings":%d,"script":"%s"}',
-    os.date("!%Y-%m-%dT%H:%M:%SZ"), p.instance, v.ok, v.mismatch, state.created, v.unused, #p.findings, M.VERSION)
+  -- verified = every output in use is confirmed (existing ok + created now), no mismatch, pin remap, feedback or failure
+  local verified = v.mismatch == 0 and v.pins == 0 and v.feedback == 0 and #failures == 0 and v.ok + state.created == #p.outs
+  local record = string.format('{"time":"%s","instance":"%s","verified":%s,"ok":%d,"mismatches":%d,"pinRemaps":%d,"feedback":%d,"created":%d,"failed":%d,"notCreated":%d,"unused":%d,"findings":%d,"script":"%s"}',
+    os.date("!%Y-%m-%dT%H:%M:%SZ"), p.instance, verified and "true" or "false", v.ok, v.mismatch, v.pins, v.feedback, state.created, #failures, createSkipped, v.unused, #p.findings, M.VERSION)
   R.SetProjExtState(0, "SamplerDudu", "verify_" .. p.instance .. "_" .. p.guid, record)
-  return { done = done, skipped = skipped, record = record }
+  return { done = done, skipped = skipped, record = record, verified = verified, failed = #failures, failures = failures, created = state.created }
 end
 
 -- all plans in ONE undo step
@@ -296,11 +351,28 @@ function M.main()
   end
   local body = table.concat(text, "\n\n")
   R.ShowConsoleMsg("\n" .. body .. "\n")
-  if not anyRequired and not anyOptional then R.ShowMessageBox(body .. "\n\nEverything matches. Nothing was changed.", "Sampler Dudu routing " .. M.VERSION, 0); return end
+  -- v1.1 (GPT-BETA-02): "matches" only when every output in use is verified; problems left untouched are said so
+  local problems = 0
+  for _, p in ipairs(plans) do local v = p.verify or {}; problems = problems + (v.mismatch or 0) + (v.pins or 0) + (v.feedback or 0) + (p.error and 1 or 0) end
+  if not anyRequired and not anyOptional then
+    if problems > 0 then R.ShowMessageBox(body .. string.format("\n\nRouting NOT verified: %d problem%s found (see the notes above). Nothing was changed - these are left for you to fix.", problems, problems == 1 and "" or "s"), "Sampler Dudu routing " .. M.VERSION, 0)
+    else R.ShowMessageBox(body .. "\n\nEverything matches. Nothing was changed.", "Sampler Dudu routing " .. M.VERSION, 0) end
+    return
+  end
   local applyReq = anyRequired and R.ShowMessageBox(body .. "\n\nApply the required actions listed above? (one undo step)", "Sampler Dudu routing " .. M.VERSION, 4) == 6
   local applyOpt = anyOptional and R.ShowMessageBox("Also apply the optional \"(unused)\" label changes?", "Sampler Dudu routing " .. M.VERSION, 4) == 6
   if not applyReq and not applyOpt then return end
-  M.applyAll(plans, function(a) return (a.kind == "required" and applyReq) or (a.kind == "optional" and applyOpt) end)
+  local res = M.applyAll(plans, function(a) return (a.kind == "required" and applyReq) or (a.kind == "optional" and applyOpt) end)
+  local L, allOk = {}, true
+  for i, r in ipairs(res) do
+    if r.error then allOk = false; L[#L + 1] = "Not synced: " .. r.error
+    else
+      allOk = allOk and r.verified
+      L[#L + 1] = string.format("\"%s\": %d output track%s created, %d failed - routing %s", name_of(plans[i].track), r.created, r.created == 1 and "" or "s", r.failed, r.verified and "verified" or "NOT verified")
+      for _, f in ipairs(r.failures) do L[#L + 1] = "   FAILED: " .. f end
+    end
+  end
+  R.ShowMessageBox(table.concat(L, "\n") .. (allOk and "" or "\n\nRun the script again after fixing the problems; it never deletes or overwrites your routing."), "Sampler Dudu routing " .. M.VERSION, 0)
 end
 
 if reaper and not SAMPLERDUDU_ROUTING_AS_MODULE then M.main() end
