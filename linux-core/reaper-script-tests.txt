@@ -1,0 +1,50 @@
+[ RUN  ] RS00 manifest from real plugin state (quotes, bus colour, sources)
+[  OK  ] RS00 manifest from real plugin state (quotes, bus colour, sources)
+[ RUN  ] RS01 fresh project: preview first, apply creates named/coloured output tracks in the folder, one undo step
+[  OK  ] RS01 fresh project: preview first, apply creates named/coloured output tracks in the folder, one undo step
+[ RUN  ] RS02 idempotent: a second run changes nothing and verifies every output
+[  OK  ] RS02 idempotent: a second run changes nothing and verifies every output
+[ RUN  ] RS03 never overwrites user names, colours, volume, FX, sends, folder or pan; reports instead
+[  OK  ] RS03 never overwrites user names, colours, volume, FX, sends, folder or pan; reports instead
+[ RUN  ] RS04 a copied instrument track gets its own outputs; the original keeps its own
+[  OK  ] RS04 a copied instrument track gets its own outputs; the original keeps its own
+[ RUN  ] RS05 user removed a send or an output track
+[  OK  ] RS05 user removed a send or an output track
+[ RUN  ] RS06 several instances: one plan each, one undo step; two instances on one track are reported
+[  OK  ] RS06 several instances: one plan each, one undo step; two instances on one track are reported
+[ RUN  ] RS07 hostile input: no plugin, no manifest, garbage, malformed manifest
+[  OK  ] RS07 hostile input: no plugin, no manifest, garbage, malformed manifest
+[ RUN  ] RS08 output no longer used: optional (unused) label, off by default; cleared when used again
+[  OK  ] RS08 output no longer used: optional (unused) label, off by default; cleared when used again
+[ RUN  ] RS09 declined folder move: new tracks go after the folder; declined everything: nothing changes
+[  OK  ] RS09 declined folder move: new tracks go after the folder; declined everything: nothing changes
+[ RUN  ] RS10 everything on main: nothing to create, no channel changes
+[  OK  ] RS10 everything on main: nothing to create, no channel changes
+[ RUN  ] RS11 main(): preview shown, answered No changes nothing; Yes applies
+[  OK  ] RS11 main(): preview shown, answered No changes nothing; Yes applies
+[ RUN  ] RS12 GPT-BETA-02: unresolved mismatches are never reported as 'Everything matches'
+[  OK  ] RS12 GPT-BETA-02: unresolved mismatches are never reported as 'Everything matches'
+[ RUN  ] RS13 GPT-BETA-03: refused operations are counted as failures, never as created
+[  OK  ] RS13 GPT-BETA-03: refused operations are counted as failures, never as created
+[ RUN  ] RS14 GPT-BETA-04: both pins of every output pair (and pins 33-34) are verified
+[  OK  ] RS14 GPT-BETA-04: both pins of every output pair (and pins 33-34) are verified
+[ RUN  ] RS15 GPT-BETA-14: no output track is created inside the instrument's own folder (feedback loop)
+[  OK  ] RS15 GPT-BETA-14: no output track is created inside the instrument's own folder (feedback loop)
+[ RUN  ] RS16 GPT-V021-01: every modifying REAPER call (13) refused in turn - never verified, folders balanced, nothing half-made
+[  OK  ] RS16 GPT-V021-01: every modifying REAPER call (13) refused in turn - never verified, folders balanced, nothing half-made
+[ RUN  ] RS17 GPT-V021-02: user-changed sends (muted, MIDI on, mode, duplicate) are kept and never verified
+[  OK  ] RS17 GPT-V021-02: user-changed sends (muted, MIDI on, mode, duplicate) are kept and never verified
+[ RUN  ] RS18 GPT-V021-02: the verification record is refreshed on every run, also when nothing is changed or the user declines
+[  OK  ] RS18 GPT-V021-02: the verification record is refreshed on every run, also when nothing is changed or the user declines
+[ RUN  ] RS19 GPT probe 4 (as designed in 1.2): a refused MIDI flag undoes that output; the rerun builds it correctly
+   rerun: {"time":"2026-11-30T21:05:33Z","instance":"inst-A","verified":true,"ok":3,"mismatches":0,"userModified":0,"pinRemaps":0,"feedback":0,"created":3,"failed":0,"notCreated":0,"unused":0,"findings":0,"script":"1.3.2"}  MIDI flags of the sends: 31,31,31
+[  OK  ] RS19 GPT probe 4 (as designed in 1.2): a refused MIDI flag undoes that output; the rerun builds it correctly
+[ RUN  ] RS20 GPT-V022-02: final read-only inspection - every broken condition is caught, nothing is modified
+[  OK  ] RS20 GPT-V022-02: final read-only inspection - every broken condition is caught, nothing is modified
+[ RUN  ] RS21 GPT-V022-02: skipped prerequisite blocks creation; a newly created muted send is not verified
+[  OK  ] RS21 GPT-V022-02: skipped prerequisite blocks creation; a newly created muted send is not verified
+[ RUN  ] RS22 GPT-V022-01: nothing to change + record refused -> NOT verified in the message
+[  OK  ] RS22 GPT-V022-01: nothing to change + record refused -> NOT verified in the message
+[ RUN  ] RS23 real-API pin masks are signed: bit 31 / bit 63 are not remaps
+[  OK  ] RS23 real-API pin masks are signed: bit 31 / bit 63 are not remaps
+24 cases, 0 failed

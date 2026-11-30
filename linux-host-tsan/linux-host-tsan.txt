@@ -1,0 +1,150 @@
+[ RUN  ] host.v022_v021_03_cache_eviction_never_removes_samples_still_in_use
+    cached_sample_of_A = "/tmp/sd_tests_1796072812341_6886054/v022_evict/userdata/Monolith cache/a0022f25de5733937871dd69fdd65a99/1.wav"
+    cache_folders_after_opening_B = "a0022f25de5733937871dd69fdd65a99 bf946195d53ec511a1ae3e0eacffcde6 fake0 fake1 fake2"
+    cached_sample_of_A_still_there = true
+    plain_kit_layer = "ok "
+    pad_preset_layer = "ok"
+[  OK  ] host.v022_v021_03_cache_eviction_never_removes_samples_still_in_use (309 ms)
+[ RUN  ] host.v022_v021_03_cleared_cache_is_restored_from_the_portable_kit
+    plain_kit_layer = "ok "
+    pad_preset_layer = "ok"
+    archive_gone_layer = "missing not found (tried 2 locations) - could not be restored from its portable kit: its portable kit /tmp/sd_tests_1796072812341_6886054/v022_restore/A.dudukitz is not there any more"
+[  OK  ] host.v022_v021_03_cleared_cache_is_restored_from_the_portable_kit (254 ms)
+[ RUN  ] host.v022_v021_04_archive_damage_is_reported_on_project_recall
+    report = "portable kit Dmg.dudukitz: samples/v022_dm_kick.wav: CRC mismatch (damaged data) - not loaded | portable kit Dmg.dudukitz: pad 1 layer 1: \"samples/v022_dm_kick.wav\" is damaged inside the portable kit - not loaded (silent) | pad 1 layer 1: damaged inside the portable kit - playing the earlier verified copy (re-save the kit to repair it)"
+    layer = "ok damaged inside the portable kit - playing the earlier verified copy (re-save the kit to repair it)"
+[  OK  ] host.v022_v021_04_archive_damage_is_reported_on_project_recall (168 ms)
+[ RUN  ] host.v022_v021_07_portable_kit_backup_failure_never_loses_the_previous_version
+    save_ok = false
+    message = "the previous version could not be backed up (the copy of Port.dudukitz is incomplete (disk full?)) - nothing was changed"
+    kit_bytes_before = 628504
+    kit_bytes_now = 628504
+    bak_bytes = 0
+[  OK  ] host.v022_v021_07_portable_kit_backup_failure_never_loses_the_previous_version (162 ms)
+[ RUN  ] host.v022_v021_06_state_captured_during_load_kit_is_never_mixed
+    captures = 101
+    mixed_states = 0
+    example = ""
+[  OK  ] host.v022_v021_06_state_captured_during_load_kit_is_never_mixed (6144 ms)
+[ RUN  ] host.v022_v021_06_search_folder_change_never_reverts_a_concurrent_edit
+    pad_name_after = "edit 399"
+[  OK  ] host.v022_v021_06_search_folder_change_never_reverts_a_concurrent_edit (13127 ms)
+[ RUN  ] host.v022_v021_06_undo_after_new_or_load_kit_never_brings_back_the_old_kit
+    after_load_then_undo = "Other (kit file Other.dudukit)"
+    after_new_then_undo = "Untitled kit (kit file )"
+[  OK  ] host.v022_v021_06_undo_after_new_or_load_kit_never_brings_back_the_old_kit (157 ms)
+[ RUN  ] host.v022_v021_06_parameter_notification_waiting_for_the_state_never_deadlocks
+    notifications = 2
+    would_have_deadlocked = 0
+[  OK  ] host.v022_v021_06_parameter_notification_waiting_for_the_state_never_deadlocks (71 ms)
+[ RUN  ] host.v022_stop_all_with_chains_aux_outputs_max_voices_and_running_trackers
+    trackers_running_at_stop = 8
+    peak_before_stop = 0.49070742726326
+    peak_after_5ms = 0.0
+    peak_next_200ms = 0.0
+[  OK  ] host.v022_stop_all_with_chains_aux_outputs_max_voices_and_running_trackers (479 ms)
+[ RUN  ] host.v022_perf_continuous_gain_pan_and_macro_automation
+    blocks = 3000
+    budget_us = 2666.666666666666515
+    median_us = 438.0
+    p99_us = 477.0
+    max_us = 824.0
+[  OK  ] host.v022_perf_continuous_gain_pan_and_macro_automation (2206 ms)
+[ RUN  ] host.v023_v022_04_provenance_survives_browse_saves_presets_clipboard_and_portable_save_as
+    browsed_to = "2.wav"
+    referenced kit (browsed pad) = "ok "
+    referenced kit (hat) = "ok "
+    pad preset (browsed pad) = "ok "
+    pad preset (hat) = "ok "
+    clipboard (snare) = "ok "
+    save_as_ok = true
+    save_as_message = ""
+    saved_as_pad1 = "ok "
+    saved_as_pad3 = "ok "
+    collect_missing = ""
+[  OK  ] host.v023_v022_04_provenance_survives_browse_saves_presets_clipboard_and_portable_save_as (672 ms)
+[ RUN  ] ui.v023_v022_05_archive_damage_warning_is_accurate_and_in_the_badge
+    cached_copy_layer = "ok damaged inside the portable kit - playing the earlier verified copy (re-save the kit to repair it)"
+    cached_copy_badge = "⚠ 1 problem - show | 1 layer(s) damaged inside the portable kit - playing an earlier verified copy (re-save the kit to repair it)"
+    no_copy_layer = "missing not found (tried 1 locations) - damaged inside the portable kit A.dudukitz and no verified copy is left - silent"
+    no_copy_badge = "⚠ 1 problem - show | 1 layer(s) damaged inside the portable kit - silent (no verified copy left)"
+    no_copy_report = "portable kit A.dudukitz: samples/v023_dmg_snare.wav: CRC mismatch (damaged data) - not loaded | portable kit A.dudukitz: pad 2 layer 1: \"samples/v023_dmg_snare.wav\" is damaged inside the portable kit - not loaded (silent) | pad 2 layer 1: damaged inside the portable kit and no verified copy is left - silent"
+[  OK  ] ui.v023_v022_05_archive_damage_warning_is_accurate_and_in_the_badge (366 ms)
+[ RUN  ] host.v023_v022_06_notification_order_is_deterministic_around_a_transaction
+    events = "inside transaction > capture waiting > notify level -9.00 > transaction returned"
+    lock_held_at_notification = 0
+    notified_value_not_in_kit = 0
+    captured_level = -9.0
+[  OK  ] host.v023_v022_06_notification_order_is_deterministic_around_a_transaction (227 ms)
+[ RUN  ] host.v023_v022_06_concurrent_transactions_automation_captures_and_audio_stay_consistent
+    captures = 300
+    mixed_captures = 0
+    audio_blocks = 144882
+    kit_param_notified_capture = "-19 / -19 / -19 / -19"
+[  OK  ] host.v023_v022_06_concurrent_transactions_automation_captures_and_audio_stay_consistent (23954 ms)
+
+14 cases, 0 failed (48.3 s)
+[ RUN  ] host.v023_v022_04_provenance_survives_browse_saves_presets_clipboard_and_portable_save_as
+    browsed_to = "2.wav"
+    referenced kit (browsed pad) = "ok "
+    referenced kit (hat) = "ok "
+    pad preset (browsed pad) = "ok "
+    pad preset (hat) = "ok "
+    clipboard (snare) = "ok "
+    save_as_ok = true
+    save_as_message = ""
+    saved_as_pad1 = "ok "
+    saved_as_pad3 = "ok "
+    collect_missing = ""
+[  OK  ] host.v023_v022_04_provenance_survives_browse_saves_presets_clipboard_and_portable_save_as (671 ms)
+[ RUN  ] ui.v023_v022_05_archive_damage_warning_is_accurate_and_in_the_badge
+    cached_copy_layer = "ok damaged inside the portable kit - playing the earlier verified copy (re-save the kit to repair it)"
+    cached_copy_badge = "⚠ 1 problem - show | 1 layer(s) damaged inside the portable kit - playing an earlier verified copy (re-save the kit to repair it)"
+    no_copy_layer = "missing not found (tried 1 locations) - damaged inside the portable kit A.dudukitz and no verified copy is left - silent"
+    no_copy_badge = "⚠ 1 problem - show | 1 layer(s) damaged inside the portable kit - silent (no verified copy left)"
+    no_copy_report = "portable kit A.dudukitz: samples/v023_dmg_snare.wav: CRC mismatch (damaged data) - not loaded | portable kit A.dudukitz: pad 2 layer 1: \"samples/v023_dmg_snare.wav\" is damaged inside the portable kit - not loaded (silent) | pad 2 layer 1: damaged inside the portable kit and no verified copy is left - silent"
+[  OK  ] ui.v023_v022_05_archive_damage_warning_is_accurate_and_in_the_badge (360 ms)
+[ RUN  ] host.v023_v022_06_notification_order_is_deterministic_around_a_transaction
+    events = "inside transaction > capture waiting > notify level -9.00 > transaction returned"
+    lock_held_at_notification = 0
+    notified_value_not_in_kit = 0
+    captured_level = -9.0
+[  OK  ] host.v023_v022_06_notification_order_is_deterministic_around_a_transaction (226 ms)
+[ RUN  ] host.v023_v022_06_concurrent_transactions_automation_captures_and_audio_stay_consistent
+    captures = 300
+    mixed_captures = 0
+    audio_blocks = 146679
+    kit_param_notified_capture = "-19 / -19 / -19 / -19"
+[  OK  ] host.v023_v022_06_concurrent_transactions_automation_captures_and_audio_stay_consistent (23504 ms)
+
+4 cases, 0 failed (24.8 s)
+[ RUN  ] host.v012_v011_01_kit_saved_during_load_keeps_identity
+[  OK  ] host.v012_v011_01_kit_saved_during_load_keeps_identity (1034 ms)
+[ RUN  ] host.v012_v011_02_timeout_save_never_silently_verifies
+[  OK  ] host.v012_v011_02_timeout_save_never_silently_verifies (2020 ms)
+[ RUN  ] host.v012_v011_03_concurrent_edits_are_not_lost
+[  OK  ] host.v012_v011_03_concurrent_edits_are_not_lost (776 ms)
+[ RUN  ] host.v012_v011_06_state_capture_is_never_mixed
+    mixed = 0
+    seenA = 199
+    seenB = 201
+[  OK  ] host.v012_v011_06_state_capture_is_never_mixed (12404 ms)
+
+4 cases, 0 failed (16.2 s)
+[ RUN  ] host.v021_beta13_edit_racing_a_host_restore_never_leaves_a_stale_undo_step
+    kit_after = "B / pad name edited"
+    level_param = -3.0
+    level_kit = -3.0
+    kit_after_undo = "B"
+[  OK  ] host.v021_beta13_edit_racing_a_host_restore_never_leaves_a_stale_undo_step (505 ms)
+
+1 cases, 0 failed (0.5 s)
+[ RUN  ] host.v011_m1_06_state_saved_during_a_load_is_coherent
+[  OK  ] host.v011_m1_06_state_saved_during_a_load_is_coherent (3679 ms)
+[ RUN  ] host.v011_m1_05_concurrent_publishers_newest_edit_wins
+    peak = 0.5
+[  OK  ] host.v011_m1_05_concurrent_publishers_newest_edit_wins (412 ms)
+[ RUN  ] host.v011_m1_09_disabled_bus_is_silent
+[  OK  ] host.v011_m1_09_disabled_bus_is_silent (67 ms)
+
+3 cases, 0 failed (4.2 s)
