@@ -110,5 +110,61 @@
     "replace": "if (false) { r.error = \"a file with this name exists",
     "filter": "render",
     "why": "render never overwrites an existing file"
+  },
+  {
+    "id": "M15",
+    "file": "core/src/Dsp.cpp",
+    "find": "if (p[1] == 0) { st.bq[0].setIdentity(); st.bq[0].reset(); }",
+    "replace": "if (p[1] == 0) { st.bq[0].setIdentity(); }",
+    "filter": "v021",
+    "why": "GPT-BETA-01: an EQ band at 0 dB clears its history"
+  },
+  {
+    "id": "M16",
+    "file": "core/src/Kit.cpp",
+    "find": "t.min = a; t.max = b;",
+    "replace": "",
+    "filter": "v021",
+    "why": "GPT-BETA-11: macro ranges are clamped to the target's range"
+  },
+  {
+    "id": "M17",
+    "file": "core/include/sd/Engine.h",
+    "find": "if (t == target) return;                                  // a running ramp continues unchanged",
+    "replace": "",
+    "filter": "v021",
+    "why": "GPT-BETA-12: gain ramps are independent of the callback size"
+  },
+  {
+    "id": "M18",
+    "file": "core/src/Presets.cpp",
+    "find": "bool cached = stampOk && verifyDir (dir);",
+    "replace": "bool cached = stampOk;",
+    "filter": "v021",
+    "why": "GPT-BETA-08: cached files are verified before reuse"
+  },
+  {
+    "id": "M19",
+    "file": "core/src/Presets.cpp",
+    "find": "if ((juce::int64) cdSize > lim.maxCentralDirBytes)",
+    "replace": "if (false)",
+    "filter": "v021",
+    "why": "GPT-BETA-09: central directory bounded before allocation"
+  },
+  {
+    "id": "M20",
+    "file": "core/src/Presets.cpp",
+    "find": "{ rep.errors.add (\"kit file not saved: \" + err); return false; }",
+    "replace": "{ rep.errors.add (\"kit file not saved: \" + err); }",
+    "filter": "v021api",
+    "why": "GPT-BETA-07: a collect reports saved only when it wrote the kit"
+  },
+  {
+    "id": "M21",
+    "file": "core/src/Presets.cpp",
+    "find": "replaceWithText (stamp, false, false, \"\\n\");",
+    "replace": "replaceWithText (stamp);",
+    "filter": "v021",
+    "why": "CLAUDE-V021-01: the cache stamp must match on reopen (cache reuse)"
   }
 ]

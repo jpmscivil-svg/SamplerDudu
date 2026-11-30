@@ -1,0 +1,77 @@
+[ RUN  ] RS00 manifest from real plugin state (quotes, bus colour, sources)
+[  OK  ] RS00 manifest from real plugin state (quotes, bus colour, sources)
+[ RUN  ] RS01 fresh project: preview first, apply creates named/coloured output tracks in the folder, one undo step
+[  OK  ] RS01 fresh project: preview first, apply creates named/coloured output tracks in the folder, one undo step
+[ RUN  ] RS02 idempotent: a second run changes nothing and verifies every output
+[  OK  ] RS02 idempotent: a second run changes nothing and verifies every output
+[ RUN  ] RS03 never overwrites user names, colours, volume, FX, sends, folder or pan; reports instead
+[  OK  ] RS03 never overwrites user names, colours, volume, FX, sends, folder or pan; reports instead
+[ RUN  ] RS04 a copied instrument track gets its own outputs; the original keeps its own
+[  OK  ] RS04 a copied instrument track gets its own outputs; the original keeps its own
+[ RUN  ] RS05 user removed a send or an output track
+[  OK  ] RS05 user removed a send or an output track
+[ RUN  ] RS06 several instances: one plan each, one undo step; two instances on one track are reported
+[  OK  ] RS06 several instances: one plan each, one undo step; two instances on one track are reported
+[ RUN  ] RS07 hostile input: no plugin, no manifest, garbage, malformed manifest
+[  OK  ] RS07 hostile input: no plugin, no manifest, garbage, malformed manifest
+[ RUN  ] RS08 output no longer used: optional (unused) label, off by default; cleared when used again
+[  OK  ] RS08 output no longer used: optional (unused) label, off by default; cleared when used again
+[ RUN  ] RS09 declined folder move: new tracks go after the folder; declined everything: nothing changes
+[  OK  ] RS09 declined folder move: new tracks go after the folder; declined everything: nothing changes
+[ RUN  ] RS10 everything on main: nothing to create, no channel changes
+[  OK  ] RS10 everything on main: nothing to create, no channel changes
+[ RUN  ] RS11 main(): preview shown, answered No changes nothing; Yes applies
+[  OK  ] RS11 main(): preview shown, answered No changes nothing; Yes applies
+[ RUN  ] RS12 GPT-BETA-02: unresolved mismatches are never reported as 'Everything matches'
+    FAIL Sampler Dudu "Dudu Kit" (instance inst-A): 3 outputs in use
+   Nothing to change.
+   note: Output ch 3-4: track "Dudu 2 Kick" exists but has no send from the instrument (removed by you?) – not recreated.
+
+Everything matches. Nothing was changed.
+    FAIL Sampler Dudu "Dudu Kit" (instance inst-A): 3 outputs in use
+   Nothing to change.
+   note: Output ch 3-4: track "Dudu 2 Kick" exists but has no send from the instrument (removed by you?) – not recreated.
+
+Everything matches. Nothing was changed.
+[ FAIL ] RS12 GPT-BETA-02: unresolved mismatches are never reported as 'Everything matches'
+[ RUN  ] RS13 GPT-BETA-03: refused operations are counted as failures, never as created
+    FAIL {"time":"2026-11-30T12:48:31Z","instance":"inst-A","ok":0,"mismatches":0,"created":3,"unused":0,"findings":0,"script":"1.0"}
+    FAIL {"time":"2026-11-30T12:48:31Z","instance":"inst-A","ok":0,"mismatches":0,"created":3,"unused":0,"findings":0,"script":"1.0"}
+    FAIL failures listed
+    ERROR tests/reaper/test_routing_sync.lua:32: attempt to index a nil value (local 't')
+[ FAIL ] RS13 GPT-BETA-03: refused operations are counted as failures, never as created
+[ RUN  ] RS14 GPT-BETA-04: both pins of every output pair (and pins 33-34) are verified
+    FAIL right pin disconnected: Sampler Dudu "Dudu Kit" (instance inst-A): 3 outputs in use
+  1. [NEW] Tag the instrument track (Dudu Kit) as inst-A|{GUID-0002}
+  2. [CHANGES EXISTING] Instrument track channels 2 -> 8 (needed for the outputs in use)
+  3. [CHANGES EXISTING] Instrument parent send: channels all -> 1-2 only (otherwise the outputs are heard twice)
+  4. [CHANGES EXISTING] Folder end moves from "Dudu Kit" to the last new output track (keeps the new tracks in the same folder; if not approved they go after the folder)
+  5. [NEW] Create track "Dudu 2 Kick" + send from instrument ch 3-4
+  6. [NEW] Create track "Dudu 3 Snare "Top"" + send from instrument ch 5-6
+  7. [NEW] Create track "Dudu 4 Toms" + send from instrument ch 7-8
+    FAIL right pin moved to the left channel: Sampler Dudu "Dudu Kit" (instance inst-A): 3 outputs in use
+  1. [NEW] Tag the instrument track (Dudu Kit) as inst-A|{GUID-0002}
+  2. [CHANGES EXISTING] Instrument track channels 2 -> 8 (needed for the outputs in use)
+  3. [CHANGES EXISTING] Instrument parent send: channels all -> 1-2 only (otherwise the outputs are heard twice)
+  4. [CHANGES EXISTING] Folder end moves from "Dudu Kit" to the last new output track (keeps the new tracks in the same folder; if not approved they go after the folder)
+  5. [NEW] Create track "Dudu 2 Kick" + send from instrument ch 3-4
+  6. [NEW] Create track "Dudu 3 Snare "Top"" + send from instrument ch 5-6
+  7. [NEW] Create track "Dudu 4 Toms" + send from instrument ch 7-8
+    FAIL right pin also copied to main: Sampler Dudu "Dudu Kit" (instance inst-A): 3 outputs in use
+  1. [NEW] Tag the instrument track (Dudu Kit) as inst-A|{GUID-0002}
+  2. [CHANGES EXISTING] Instrument track channels 2 -> 8 (needed for the outputs in use)
+  3. [CHANGES EXISTING] Instrument parent send: channels all -> 1-2 only (otherwise the outputs are heard twice)
+  4. [CHANGES EXISTING] Folder end moves from "Dudu Kit" to the last new output track (keeps the new tracks in the same folder; if not approved they go after the folder)
+  5. [NEW] Create track "Dudu 2 Kick" + send from instrument ch 3-4
+  6. [NEW] Create track "Dudu 3 Snare "Top"" + send from instrument ch 5-6
+  7. [NEW] Create track "Dudu 4 Toms" + send from instrument ch 7-8
+[ FAIL ] RS14 GPT-BETA-04: both pins of every output pair (and pins 33-34) are verified
+[ RUN  ] RS15 GPT-BETA-14: no output track is created inside the instrument's own folder (feedback loop)
+    FAIL output track Dudu 2 Kick is inside the instrument's folder
+    FAIL output track Dudu 3 Snare "Top" is inside the instrument's folder
+    FAIL output track Dudu 4 Toms is inside the instrument's folder
+    FAIL Sampler Dudu "Dudu Kit" (instance inst-A): 3 outputs in use
+   Nothing to change.
+   note: Output ch 3 has 2 tagged tracks (a duplicated output track?) – the first is used, the others are left alone.
+[ FAIL ] RS15 GPT-BETA-14: no output track is created inside the instrument's own folder (feedback loop)
+16 cases, 13 failed

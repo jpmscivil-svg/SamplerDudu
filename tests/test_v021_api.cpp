@@ -72,3 +72,25 @@ TEST (v021api, collect_reports_a_failed_save_and_leaves_the_existing_kit_alone)
     CHECK (kitFile.loadFileAsString() == before);
 }
 #endif
+
+// a 0.5 MB kit (128 pads x 6 layers) saves quickly: the verified writer once took 20 s here (quadratic CRLF replace,
+// caught by the kill-during-save test) – guard
+TEST (v021api, large_kit_save_is_fast_and_lf_only)
+{
+    Kit k = Kit::makeDefault();
+    for (int p = 0; p < kMaxPads; ++p)
+    {
+        auto& pd = k.pads[(size_t) p]; pd.used = true; pd.name = "pad " + juce::String (p);
+        for (int l = 0; l < 6; ++l) { Layer ly; ly.sample.absPath = "/some/long/path/to/a/sample/library/folder/sample_" + juce::String (p * 10 + l) + ".wav"; ly.sample.pcmDigest = juce::String::repeatedString ("ab", 32); pd.layers.push_back (ly); }
+    }
+    const auto f = sdt::tempDir().getChildFile ("dbgbig.dudukit");
+    const auto t0 = juce::Time::getMillisecondCounterHiRes();
+    juce::String e; const bool ok = saveKitFile (k, f, e);
+    const double ms = juce::Time::getMillisecondCounterHiRes() - t0;
+    sdt::note ("ms", ms); sdt::note ("bytes", (juce::int64) f.getSize());
+    CHECK (ok && e.isEmpty());
+    CHECK (ms < 2000.0);
+    juce::MemoryBlock m; f.loadFileAsData (m);
+    CHECK (m.toString().indexOf ("\r") < 0);
+    Kit back; LoadReport rep; CHECK (loadKitFile (f, back, rep) && back.pads[127].layers.size() == 6);
+}

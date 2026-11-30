@@ -1,0 +1,29 @@
+[ RUN  ] host.v021_beta05_render_during_a_sample_replacement_never_uses_the_old_audio
+    render_ok = true
+    error = ""
+    corr_old_A = 0.999999999998787
+    corr_new_B = 0.008312177483723
+    FAIL HostTests.cpp:1160 CHECK failed: ! (r.ok && cA > 0.5)
+    FAIL HostTests.cpp:1161 CHECK failed: ! r.ok || cB > 0.9
+[ FAIL ] host.v021_beta05_render_during_a_sample_replacement_never_uses_the_old_audio (441 ms)
+[ RUN  ] host.v021_beta06_pad_preset_and_clipboard_during_a_load_never_verify_changed_audio
+    preset_status = "ok"
+    FAIL HostTests.cpp:1197 CHECK failed: s.status != SampleStatus::Ok || layerPending (s)
+    clipboard_status = "ok"
+    FAIL HostTests.cpp:1197 CHECK failed: s.status != SampleStatus::Ok || layerPending (s)
+[ FAIL ] host.v021_beta06_pad_preset_and_clipboard_during_a_load_never_verify_changed_audio (349 ms)
+[ RUN  ] host.v021_beta07_failed_collect_over_an_existing_kit_keeps_everything
+    collect_ok = true
+    error = ""
+    FAIL HostTests.cpp:1225 CHECK failed: ! ok
+    FAIL HostTests.cpp:1226 CHECK failed: kitFile.loadFileAsString() == before
+[ FAIL ] host.v021_beta07_failed_collect_over_an_existing_kit_keeps_everything (15 ms)
+[ RUN  ] host.v021_beta13_edit_racing_a_host_restore_never_leaves_a_stale_undo_step
+    kit_after = "B / pad name v021_race"
+    level_param = -12.0
+    level_kit = -12.0
+    kit_after_undo = "A"
+    FAIL HostTests.cpp:1268 CHECK failed: p->getKit().name == "B"
+[ FAIL ] host.v021_beta13_edit_racing_a_host_restore_never_leaves_a_stale_undo_step (325 ms)
+
+4 cases, 4 failed (1.1 s)

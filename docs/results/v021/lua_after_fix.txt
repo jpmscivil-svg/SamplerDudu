@@ -1,0 +1,33 @@
+[ RUN  ] RS00 manifest from real plugin state (quotes, bus colour, sources)
+[  OK  ] RS00 manifest from real plugin state (quotes, bus colour, sources)
+[ RUN  ] RS01 fresh project: preview first, apply creates named/coloured output tracks in the folder, one undo step
+[  OK  ] RS01 fresh project: preview first, apply creates named/coloured output tracks in the folder, one undo step
+[ RUN  ] RS02 idempotent: a second run changes nothing and verifies every output
+[  OK  ] RS02 idempotent: a second run changes nothing and verifies every output
+[ RUN  ] RS03 never overwrites user names, colours, volume, FX, sends, folder or pan; reports instead
+[  OK  ] RS03 never overwrites user names, colours, volume, FX, sends, folder or pan; reports instead
+[ RUN  ] RS04 a copied instrument track gets its own outputs; the original keeps its own
+[  OK  ] RS04 a copied instrument track gets its own outputs; the original keeps its own
+[ RUN  ] RS05 user removed a send or an output track
+[  OK  ] RS05 user removed a send or an output track
+[ RUN  ] RS06 several instances: one plan each, one undo step; two instances on one track are reported
+[  OK  ] RS06 several instances: one plan each, one undo step; two instances on one track are reported
+[ RUN  ] RS07 hostile input: no plugin, no manifest, garbage, malformed manifest
+[  OK  ] RS07 hostile input: no plugin, no manifest, garbage, malformed manifest
+[ RUN  ] RS08 output no longer used: optional (unused) label, off by default; cleared when used again
+[  OK  ] RS08 output no longer used: optional (unused) label, off by default; cleared when used again
+[ RUN  ] RS09 declined folder move: new tracks go after the folder; declined everything: nothing changes
+[  OK  ] RS09 declined folder move: new tracks go after the folder; declined everything: nothing changes
+[ RUN  ] RS10 everything on main: nothing to create, no channel changes
+[  OK  ] RS10 everything on main: nothing to create, no channel changes
+[ RUN  ] RS11 main(): preview shown, answered No changes nothing; Yes applies
+[  OK  ] RS11 main(): preview shown, answered No changes nothing; Yes applies
+[ RUN  ] RS12 GPT-BETA-02: unresolved mismatches are never reported as 'Everything matches'
+[  OK  ] RS12 GPT-BETA-02: unresolved mismatches are never reported as 'Everything matches'
+[ RUN  ] RS13 GPT-BETA-03: refused operations are counted as failures, never as created
+[  OK  ] RS13 GPT-BETA-03: refused operations are counted as failures, never as created
+[ RUN  ] RS14 GPT-BETA-04: both pins of every output pair (and pins 33-34) are verified
+[  OK  ] RS14 GPT-BETA-04: both pins of every output pair (and pins 33-34) are verified
+[ RUN  ] RS15 GPT-BETA-14: no output track is created inside the instrument's own folder (feedback loop)
+[  OK  ] RS15 GPT-BETA-14: no output track is created inside the instrument's own folder (feedback loop)
+16 cases, 0 failed

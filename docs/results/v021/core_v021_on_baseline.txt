@@ -1,0 +1,60 @@
+[ RUN  ] v021.beta01_eq_band_at_zero_gain_never_resurrects_old_audio
+    combos = 90
+    worst_resurrected_dbfs = -24.021230596667653
+    failures = 90
+    FAIL test_v021.cpp:62 CHECK failed: failures == 0
+[ FAIL ] v021.beta01_eq_band_at_zero_gain_never_resurrects_old_audio (758 ms)
+[ RUN  ] v021.beta01_macro_through_zero_gain_after_a_hit_stays_silent
+    output_after_reenable_dbfs = -140.245009308481713
+    FAIL test_v021.cpp:81 CHECK failed: pk == 0.0
+[ FAIL ] v021.beta01_macro_through_zero_gain_after_a_hit_stays_silent (30 ms)
+[ RUN  ] v021.beta11_hostile_macro_targets_are_bounded_finite_and_cheap
+    FAIL test_v021.cpp:98 CHECK failed: k.macros[0].targets[0].min <= 12.0 && k.macros[0].targets[0].max >= -96.0
+    FAIL test_v021.cpp:99 CHECK failed: k.macros[0].targets[1].min <= 48.0 && k.macros[0].targets[1].max <= 48.0
+    FAIL test_v021.cpp:100 CHECK failed: k.macros[0].targets[4].max <= 12.0
+    FAIL test_v021.cpp:105 CHECK failed: allFinite (h.outL) && allFinite (h.outR)
+    peak_with_hostile_ranges = 0.0
+    targets_after_load = 100000
+    FAIL test_v021.cpp:117 CHECK failed: total <= (size_t) kCapTotal
+    FAIL test_v021.cpp:118 CHECK failed: r2.padErrors.joinIntoString ("|").contains ("macro")
+    FAIL test_v021.cpp:120 CHECK failed: snap->macroTargets.size() <= (size_t) kCapTotal
+[ FAIL ] v021.beta11_hostile_macro_targets_are_bounded_finite_and_cheap (404 ms)
+[ RUN  ] v021.beta12_dynamic_parameter_changes_are_block_size_invariant
+    worst_diff_db_vs_block16 = -5.26557924388694
+    FAIL test_v021.cpp:150 CHECK failed: worst < -120.0
+[ FAIL ] v021.beta12_dynamic_parameter_changes_are_block_size_invariant (8 ms)
+[ RUN  ] v021.beta08_damaged_cache_files_are_detected_and_extracted_again
+    cache_reused = false
+    FAIL test_v021.cpp:204 CHECK failed: cached.getLastModificationTime() == old
+    reopen_notes = ""
+[ FAIL ] v021.beta08_damaged_cache_files_are_detected_and_extracted_again (13 ms)
+[ RUN  ] v021.beta08_same_size_same_time_archive_changes_never_reuse_the_wrong_cache
+    damaged_archive_notes = "samples/snare.wav: CRC mismatch (damaged data) – not loaded | pad 1 layer 1: \"samples/snare.wav\" is not in the monolith – missing"
+[  OK  ] v021.beta08_same_size_same_time_archive_changes_never_reuse_the_wrong_cache (9 ms)
+[ RUN  ] v021.beta08_concurrent_opens_share_one_verified_cache
+    failed_opens_of_50 = 23
+    FAIL test_v021.cpp:270 CHECK failed: bad == 0
+[ FAIL ] v021.beta08_concurrent_opens_share_one_verified_cache (150 ms)
+[ RUN  ] v021.beta09_oversized_central_directory_and_kit_json_are_rejected_before_allocation
+    bigdir_problems = "damaged central directory"
+    bigdir_ms = 54.993000000016764
+    FAIL test_v021.cpp:296 CHECK failed: probs.joinIntoString ("|").contains ("central directory larger than")
+    FAIL test_v021.cpp:310 CHECK failed: ! validateMonolith (fat, es2, p2)
+    fat_problems = ""
+    FAIL test_v021.cpp:312 CHECK failed: p2.joinIntoString ("|").contains ("kit.json larger than")
+[ FAIL ] v021.beta09_oversized_central_directory_and_kit_json_are_rejected_before_allocation (840 ms)
+[ RUN  ] v021.beta10_simultaneous_renders_to_one_name_never_both_succeed
+    iterations_where_both_reported_success = 0
+    iterations_where_none_succeeded = 0
+[  OK  ] v021.beta10_simultaneous_renders_to_one_name_never_both_succeed (99 ms)
+[ RUN  ] v021.disk_full_during_a_kit_save_never_replaces_the_kit_with_a_truncated_file
+    save_reported_ok = true
+    error = ""
+    file_bytes_after = 22588
+    file_bytes_before = 21564
+    FAIL test_v021.cpp:360 CHECK failed: ! ok
+    FAIL test_v021.cpp:361 CHECK failed: f.loadFileAsString() == before
+    FAIL test_v021.cpp:362 CHECK failed: loadKitFile (f, back, rep) && back.name == "A"
+[ FAIL ] v021.disk_full_during_a_kit_save_never_replaces_the_kit_with_a_truncated_file (3 ms)
+
+10 cases, 8 failed (2.3 s)
