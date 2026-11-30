@@ -463,6 +463,14 @@ local function waitXrun(sec)
 end
 function jobs.m1_driver()
   env_info(); bench(0)
+  -- never block on a dialog: only play when the driver is really running
+  wait(2.0)
+  local running = R.Audio_IsRunning() == 1
+  if not running then log("DEVICE not running after start – trying Audio_Init once"); R.Audio_Init(); wait(3.0); running = R.Audio_IsRunning() == 1 end
+  local _, mode = R.GetAudioDeviceInfo("MODE", ""); local _, ident = R.GetAudioDeviceInfo("IDENT_OUT", "")
+  local _, bs0 = R.GetAudioDeviceInfo("BSIZE", ""); local _, sr0 = R.GetAudioDeviceInfo("SRATE", "")
+  log("DEVICE running=" .. tostring(running) .. " mode=" .. tostring(mode) .. " out=" .. tostring(ident) .. " bsize=" .. tostring(bs0) .. " srate=" .. tostring(sr0))
+  if not running then log("DEVICE NOT OPEN – nothing measured in this pass"); return end
   local function quiet() R.SetMediaTrackInfo_Value(R.GetMasterTrack(0), "D_VOL", 10 ^ (-30 / 20)) end
   new_project(48000); quiet(); R.SetEditCurPos(0, false, false); R.OnPlayButton(); wait(1.0)
   log("XRUN scenario=driver_only seconds=20 underruns=" .. waitXrun(20)); R.OnStopButton(); wait(0.5); close_project()
