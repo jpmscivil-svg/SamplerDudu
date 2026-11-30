@@ -23,9 +23,10 @@ copy /Y "%ST%\SamplerDudu_RoutingSync.lua" "%WS%\beta\SamplerDudu_RoutingSync.lu
 robocopy "%ST%\m1" "%WS%\m1" /E /IS /IT /NFL /NDL /NJH /NJS >nul
 if not exist "%WS%\renders" mkdir "%WS%\renders"
 if not exist "%WS%\logs" mkdir "%WS%\logs"
-echo Pass 1 of 2: tests in the isolated REAPER (about 10 minutes). Please don't touch REAPER until it closes by itself.
-> "%WS%\Reaper\Scripts\dudu_job.txt" echo suite:m1_scan,r4_tones,r4_script,r4_stop,r4_recall,b_state
+echo Pass 1 of 2: tests in the isolated REAPER (about 20-30 minutes). Please don't touch REAPER until it closes by itself.
+> "%WS%\Reaper\Scripts\dudu_job.txt" echo suite:m1_scan,r4_tones,r4_script,r4_stop,r4_recall,b_state,b_cc,m1_recall,m1_rand,m1_loop2
 start "" /wait "%WS%\Reaper\reaper.exe" -newinst
+if "%SD_SKIP_DRIVER%"=="1" goto nodriver
 if not exist "%WS%\Reaper\reaper.ini.manual_asio" goto nodriver
 echo Pass 2 of 2: live playback on the studio driver at its own buffer (about 3 minutes).
 powershell -NoProfile -Command "$t=Get-Content '%WS%\Reaper\reaper.ini.manual_asio'; $t = $t -replace '^asio_bsize_use=.*','asio_bsize_use=0'; Set-Content -Path '%WS%\Reaper\reaper.ini' -Value $t -Encoding ASCII"

@@ -50,10 +50,11 @@ function Mock.new()
     local m = t.fx[i + 1].pins; if m and m[pin] then return m[pin][1], m[pin][2] or 0 end
     if pin < 32 then return 1 << pin, 0 end; return 0, 1 << (pin - 32)
   end
-  api.GetTrackNumSends = function(t) return #t.sends end
-  api.GetTrackSendInfo_Value = function(t, _, s, k) local x = t.sends[s + 1]; if k == "P_DESTTRACK" then return x.dest end; return x[k] or 0 end
-  api.SetTrackSendInfo_Value = function(t, _, s, k, v) assert(P.undoDepth > 0); local x = t.sends[s + 1]; if x == nil or (P.failSetSend and P.failSetSend[k]) or refused("SetTrackSendInfo_Value", k) then return false end; x[k] = v; return true end
-  api.RemoveTrackSend = function(t, _, s) assert(P.undoDepth > 0); if refused("RemoveTrackSend", "*") then return false end; table.remove(t.sends, s + 1); return true end
+  -- strict like the real API (run 4 found a one-argument call the old mock accepted): the category is required
+  api.GetTrackNumSends = function(t, cat) assert(cat == 0, "GetTrackNumSends needs category 0"); return #t.sends end
+  api.GetTrackSendInfo_Value = function(t, cat, s, k) assert(cat == 0, "send category required"); local x = t.sends[s + 1]; if k == "P_DESTTRACK" then return x.dest end; return x[k] or 0 end
+  api.SetTrackSendInfo_Value = function(t, cat, s, k, v) assert(cat == 0, "send category required"); assert(P.undoDepth > 0); local x = t.sends[s + 1]; if x == nil or (P.failSetSend and P.failSetSend[k]) or refused("SetTrackSendInfo_Value", k) then return false end; x[k] = v; return true end
+  api.RemoveTrackSend = function(t, cat, s) assert(cat == 0, "send category required"); assert(P.undoDepth > 0); if refused("RemoveTrackSend", "*") then return false end; table.remove(t.sends, s + 1); return true end
   api.CreateTrackSend = function(src, dst) assert(P.undoDepth > 0); if P.failCreateSend or refused("CreateTrackSend", "*") then return -1 end
     src.sends[#src.sends + 1] = { dest = dst, I_SRCCHAN = 0, I_DSTCHAN = 0, I_SENDMODE = 0, I_MIDIFLAGS = 0, D_VOL = 1, B_MUTE = 0 }; return #src.sends - 1 end
   api.ColorToNative = function(r, g, b) return r | (g << 8) | (b << 16) end

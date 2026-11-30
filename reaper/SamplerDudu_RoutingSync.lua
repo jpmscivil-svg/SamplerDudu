@@ -309,14 +309,14 @@ function M.plan(track, fx)
           if not setNum(tr, "I_FOLDERDEPTH", d - state.keep) then state.blocked = "the folder end could not be moved"; return rollback("the folder end could not be moved") end
         end
         local s = R.CreateTrackSend(track, tr)
-        if s == nil or s < 0 or R.GetTrackNumSends(track) <= s or R.GetTrackSendInfo_Value(track, 0, s, "P_DESTTRACK") ~= tr then
+        if s == nil or s < 0 or R.GetTrackNumSends(track, 0) <= s or R.GetTrackSendInfo_Value(track, 0, s, "P_DESTTRACK") ~= tr then
           return rollback("REAPER refused the send")
         end
         for _, kv in ipairs({ { "I_SRCCHAN", o.ch - 1 }, { "I_DSTCHAN", 0 }, { "I_SENDMODE", 3 }, { "I_MIDIFLAGS", 31 } }) do
           local ok = R.SetTrackSendInfo_Value(track, 0, s, kv[1], kv[2])
           if ok == false or R.GetTrackSendInfo_Value(track, 0, s, kv[1]) ~= kv[2] then
-            local ns = R.GetTrackNumSends(track); R.RemoveTrackSend(track, 0, s)
-            if R.GetTrackNumSends(track) ~= ns - 1 then state.blocked = "an earlier step could not be undone"; return false, what .. ": the send's " .. kv[1] .. " could not be set and the send could not be removed - check the sends of \"" .. name_of(track) .. "\"" end
+            local ns = R.GetTrackNumSends(track, 0); R.RemoveTrackSend(track, 0, s)
+            if R.GetTrackNumSends(track, 0) ~= ns - 1 then state.blocked = "an earlier step could not be undone"; return false, what .. ": the send's " .. kv[1] .. " could not be set and the send could not be removed - check the sends of \"" .. name_of(track) .. "\"" end
             return rollback("the send's " .. kv[1] .. " could not be set")
           end
         end
