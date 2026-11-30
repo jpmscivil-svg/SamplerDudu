@@ -1,0 +1,128 @@
+[ RUN  ] host.parameter_ids_are_frozen
+    count = 393
+    param_ids_v1.txt = 321
+    param_ids_v2.txt = 393
+[  OK  ] host.parameter_ids_are_frozen (91 ms)
+[ RUN  ] host.buses_main_plus_16_stereo_aux
+    defaultChannels = 34
+[  OK  ] host.buses_main_plus_16_stereo_aux (34 ms)
+[ RUN  ] host.state_recall_restores_kit_params_and_sample_status
+    stateBytes = 1388
+[  OK  ] host.state_recall_restores_kit_params_and_sample_status (189 ms)
+[ RUN  ] host.process_bypass_offline_and_no_rt_allocations
+    seeks = 1
+    calls 200 (offline 0), block 128, period 2666.67 us
+process time: mean 40.6 us, max 99.0 us, p99 <= 3.1 %, p99.9 <= 6.2 % of period
+plugin deadline misses (process > period): 0  [not a device-dropout measurement]
+
+[  OK  ] host.process_bypass_offline_and_no_rt_allocations (59 ms)
+[ RUN  ] host.destruction_while_loading_and_rapid_kit_changes
+[  OK  ] host.destruction_while_loading_and_rapid_kit_changes (21807 ms)
+[ RUN  ] host.kit_file_save_load_with_relative_paths
+[  OK  ] host.kit_file_save_load_with_relative_paths (59 ms)
+[ RUN  ] host.e11_e14_latency_zero_and_offline_equals_realtime
+[  OK  ] host.e11_e14_latency_zero_and_offline_equals_realtime (72 ms)
+[ RUN  ] host.s07_sources_never_modified_and_e12_state_changes_while_playing
+[  OK  ] host.s07_sources_never_modified_and_e12_state_changes_while_playing (885 ms)
+[ RUN  ] ui.listen_and_learn_headless
+[  OK  ] ui.listen_and_learn_headless (163 ms)
+[ RUN  ] host.browse_previous_next_random_sample_in_folder
+[  OK  ] host.browse_previous_next_random_sample_in_folder (155 ms)
+[ RUN  ] host.v011_m1_06_state_saved_during_a_load_is_coherent
+[  OK  ] host.v011_m1_06_state_saved_during_a_load_is_coherent (2414 ms)
+[ RUN  ] host.v011_m1_05_concurrent_publishers_newest_edit_wins
+    peak = 0.5
+[  OK  ] host.v011_m1_05_concurrent_publishers_newest_edit_wins (384 ms)
+[ RUN  ] host.v011_m1_09_disabled_bus_is_silent
+[  OK  ] host.v011_m1_09_disabled_bus_is_silent (46 ms)
+[ RUN  ] host.v012_v011_01_kit_saved_during_load_keeps_identity
+[  OK  ] host.v012_v011_01_kit_saved_during_load_keeps_identity (684 ms)
+[ RUN  ] host.v012_v011_02_timeout_save_never_silently_verifies
+[  OK  ] host.v012_v011_02_timeout_save_never_silently_verifies (1791 ms)
+[ RUN  ] host.v012_v011_03_concurrent_edits_are_not_lost
+[  OK  ] host.v012_v011_03_concurrent_edits_are_not_lost (726 ms)
+[ RUN  ] host.v012_v011_06_state_capture_is_never_mixed
+    mixed = 0
+    seenA = 202
+    seenB = 198
+[  OK  ] host.v012_v011_06_state_capture_is_never_mixed (7504 ms)
+[ RUN  ] host.zz_saveloop_child
+[  OK  ] host.zz_saveloop_child (0 ms)
+[ RUN  ] host.v012_interrupted_kit_save_never_damages_the_kit
+    kills = 40
+    validAfterKill = 30
+    damaged = 0
+    tempFilesLeft = 27
+    kitBytes = 503746
+[  OK  ] host.v012_interrupted_kit_save_never_damages_the_kit (15684 ms)
+[ RUN  ] host.v012_t_p01_v010_state_and_kit_open_identically
+    paramsChecked = 322
+    renderVsV010_worstDiffDb = -141.789665972297655
+[  OK  ] host.v012_t_p01_v010_state_and_kit_open_identically (111 ms)
+[ RUN  ] host.beta_h_cutoff_and_macro_parameters_recall_and_drive_the_engine
+    hfRatio = 129.14362731853646
+    macroGainDb = 14.40000057220459
+[  OK  ] host.beta_h_cutoff_and_macro_parameters_recall_and_drive_the_engine (125 ms)
+[ RUN  ] host.beta_h_v1_states_load_with_neutral_v2_parameters
+[  OK  ] host.beta_h_v1_states_load_with_neutral_v2_parameters (21 ms)
+[ RUN  ] host.beta_h01_kit_edits_of_parameter_mirrored_fields_survive_a_save
+    levelDb = -6.0
+[  OK  ] host.beta_h01_kit_edits_of_parameter_mirrored_fields_survive_a_save (91 ms)
+[ RUN  ] host.beta_b_pad_copy_paste_between_instances_and_pad_presets
+[  OK  ] host.beta_b_pad_copy_paste_between_instances_and_pad_presets (115 ms)
+[ RUN  ] host.beta_b_fx_presets_and_builtin_midi_maps
+    unassigned = "pad 4 (Snare Rimshot): not in GGD Matt Halpern (GGD map) | pad 12 (Floor Tom 2): not in GGD Matt Halpern (GGD map)"
+[  OK  ] host.beta_b_fx_presets_and_builtin_midi_maps (157 ms)
+[ RUN  ] host.beta_b_collect_and_monolith_play_without_the_originals_and_recall
+    saveErr = ""
+[  OK  ] host.beta_b_collect_and_monolith_play_without_the_originals_and_recall (243 ms)
+[ RUN  ] host.beta_b_undo_redo_and_backup_recovery
+    recoveryMessage = "K.dudukit could not be read (JSON error: 1:2: error: Unexpected EOF in object declaration); loaded the backup K.dudukit.bak instead – the damaged file was not changed"
+[  OK  ] host.beta_b_undo_redo_and_backup_recovery (167 ms)
+[ RUN  ] ui.beta_routing_view_batch_routing_buses_and_warnings
+    warnings = "Out 6 (11-12) is OFF in the host: 1 source(s) silent"
+[  OK  ] ui.beta_routing_view_batch_routing_buses_and_warnings (428 ms)
+[ RUN  ] ui.beta_checks_panel_and_render_pad_to_new_file
+    checks = "bus Bus 1 is muted: 1 pad(s) silent | pad 2 ui_chk has samples but no MIDI note"
+    checks_shared = "bus Bus 1 is muted: 1 pad(s) silent | Out 5 (9-10) is shared by 2 sources (pad 2, Bus 1) - one track in the DAW | pad 2 ui_chk has samples but no MIDI note"
+    render_peaks_db = "-12.41 / -18.41"
+[  OK  ] ui.beta_checks_panel_and_render_pad_to_new_file (274 ms)
+[ RUN  ] ui.beta_fx_panel_edits_chains_and_mixer_meters_only_while_open
+    mainPeak = 0.966049909591675
+[  OK  ] ui.beta_fx_panel_edits_chains_and_mixer_meters_only_while_open (496 ms)
+[ RUN  ] ui.beta_preset_view_lists_loads_and_applies_maps
+[  OK  ] ui.beta_preset_view_lists_loads_and_applies_maps (227 ms)
+[ RUN  ] ui.beta_waveform_zoom_normalise_and_non_destructive_edits
+    zoomed = "18000..30000"
+    normaliseDb = 5.720599913279624
+[  OK  ] ui.beta_waveform_zoom_normalise_and_non_destructive_edits (164 ms)
+[ RUN  ] host.beta_r_high_quality_when_rendering_is_opt_in
+    draftVsHighDb = -11.535169007722407
+[  OK  ] host.beta_r_high_quality_when_rendering_is_opt_in (269 ms)
+[ RUN  ] host.v021_beta05_render_during_a_sample_replacement_never_uses_the_old_audio
+    render_ok = true
+    error = ""
+    corr_old_A = 0.008312167572301
+    corr_new_B = 0.999999999998822
+[  OK  ] host.v021_beta05_render_during_a_sample_replacement_never_uses_the_old_audio (1086 ms)
+[ RUN  ] host.v021_beta06_pad_preset_and_clipboard_during_a_load_never_verify_changed_audio
+    preset_status = "audio changed since the kit was saved"
+    clipboard_status = "audio changed since the kit was saved"
+[  OK  ] host.v021_beta06_pad_preset_and_clipboard_during_a_load_never_verify_changed_audio (444 ms)
+[ RUN  ] host.v021_beta07_failed_collect_over_an_existing_kit_keeps_everything
+    collect_ok = false
+    error = "kit file not saved: could not write Untitled kit.dudukit:  (disk full?)"
+[  OK  ] host.v021_beta07_failed_collect_over_an_existing_kit_keeps_everything (102 ms)
+[ RUN  ] host.v021_beta13_edit_racing_a_host_restore_never_leaves_a_stale_undo_step
+    kit_after = "B / pad name edited"
+    level_param = -3.0
+    level_kit = -3.0
+    kit_after_undo = "B"
+[  OK  ] host.v021_beta13_edit_racing_a_host_restore_never_leaves_a_stale_undo_step (437 ms)
+[ RUN  ] host.v021_stop_all_sounds_silences_everything_within_the_fade
+[  OK  ] host.v021_stop_all_sounds_silences_everything_within_the_fade (58 ms)
+[ RUN  ] ui.v021_problem_badge_is_visible_in_the_kit_view
+    badge = "⚠ 1 problem - show | Out 6 (11-12) is OFF in the host: 1 source(s) silent"
+[  OK  ] ui.v021_problem_badge_is_visible_in_the_kit_view (159 ms)
+
+39 cases, 0 failed (57.9 s)
