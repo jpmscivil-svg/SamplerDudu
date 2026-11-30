@@ -319,7 +319,10 @@ TEST (host, browse_previous_next_random_sample_in_folder)
     auto p = makeProc();
     p->assignFiles ({ dir.getChildFile ("snare 2.wav").getFullPathName() }, 0, false);
     CHECK (p->waitForLoads (5000));
-    p->editKit ([] (Kit& k) { k.pads[0].layers[0].fadeOutMs = 12; k.pads[0].layers[0].end = 500; });
+    p->editKit ([] (Kit& k) { k.pads[0].layers[0].fadeOutMs = 12; k.pads[0].layers[0].end = 500;
+                              // T-S11: processing and routing must survive a sample replacement
+                              k.buses[1].used = true; k.pads[0].bus = 1; k.pads[0].output = 3; k.pads[0].filter.type = FilterType::HighPass;
+                              Slot s; s.type = "eq3"; s.params.set ("midGain", 2.5); k.pads[0].fx.push_back (s); k.pads[0].chokeGroup = 2; });
     CHECK (p->browseSample (0, 0, +1).getFileName() == "snare 3.wav");
     CHECK (p->browseSample (0, 0, +1).getFileName() == "snare 4.wav");
     CHECK (p->browseSample (0, 0, +1).getFileName() == "snare 1.wav");   // wraps
@@ -330,6 +333,13 @@ TEST (host, browse_previous_next_random_sample_in_folder)
     const auto k = p->getKit();
     CHECK (k.pads[0].layers[0].fadeOutMs == 12 && k.pads[0].layers[0].end == -1 && k.pads[0].name == r.getFileNameWithoutExtension());
     CHECK (p->getLayerStates()[0][0].status == SampleStatus::Ok);
+    auto keeps = [] (const Kit& kk) { const auto& q = kk.pads[0]; return q.bus == 1 && q.output == 3 && q.filter.type == FilterType::HighPass && q.fx.size() == 1
+                                                                       && q.fx[0].type == "eq3" && (double) q.fx[0].params["midGain"] == 2.5 && q.chokeGroup == 2; };
+    CHECK (keeps (k));
+    // replacing by dropping a file on the pad keeps them too
+    p->assignFiles ({ dir.getChildFile ("snare 1.wav").getFullPathName() }, 0, false); CHECK (p->waitForLoads (5000));
+    CHECK (keeps (p->getKit()));
+    CHECK (p->getKit().pads[0].layers.size() == 1 && juce::File (p->getKit().pads[0].layers[0].sample.absPath).getFileName() == "snare 1.wav");
 }
 
 // ================================================================================================ v0.1.1 (GPT-M1 review)
