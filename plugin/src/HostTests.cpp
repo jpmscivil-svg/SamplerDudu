@@ -954,12 +954,13 @@ TEST (ui, beta_fx_panel_edits_chains_and_mixer_meters_only_while_open)   // T-UI
     e->showView (2); e->refreshForShots();
     auto& fx = e->mixerView().fx;
     CHECK (fx.target == sdp::FxPanel::Target::Pad && fx.index == 0);
-    fx.addSlot ("comp"); fx.addSlot ("sat"); fx.addSlot ("limiter"); CHECK (p->waitForLoads (5000)); e->refreshForShots();
+    fx.addSlot ("limiter"); CHECK (p->waitForLoads (5000)); CHECK (p->getKit().pads[0].fx.empty());   // not a pad block
+    fx.addSlot ("comp"); fx.addSlot ("sat"); fx.addSlot ("clip"); CHECK (p->waitForLoads (5000)); e->refreshForShots();
     auto k = p->getKit();
     CHECK (k.pads[0].fx.size() == 3 && k.pads[0].fx[1].type == "sat" && (double) k.pads[0].fx[0].params["threshDb"] == (double) dsp::paramInfo (dsp::BlockType::Comp)[0].def);
     fx.moveSlot (2, -1); fx.setSlotEnabled (0, false); fx.setParam (1, "driveDb", 9.5); CHECK (p->waitForLoads (5000)); e->refreshForShots();
     k = p->getKit();
-    CHECK (k.pads[0].fx[1].type == "limiter" && k.pads[0].fx[2].type == "sat" && ! k.pads[0].fx[0].enabled && (double) k.pads[0].fx[1].params["driveDb"] == 9.5);
+    CHECK (k.pads[0].fx[1].type == "clip" && k.pads[0].fx[2].type == "sat" && ! k.pads[0].fx[0].enabled && (double) k.pads[0].fx[1].params["driveDb"] == 9.5);
     fx.removeSlot (0); CHECK (p->waitForLoads (5000)); e->refreshForShots();
     CHECK (p->getKit().pads[0].fx.size() == 2);
     for (int i = 0; i < 10; ++i) fx.addSlot ("eq3");

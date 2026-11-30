@@ -412,7 +412,9 @@ FxPanel::FxPanel (Editor& e) : ed (e)
     for (auto* b : { &bAdd, &bRemove, &bUp, &bDown, &bOn, &bLoad, &bSave }) addAndMakeVisible (*b);
     bAdd.onClick = [this]
     {
-        juce::PopupMenu m; for (int i = 0; i < 6; ++i) m.addItem (i + 1, kTypeNames[i]);
+        juce::PopupMenu m;
+        for (int i = 0; i < 6; ++i)   // the limiter is a bus/master block (13 §4.7)
+            m.addItem (i + 1, juce::String (kTypeNames[i]) + (i == 5 && target == Target::Pad ? "  (buses and master only)" : ""), ! (i == 5 && target == Target::Pad));
         juce::Component::SafePointer<FxPanel> safe (this);
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&bAdd), [safe] (int r) { if (safe != nullptr && r > 0) safe->addSlot (kTypes[r - 1]); });
     };
@@ -491,6 +493,7 @@ void FxPanel::editChain (const std::function<void (std::vector<Slot>&)>& f)
 
 void FxPanel::addSlot (const juce::String& type)
 {
+    if (type == "limiter" && target == Target::Pad) return;   // bus/master block
     editChain ([&] (std::vector<Slot>& c)
     {
         if (c.size() >= 8) return;   // chain capacity per target
@@ -517,7 +520,10 @@ void FxPanel::refresh()
         selectedSlot = juce::jlimit (0, juce::jmax (0, (int) c->size() - 1), selectedSlot);
         for (int k = 0; k < (int) c->size(); ++k)
         {
-            auto* b = slotButtons.add (new juce::TextButton (juce::String (k + 1) + ". " + typeLabel ((*c)[(size_t) k].type) + ((*c)[(size_t) k].enabled ? "" : " (off)")));
+            const bool inactive = target == Target::Pad && (*c)[(size_t) k].type == "limiter";
+            const bool unknown = dsp::blockTypeFromName ((*c)[(size_t) k].type.toRawUTF8()) == dsp::BlockType::None;
+            auto* b = slotButtons.add (new juce::TextButton (juce::String (k + 1) + ". " + typeLabel ((*c)[(size_t) k].type)
+                                                             + (unknown ? " (unknown - kept, inactive)" : inactive ? " (inactive on pads)" : (*c)[(size_t) k].enabled ? "" : " (off)")));
             b->setToggleState (k == selectedSlot, juce::dontSendNotification);
             b->setColour (juce::TextButton::buttonOnColourId, Theme::accent().withAlpha (0.35f));
             b->onClick = [this, k] { selectedSlot = k; refresh(); };

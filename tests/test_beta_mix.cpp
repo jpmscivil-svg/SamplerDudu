@@ -189,3 +189,44 @@ TEST (mix, block_size_invariance_with_buses_and_chains)
     CHECK (sdt::peak (a.data(), a.size()) > 0.01);
     CHECK (a == b); CHECK (a == c); CHECK (a == d);
 }
+
+TEST (mix, e_disabled_or_idle_processing_does_no_work)   // WS-E: "disabled processing must cost negligible CPU"
+{
+    // Evidence is structural, not a timing: (1) disabled slots never reach the audio thread (no runtime slot exists, the
+    // output is bit-identical to no processing); (2) enabled chains with no input do no work (slot runs counted).
+    auto build = [] (int mode)   // 0 none, 1 eight disabled slots on every pad/bus/master, 2 enabled chains
+    {
+        auto k = sdt::kitWithPads (64);
+        for (int b = 0; b < 4; ++b) { k.buses[(size_t) b].used = true; }
+        for (int i = 0; i < 64; ++i) k.pads[(size_t) i].bus = i % 5 == 0 ? i % 4 : -1;
+        if (mode > 0)
+        {
+            std::vector<Slot> chain;
+            for (auto* t : { "eq3", "comp", "transient", "sat", "clip", "eq3", "comp", "sat" }) { Slot s; s.type = t; s.enabled = mode == 2; chain.push_back (s); }
+            for (auto& p : k.pads) p.fx = chain;
+            for (auto& b : k.buses) b.fx = chain;
+            k.masterFx = chain;
+        }
+        return k;
+    };
+    auto render = [&] (int mode, bool notes, std::int64_t& runs, size_t& fxPads)
+    {
+        sdt::Harness h (48000, 128);
+        auto k = build (mode);
+        std::vector<std::vector<std::shared_ptr<const SampleData>>> s;
+        for (int i = 0; i < 64; ++i) s.push_back ({ sdt::makeData (sdt::noiseBurst (4800, (unsigned) i + 1), {}, 48000) });
+        h.engine.publish (sdt::snap (k, s));
+        h.runBlock();
+        h.engine.slotRuns = 0;
+        for (int b = 0; b < 200; ++b) { if (notes && b % 20 == 0) for (int i = 0; i < 8; ++i) h.noteOn (36 + (b / 20 + i * 7) % 64, 100); h.runBlock(); }
+        runs = h.engine.slotRuns; fxPads = h.engine.fxPadCount();
+        return h.outL;
+    };
+    std::int64_t r0, r1, r2, r2idle; size_t f0, f1, f2, f2idle;
+    const auto none = render (0, true, r0, f0), disabled = render (1, true, r1, f1);
+    render (2, true, r2, f2); render (2, false, r2idle, f2idle);
+    sdt::note ("slotRunsDisabled", (double) r1); sdt::note ("slotRunsEnabledPlaying", (double) r2); sdt::note ("slotRunsEnabledIdle", (double) r2idle);
+    CHECK (f1 == 0 && r1 == 0 && none == disabled);   // disabled = absent: no runtime slots, identical output
+    CHECK (f2 == 64 && r2 > 0);                        // the enabled case really works when there is sound
+    CHECK (r2idle == 0);                               // silent, settled chains: no work at all
+}
