@@ -15,7 +15,7 @@
 --
 -- Install: Actions > Show action list > New action > Load ReaScript..., pick this file. Select instrument tracks (or
 -- none = every track with Sampler Dudu) and run it.
-local M = { VERSION = "1.3.1" }
+local M = { VERSION = "1.3.2" }
 local R = reaper
 local TAG, ITAG = "P_EXT:SamplerDudu_out", "P_EXT:SamplerDudu_inst"
 
@@ -198,7 +198,9 @@ function M.plan(track, fx)
   p.verify = { ok = 0, mismatch = 0, created = 0, unused = 0, missing = 0, pins = 0, feedback = 0, userModified = 0, duplicates = 0 }
   p.verify.channelsShort = nch < need and 1 or 0
   for pin = 0, need - 1 do
-    local lo, hi = R.TrackFX_GetPinMappings(track, fx, 1, pin); lo, hi = lo or 0, hi or 0
+    -- run 4 (real API): REAPER returns the 32-bit masks as SIGNED integers (pin 32 -> -2147483648); compare unsigned
+    local lo, hi = R.TrackFX_GetPinMappings(track, fx, 1, pin)
+    lo, hi = math.tointeger(lo or 0) & 0xFFFFFFFF, math.tointeger(hi or 0) & 0xFFFFFFFF
     local elo, ehi = pin_expected(pin)
     if lo ~= elo or hi ~= ehi then
       p.verify.pins = p.verify.pins + 1

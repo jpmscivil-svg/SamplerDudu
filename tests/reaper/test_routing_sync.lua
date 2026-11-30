@@ -534,5 +534,26 @@ test("RS22 GPT-V022-01: nothing to change + record refused -> NOT verified in th
   check(P.lastBox:find("Everything matches") ~= nil, "after the refusal is gone: " .. P.lastBox)
 end)
 
+-- run 4 on the real API: REAPER returns pin masks as signed 32-bit integers. Pin 32 (bit 31) comes back negative and
+-- must not be reported as a remap (kitTone uses all 17 outputs = pins 1-34)
+test("RS23 real-API pin masks are signed: bit 31 / bit 63 are not remaps", function()
+  local P, inst = setup("kitA")
+  local get = P.api.TrackFX_GetPinMappings
+  P.api.TrackFX_GetPinMappings = function(t, i, isOut, pin)
+    local lo, hi = get(t, i, isOut, pin)
+    if lo >= 0x80000000 then lo = lo - 0x100000000 end; if hi >= 0x80000000 then hi = hi - 0x100000000 end
+    return lo, hi
+  end
+  -- every output in use, up to out 17 (pins 33-34): the manifest is widened for this test
+  local manifest = S.manifest
+  S.manifest = function(...) local m, e = manifest(...); if m then m.outs[#m.outs + 1] = { ch = 31, name = "Dudu 16", color = "ff808080" }; m.outs[#m.outs + 1] = { ch = 33, name = "Dudu 17", color = "ff808080" } end; return m, e end
+  local ok, txt = pcall(function() return S.preview(planOne(P, inst)) end)
+  S.manifest = manifest
+  check(ok and not txt:find("Plugin output pin"), tostring(txt))
+  -- a real remap is still caught with signed values
+  inst.fx[1].pins = { [3] = { 0, 0 } }
+  check(S.preview(planOne(P, inst)):find("Plugin output pin 4") ~= nil, "real remap missed")
+end)
+
 print(string.format("%d cases, %d failed", cases, failures))
 os.exit(failures == 0 and 0 or 1)
