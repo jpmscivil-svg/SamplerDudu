@@ -15,7 +15,7 @@
 --
 -- Install: Actions > Show action list > New action > Load ReaScript..., pick this file. Select instrument tracks (or
 -- none = every track with Sampler Dudu) and run it.
-local M = { VERSION = "1.1" }
+local M = { VERSION = "1.2" }
 local R = reaper
 local TAG, ITAG = "P_EXT:SamplerDudu_out", "P_EXT:SamplerDudu_inst"
 
@@ -139,6 +139,13 @@ local function is_descendant(parent, tr)
   return true
 end
 -- expected output-pin mapping of plugin pin `pin` (0-based): its own track channel; REAPER returns (low32, high32)
+-- v1.2 (GPT-V021-01): every modifying call is checked by reading the value back
+local function setNum(tr, k, v) local ok = R.SetMediaTrackInfo_Value(tr, k, v); return ok ~= false and R.GetMediaTrackInfo_Value(tr, k) == v end
+local function setStr(tr, k, v)
+  local ok = R.GetSetMediaTrackInfo_String(tr, k, v, true); local _, back = R.GetSetMediaTrackInfo_String(tr, k, "", false)
+  return ok ~= false and back == v
+end
+local function depthSum() local n = 0; for i = 0, R.CountTracks(0) - 1 do n = n + depth_of(R.GetTrack(0, i)) end; return n end
 local function pin_expected(pin) if pin < 32 then return 1 << pin, 0 end; return 0, 1 << (pin - 32) end
 local function sends_to(src, dst)
   local t = {}
@@ -165,21 +172,30 @@ function M.plan(track, fx)
     if itag:match("^(.-)|") == m.instance then find("This instrument track is a copy of another Sampler Dudu track (same plugin instance, different track): it gets its own outputs; the original's outputs are not adopted.")
     else find("The instrument tag belonged to another instance (" .. itag .. "); it will be re-tagged.") end
   end
-  if itag ~= key then act("required", itag ~= "", "Tag the instrument track (" .. name_of(track) .. ") as " .. key, function() R.GetSetMediaTrackInfo_String(track, ITAG, key, true) end) end
+  if itag ~= key then act("required", itag ~= "", "Tag the instrument track (" .. name_of(track) .. ") as " .. key, function()
+    if not setStr(track, ITAG, key) then return false, "the instrument track's tag could not be set (a copied track would not be recognised)" end
+    return true end) end
 
   -- channel count: only ever increased, only as far as needed
   local need = 2; for _, o in ipairs(m.outs) do need = math.max(need, o.ch + 1) end
   local nch = R.GetMediaTrackInfo_Value(track, "I_NCHAN")
   if nch < need then act("required", true, string.format("Instrument track channels %d -> %d (needed for the outputs in use)", nch, need),
-    function() R.SetMediaTrackInfo_Value(track, "I_NCHAN", need) end) end
+    function(state)
+      if setNum(track, "I_NCHAN", need) then return true end
+      state.blocked = string.format("the instrument track's channels could not be raised to %d", need)   -- outputs would carry nothing
+      return false, state.blocked
+    end) end
   -- parent send must carry only the main pair once aux outputs exist, or aux audio is heard twice
   local mainNch = R.GetMediaTrackInfo_Value(track, "C_MAINSEND_NCH")   -- 0 = all channels
   if #m.outs > 0 and (mainNch == 0 or mainNch > 2) and R.GetMediaTrackInfo_Value(track, "B_MAINSEND") == 1 then
     act("required", true, string.format("Instrument parent send: channels %s -> 1-2 only (otherwise the outputs are heard twice)", mainNch == 0 and "all" or tostring(mainNch)),
-      function() R.SetMediaTrackInfo_Value(track, "C_MAINSEND_NCH", 2) end)
+      function()
+        if setNum(track, "C_MAINSEND_NCH", 2) then return true end
+        return false, "the instrument's parent send could not be limited to channels 1-2 (outputs may be heard twice)"
+      end)
   end
   -- user pin remaps: report only. v1.1 (GPT-BETA-04): BOTH pins of every pair in use, both halves of the channel mask
-  p.verify = { ok = 0, mismatch = 0, created = 0, unused = 0, missing = 0, pins = 0, feedback = 0 }
+  p.verify = { ok = 0, mismatch = 0, created = 0, unused = 0, missing = 0, pins = 0, feedback = 0, userModified = 0 }
   for pin = 0, need - 1 do
     local lo, hi = R.TrackFX_GetPinMappings(track, fx, 1, pin); lo, hi = lo or 0, hi or 0
     local elo, ehi = pin_expected(pin)
@@ -221,22 +237,30 @@ function M.plan(track, fx)
       local s = sends_to(track, tr)
       if #s == 0 then p.verify.mismatch = p.verify.mismatch + 1; find(string.format("Output ch %d-%d: track \"%s\" exists but has no send from the instrument (removed by you?) – not recreated.", o.ch, o.ch + 1, name_of(tr)))
       else
-        local good = false
-        for _, si in ipairs(s) do
-          if R.GetTrackSendInfo_Value(track, 0, si, "I_SRCCHAN") == o.ch - 1 and R.GetTrackSendInfo_Value(track, 0, si, "I_DSTCHAN") == 0 then good = true end
-        end
-        if #s > 1 then find(string.format("Output ch %d-%d: %d sends to \"%s\" – left as is.", o.ch, o.ch + 1, #s, name_of(tr))) end
-        if good then p.verify.ok = p.verify.ok + 1
-        else p.verify.mismatch = p.verify.mismatch + 1; find(string.format("Output ch %d-%d: the send to \"%s\" uses other channels – left as is.", o.ch, o.ch + 1, name_of(tr))) end
-        local si, userFields = s[1], {}
-        if R.GetTrackSendInfo_Value(track, 0, si, "I_SENDMODE") ~= 3 then userFields[#userFields + 1] = "mode" end
-        if math.abs(R.GetTrackSendInfo_Value(track, 0, si, "D_VOL") - 1) > 1e-6 then userFields[#userFields + 1] = "volume" end
-        if R.GetTrackSendInfo_Value(track, 0, si, "B_MUTE") ~= 0 then userFields[#userFields + 1] = "mute" end
-        if #userFields > 0 then find(string.format("Output ch %d-%d: send %s changed by you – kept.", o.ch, o.ch + 1, table.concat(userFields, ", "))) end
+        -- v1.2 (GPT-V021-02): "verified" = exactly one send, the right channels, not muted, the mode and MIDI setting
+        -- this script makes. Anything else the user changed is KEPT and reported as "changed by you", but the output is
+        -- not counted as verified (a muted send carries no audio; a MIDI-enabled send feeds MIDI to the output track).
+        local si = s[1]
+        local chanOk = R.GetTrackSendInfo_Value(track, 0, si, "I_SRCCHAN") == o.ch - 1 and R.GetTrackSendInfo_Value(track, 0, si, "I_DSTCHAN") == 0
+        local user = {}
+        if R.GetTrackSendInfo_Value(track, 0, si, "B_MUTE") ~= 0 then user[#user + 1] = "muted" end
+        if R.GetTrackSendInfo_Value(track, 0, si, "I_SENDMODE") ~= 3 then user[#user + 1] = "mode" end
+        if R.GetTrackSendInfo_Value(track, 0, si, "I_MIDIFLAGS") ~= 31 then user[#user + 1] = "MIDI sent" end
+        local volNote = math.abs(R.GetTrackSendInfo_Value(track, 0, si, "D_VOL") - 1) > 1e-6
+        if #s > 1 then
+          p.verify.mismatch = p.verify.mismatch + 1
+          find(string.format("Output ch %d-%d: %d sends to \"%s\" (the output is heard more than once) – left as is, NOT verified.", o.ch, o.ch + 1, #s, name_of(tr)))
+        elseif not chanOk then
+          p.verify.mismatch = p.verify.mismatch + 1; find(string.format("Output ch %d-%d: the send to \"%s\" uses other channels – left as is.", o.ch, o.ch + 1, name_of(tr)))
+        elseif #user > 0 then
+          p.verify.userModified = p.verify.userModified + 1
+          find(string.format("Output ch %d-%d: send to \"%s\" changed by you (%s) – kept, NOT verified.", o.ch, o.ch + 1, name_of(tr), table.concat(user, ", ")))
+        else p.verify.ok = p.verify.ok + 1 end
+        if volNote then find(string.format("Output ch %d-%d: send volume changed by you – kept.", o.ch, o.ch + 1)) end
       end
       local nm = name_of(tr)
       if nm:find(" %(unused%)$") then act("optional", true, "Remove \"(unused)\" from \"" .. nm .. "\" (output in use again)",
-        function() R.GetSetMediaTrackInfo_String(tr, "P_NAME", (nm:gsub(" %(unused%)$", "")), true) end) end
+        function() if setStr(tr, "P_NAME", (nm:gsub(" %(unused%)$", ""))) then return true end; return false, "could not rename \"" .. nm .. "\"" end) end
       existing[o.ch] = nil
     end
   end
@@ -252,23 +276,54 @@ function M.plan(track, fx)
         -- v1.1 (GPT-BETA-03): every REAPER call is checked and the result read back; a refused step is a failure,
         -- never a "created" output, and nothing is written to a track this run did not create.
         local what = string.format("output ch %d-%d (\"%s\")", o.ch, o.ch + 1, o.name)
-        local at = idx_of(state.anchor) + 1; local d = R.GetMediaTrackInfo_Value(state.anchor, "I_FOLDERDEPTH")
+        -- v1.2 (GPT-V021-01): checked step by step; a step that fails undoes this output's earlier steps (only things
+        -- this run just made: the new track, a folder closure moved onto it, its send) and stops what depends on it
+        if state.blocked then return false, what .. ": not attempted - " .. state.blocked end
+        local anchor = state.anchor
+        local at = idx_of(anchor) + 1; local d = R.GetMediaTrackInfo_Value(anchor, "I_FOLDERDEPTH")
         local n0 = R.CountTracks(0)
         R.InsertTrackAtIndex(at, true); local tr = R.GetTrack(0, at)
         local t0 = ""; if tr then local _, t = R.GetSetMediaTrackInfo_String(tr, TAG, "", false); t0 = t or "" end
-        if R.CountTracks(0) ~= n0 + 1 or not tr or t0 ~= "" or tr == state.anchor then return false, what .. ": REAPER did not insert the track" end
-        if d < state.keep and state.moveFolderEnd then R.SetMediaTrackInfo_Value(state.anchor, "I_FOLDERDEPTH", state.keep); R.SetMediaTrackInfo_Value(tr, "I_FOLDERDEPTH", d - state.keep) end
-        state.anchor = tr; state.keep = 0
-        R.GetSetMediaTrackInfo_String(tr, TAG, key .. "|" .. o.ch, true)
-        R.GetSetMediaTrackInfo_String(tr, "P_NAME", o.name, true); R.SetMediaTrackInfo_Value(tr, "I_CUSTOMCOLOR", hexcol(o.color))
+        if R.CountTracks(0) ~= n0 + 1 or not tr or t0 ~= "" or tr == anchor then
+          state.blocked = "REAPER did not insert a track"; return false, what .. ": REAPER did not insert the track"
+        end
+        local moved = false
+        local function rollback(why)
+          local okAll = true
+          if moved then okAll = setNum(tr, "I_FOLDERDEPTH", 0) and setNum(anchor, "I_FOLDERDEPTH", d) end
+          local n1 = R.CountTracks(0); R.DeleteTrack(tr); okAll = okAll and R.CountTracks(0) == n1 - 1
+          if not okAll then
+            state.blocked = "an earlier step could not be undone"
+            return false, what .. ": " .. why .. " - AND it could not be undone: check the folder of \"" .. name_of(anchor) .. "\" and remove the empty new track"
+          end
+          return false, what .. ": " .. why .. " (undone)"
+        end
+        if not setStr(tr, TAG, key .. "|" .. o.ch) then state.blocked = "a new track could not be tagged"; return rollback("the new track could not be tagged") end
+        if d < state.keep and state.moveFolderEnd then
+          if not setNum(anchor, "I_FOLDERDEPTH", state.keep) then
+            setNum(anchor, "I_FOLDERDEPTH", d); state.blocked = "the folder end could not be moved"; return rollback("the folder end could not be moved")
+          end
+          moved = true
+          if not setNum(tr, "I_FOLDERDEPTH", d - state.keep) then state.blocked = "the folder end could not be moved"; return rollback("the folder end could not be moved") end
+        end
         local s = R.CreateTrackSend(track, tr)
-        if s == nil or s < 0 then return false, what .. ": REAPER refused the send (track created, no send - the next run reports it)" end
-        local okAll = true
+        if s == nil or s < 0 or R.GetTrackNumSends(track) <= s or R.GetTrackSendInfo_Value(track, 0, s, "P_DESTTRACK") ~= tr then
+          return rollback("REAPER refused the send")
+        end
         for _, kv in ipairs({ { "I_SRCCHAN", o.ch - 1 }, { "I_DSTCHAN", 0 }, { "I_SENDMODE", 3 }, { "I_MIDIFLAGS", 31 } }) do
           local ok = R.SetTrackSendInfo_Value(track, 0, s, kv[1], kv[2])
-          okAll = okAll and ok ~= false and R.GetTrackSendInfo_Value(track, 0, s, kv[1]) == kv[2]
+          if ok == false or R.GetTrackSendInfo_Value(track, 0, s, kv[1]) ~= kv[2] then
+            local ns = R.GetTrackNumSends(track); R.RemoveTrackSend(track, 0, s)
+            if R.GetTrackNumSends(track) ~= ns - 1 then state.blocked = "an earlier step could not be undone"; return false, what .. ": the send's " .. kv[1] .. " could not be set and the send could not be removed - check the sends of \"" .. name_of(track) .. "\"" end
+            return rollback("the send's " .. kv[1] .. " could not be set")
+          end
         end
-        if not okAll then return false, what .. ": the send's channels/mode could not be set (left as REAPER made it - the next run reports it)" end
+        state.anchor = tr; state.keep = 0
+        -- name and colour: cosmetic, the routing is complete; a refusal is still reported (and the output not verified)
+        local cosmetic = {}
+        if not setStr(tr, "P_NAME", o.name) then cosmetic[#cosmetic + 1] = "name" end
+        if not setNum(tr, "I_CUSTOMCOLOR", hexcol(o.color)) then cosmetic[#cosmetic + 1] = "colour" end
+        if #cosmetic > 0 then return false, what .. ": created and routed, but its " .. table.concat(cosmetic, " and ") .. " could not be set" end
         return true
       end)
     end
@@ -277,7 +332,7 @@ function M.plan(track, fx)
     p.verify.unused = p.verify.unused + 1
     local nm = name_of(tr)
     if not nm:find("%(unused%)") then act("optional", true, "Label \"" .. nm .. "\" as (unused) – nothing in the plugin feeds it now", function()
-      R.GetSetMediaTrackInfo_String(tr, "P_NAME", nm .. " (unused)", true) end) end
+      if setStr(tr, "P_NAME", nm .. " (unused)") then return true end; return false, "could not rename \"" .. nm .. "\"" end) end
   end
   p.anchor, p.keep = anchor, keep
   return p
@@ -315,6 +370,7 @@ function M.apply(p, approve)
   if p.error then return { error = p.error } end
   approve = approve or function(a) return a.kind == "required" end
   local state = { anchor = p.anchor, keep = p.keep or 0, created = 0 }
+  local depth0 = depthSum()
   local done, skipped, failures, createSkipped = 0, 0, {}, 0
   for _, a in ipairs(p.actions) do
     if approve(a) then
@@ -323,11 +379,13 @@ function M.apply(p, approve)
       else done = done + 1; if a.text:find("^Create track") then state.created = state.created + 1 end end
     else skipped = skipped + 1; if a.text:find("^Create track") then createSkipped = createSkipped + 1 end end
   end
+  if depthSum() ~= depth0 then failures[#failures + 1] = string.format("the folder structure changed unexpectedly (folder depth total %d -> %d): check the folders around \"%s\"", depth0, depthSum(), name_of(p.track)) end
   local v = p.verify
-  -- verified = every output in use is confirmed (existing ok + created now), no mismatch, pin remap, feedback or failure
-  local verified = v.mismatch == 0 and v.pins == 0 and v.feedback == 0 and #failures == 0 and v.ok + state.created == #p.outs
-  local record = string.format('{"time":"%s","instance":"%s","verified":%s,"ok":%d,"mismatches":%d,"pinRemaps":%d,"feedback":%d,"created":%d,"failed":%d,"notCreated":%d,"unused":%d,"findings":%d,"script":"%s"}',
-    os.date("!%Y-%m-%dT%H:%M:%SZ"), p.instance, verified and "true" or "false", v.ok, v.mismatch, v.pins, v.feedback, state.created, #failures, createSkipped, v.unused, #p.findings, M.VERSION)
+  -- verified = every output in use is confirmed (existing ok + created now): no mismatch, user change, pin remap,
+  -- feedback or failure. The record is rewritten on every run, also when nothing was changed (GPT-V021-02).
+  local verified = v.mismatch == 0 and v.userModified == 0 and v.pins == 0 and v.feedback == 0 and #failures == 0 and v.ok + state.created == #p.outs
+  local record = string.format('{"time":"%s","instance":"%s","verified":%s,"ok":%d,"mismatches":%d,"userModified":%d,"pinRemaps":%d,"feedback":%d,"created":%d,"failed":%d,"notCreated":%d,"unused":%d,"findings":%d,"script":"%s"}',
+    os.date("!%Y-%m-%dT%H:%M:%SZ"), p.instance, verified and "true" or "false", v.ok, v.mismatch, v.userModified, v.pins, v.feedback, state.created, #failures, createSkipped, v.unused, #p.findings, M.VERSION)
   R.SetProjExtState(0, "SamplerDudu", "verify_" .. p.instance .. "_" .. p.guid, record)
   return { done = done, skipped = skipped, record = record, verified = verified, failed = #failures, failures = failures, created = state.created }
 end
@@ -353,15 +411,17 @@ function M.main()
   R.ShowConsoleMsg("\n" .. body .. "\n")
   -- v1.1 (GPT-BETA-02): "matches" only when every output in use is verified; problems left untouched are said so
   local problems = 0
-  for _, p in ipairs(plans) do local v = p.verify or {}; problems = problems + (v.mismatch or 0) + (v.pins or 0) + (v.feedback or 0) + (p.error and 1 or 0) end
+  for _, p in ipairs(plans) do local v = p.verify or {}; problems = problems + (v.mismatch or 0) + (v.userModified or 0) + (v.pins or 0) + (v.feedback or 0) + (p.error and 1 or 0) end
+  local function recordOnly() M.applyAll(plans, function() return false end) end   -- refresh the verification records, change nothing
   if not anyRequired and not anyOptional then
+    recordOnly()
     if problems > 0 then R.ShowMessageBox(body .. string.format("\n\nRouting NOT verified: %d problem%s found (see the notes above). Nothing was changed - these are left for you to fix.", problems, problems == 1 and "" or "s"), "Sampler Dudu routing " .. M.VERSION, 0)
     else R.ShowMessageBox(body .. "\n\nEverything matches. Nothing was changed.", "Sampler Dudu routing " .. M.VERSION, 0) end
     return
   end
   local applyReq = anyRequired and R.ShowMessageBox(body .. "\n\nApply the required actions listed above? (one undo step)", "Sampler Dudu routing " .. M.VERSION, 4) == 6
   local applyOpt = anyOptional and R.ShowMessageBox("Also apply the optional \"(unused)\" label changes?", "Sampler Dudu routing " .. M.VERSION, 4) == 6
-  if not applyReq and not applyOpt then return end
+  if not applyReq and not applyOpt then recordOnly(); return end
   local res = M.applyAll(plans, function(a) return (a.kind == "required" and applyReq) or (a.kind == "optional" and applyOpt) end)
   local L, allOk = {}, true
   for i, r in ipairs(res) do

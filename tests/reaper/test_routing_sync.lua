@@ -27,11 +27,16 @@ function Mock.new()
   api.CountSelectedTracks = function() return #P.selected end
   api.GetSelectedTrack = function(_, i) return P.selected[i + 1] end
   api.GetTrackGUID = function(t) return t.guid end
-  api.InsertTrackAtIndex = function(i) if P.failInsert then return end; local t = P.addTrack(""); table.remove(P.tracks); table.insert(P.tracks, i + 1, t) end
+  -- v1.2 failure injection: P.refuse["<function>:<key>"] = true makes that REAPER call refuse (returns false, no change)
+  P.refuse = {}
+  local function refused(fn, k) return P.refuse[fn .. ":" .. tostring(k)] or P.refuse[fn .. ":*"] end
+  api.InsertTrackAtIndex = function(i) if P.failInsert or refused("InsertTrackAtIndex", "*") then return end; local t = P.addTrack(""); table.remove(P.tracks); table.insert(P.tracks, i + 1, t) end
+  api.DeleteTrack = function(t) assert(P.undoDepth > 0); if refused("DeleteTrack", "*") then return end; local i = trackIndex(t); if i then table.remove(P.tracks, i) end end
   api.GetMediaTrackInfo_Value = function(t, k) if k == "IP_TRACKNUMBER" then return trackIndex(t) end; return t.vals[k] or 0 end
-  api.SetMediaTrackInfo_Value = function(t, k, v) assert(P.undoDepth > 0, "change outside an undo block: " .. k); t.vals[k] = v; return true end
+  api.SetMediaTrackInfo_Value = function(t, k, v) assert(P.undoDepth > 0, "change outside an undo block: " .. k)
+    if refused("SetMediaTrackInfo_Value", k) or (P.refuseOn and P.refuseOn(t, k, v)) then return false end; t.vals[k] = v; return true end
   api.GetSetMediaTrackInfo_String = function(t, k, v, set)
-    if set then assert(P.undoDepth > 0, "change outside an undo block: " .. k) end
+    if set then assert(P.undoDepth > 0, "change outside an undo block: " .. k); if refused("GetSetMediaTrackInfo_String", k:match("^P_EXT") and "P_EXT" or k) then return false, "" end end
     if k == "P_NAME" then if set then t.name = v end; return true, t.name end
     local key = k:match("^P_EXT:(.+)$"); assert(key, k)
     if set then t.ext[key] = v end
@@ -47,9 +52,10 @@ function Mock.new()
   end
   api.GetTrackNumSends = function(t) return #t.sends end
   api.GetTrackSendInfo_Value = function(t, _, s, k) local x = t.sends[s + 1]; if k == "P_DESTTRACK" then return x.dest end; return x[k] or 0 end
-  api.SetTrackSendInfo_Value = function(t, _, s, k, v) assert(P.undoDepth > 0); local x = t.sends[s + 1]; if x == nil or (P.failSetSend and P.failSetSend[k]) then return false end; x[k] = v; return true end
-  api.CreateTrackSend = function(src, dst) assert(P.undoDepth > 0); if P.failCreateSend then return -1 end
-    src.sends[#src.sends + 1] = { dest = dst, I_SRCCHAN = 0, I_DSTCHAN = 0, I_SENDMODE = 0, D_VOL = 1, B_MUTE = 0 }; return #src.sends - 1 end
+  api.SetTrackSendInfo_Value = function(t, _, s, k, v) assert(P.undoDepth > 0); local x = t.sends[s + 1]; if x == nil or (P.failSetSend and P.failSetSend[k]) or refused("SetTrackSendInfo_Value", k) then return false end; x[k] = v; return true end
+  api.RemoveTrackSend = function(t, _, s) assert(P.undoDepth > 0); if refused("RemoveTrackSend", "*") then return false end; table.remove(t.sends, s + 1); return true end
+  api.CreateTrackSend = function(src, dst) assert(P.undoDepth > 0); if P.failCreateSend or refused("CreateTrackSend", "*") then return -1 end
+    src.sends[#src.sends + 1] = { dest = dst, I_SRCCHAN = 0, I_DSTCHAN = 0, I_SENDMODE = 0, I_MIDIFLAGS = 0, D_VOL = 1, B_MUTE = 0 }; return #src.sends - 1 end
   api.ColorToNative = function(r, g, b) return r | (g << 8) | (b << 16) end
   api.Undo_BeginBlock2 = function() P.undoDepth = P.undoDepth + 1 end
   api.Undo_EndBlock2 = function() P.undoDepth = P.undoDepth - 1; P.undoBlocks = P.undoBlocks + 1 end
@@ -156,9 +162,10 @@ test("RS03 never overwrites user names, colours, volume, FX, sends, folder or pa
   local p = planOne(P, inst)
   check(countKind(p, "required") == 0, S.preview(p))
   local txt = S.preview(p)
-  check(txt:find("send volume, mute changed by you"), txt)
+  check(txt:find("changed by you %(muted%)"), txt)                   -- v1.2 (GPT-V021-02): kept, but NOT verified
+  check(txt:find("send volume changed by you"), txt)
   check(txt:find("uses other channels"), txt)
-  check(p.verify.ok == 2 and p.verify.mismatch == 1, "ok " .. p.verify.ok .. " mismatch " .. p.verify.mismatch)
+  check(p.verify.ok == 1 and p.verify.userModified == 1 and p.verify.mismatch == 1, "ok " .. p.verify.ok .. " user " .. p.verify.userModified .. " mismatch " .. p.verify.mismatch)
   S.applyAll({ p })
   local same = true; for g, v in pairs(P.snapshot()) do same = same and snap[g] == v end
   check(same, "user changes untouched")
@@ -303,8 +310,8 @@ test("RS13 GPT-BETA-03: refused operations are counted as failures, never as cre
   local r3 = S.applyAll({ planOne(P3, inst3) })[1]
   check(r3.record:find('"created":0') and r3.record:find('"failed":3'), r3.record)
   P3.failSetSend = nil
-  local p = planOne(P3, inst3)                       -- the read-back finds the wrong channels on the next run
-  check(p.verify.mismatch == 3, "mismatch " .. p.verify.mismatch)
+  local p = planOne(P3, inst3)                       -- v1.2: the half-made outputs were undone, so they are simply missing
+  check(p.verify.missing == 3 and #inst3.sends == 0 and #P3.tracks == 3, "missing " .. p.verify.missing .. ", tracks " .. #P3.tracks)
 end)
 
 test("RS14 GPT-BETA-04: both pins of every output pair (and pins 33-34) are verified", function()
@@ -353,6 +360,106 @@ test("RS15 GPT-BETA-14: no output track is created inside the instrument's own f
   ch.ext.SamplerDudu_out = key .. "|3"
   local p2 = planOne(P2, inst2)
   check(S.preview(p2):find("feedback") ~= nil, S.preview(p2))
+end)
+
+
+-- ------------------------------------------------------------------------------------------------ v0.2.2 (GPT v0.2.1 review)
+local function depthTotal(P) local n = 0; for _, t in ipairs(P.tracks) do n = n + t.vals.I_FOLDERDEPTH end; return n end
+local function tagged(P) local n = {}; for _, t in ipairs(P.tracks) do if (t.ext.SamplerDudu_out or "") ~= "" then n[#n + 1] = t end end; return n end
+-- every output track this script tagged has exactly one send from the instrument, with the full configuration
+local function consistent(P, inst, allowEmptyLeftover)
+  for _, t in ipairs(tagged(P)) do
+    local n, good = 0, false
+    for _, x in ipairs(inst.sends) do if x.dest == t then n = n + 1; good = x.I_DSTCHAN == 0 and x.I_SENDMODE == 3 and x.I_MIDIFLAGS == 31 and x.B_MUTE == 0 end end
+    if n ~= 1 or not good then return false, "output track " .. t.name .. " has " .. n .. " sends / wrong setup" end
+  end
+  if not allowEmptyLeftover then
+    for _, t in ipairs(P.tracks) do if t ~= inst and t.name == "" and (t.ext.SamplerDudu_out or "") == "" then return false, "an empty untagged track was left behind" end end
+  end
+  for _, x in ipairs(inst.sends) do if (x.dest.ext.SamplerDudu_out or "") == "" then return false, "a send to an untagged track" end end
+  return true
+end
+
+test("RS16 GPT-V021-01: every modifying REAPER call refused in turn - never verified, folders balanced, nothing half-made", function()
+  local cases = {
+    "SetMediaTrackInfo_Value:I_NCHAN", "SetMediaTrackInfo_Value:C_MAINSEND_NCH", "SetMediaTrackInfo_Value:I_FOLDERDEPTH",
+    "SetMediaTrackInfo_Value:I_CUSTOMCOLOR", "GetSetMediaTrackInfo_String:P_NAME", "GetSetMediaTrackInfo_String:P_EXT",
+    "InsertTrackAtIndex:*", "CreateTrackSend:*", "SetTrackSendInfo_Value:I_SRCCHAN", "SetTrackSendInfo_Value:I_DSTCHAN",
+    "SetTrackSendInfo_Value:I_SENDMODE", "SetTrackSendInfo_Value:I_MIDIFLAGS" }
+  local undoAlso = { {}, { "DeleteTrack:*" }, { "RemoveTrackSend:*" }, { "DeleteTrack:*", "RemoveTrackSend:*" } }
+  local runs = 0
+  for _, c in ipairs(cases) do
+    for _, extra in ipairs(undoAlso) do
+      local P, inst = setup("kitA")
+      local d0 = depthTotal(P)
+      P.refuse[c] = true; for _, e in ipairs(extra) do P.refuse[e] = true end
+      local r = S.applyAll({ planOne(P, inst) })[1]
+      runs = runs + 1
+      local where = c .. (#extra > 0 and (" + " .. table.concat(extra, " + ")) or "")
+      check(not r.verified and r.failed >= 1, where .. ": verified " .. tostring(r.verified) .. " " .. r.record)
+      check(r.record:find('"verified":false') ~= nil, where .. ": record " .. r.record)
+      local undoRefused = #extra > 0
+      local ok, why = consistent(P, inst)
+      local reported = false; for _, f in ipairs(r.failures) do reported = reported or f:find("could not be undone") ~= nil end
+      if not ok then check(undoRefused and reported, where .. ": inconsistent and not reported (" .. tostring(why) .. ")") end
+      if depthTotal(P) ~= d0 then local f = false; for _, x in ipairs(r.failures) do f = f or x:find("folder") ~= nil end; check(f, where .. ": folder total changed silently") end
+      -- refusals lifted: a rerun completes and verifies, unless an undo was refused (then it reports, never verifies wrongly)
+      P.refuse = {}
+      local r2 = S.applyAll({ planOne(P, inst) })[1]
+      if not undoRefused then check(r2.verified and depthTotal(P) == d0, where .. ": rerun " .. r2.record) end
+      -- after a REPORTED undo refusal an empty untagged track may remain (reported in the first run; it is not an
+      -- output and gets no send); the outputs themselves must still be consistent when the rerun verifies
+      if r2.verified then check(consistent(P, inst, undoRefused and reported), where .. ": verified but inconsistent") end
+    end
+  end
+  check(runs == 48, "runs " .. runs)
+end)
+
+test("RS17 GPT-V021-02: user-changed sends (muted, MIDI on, mode, duplicate) are kept and never verified", function()
+  for _, case in ipairs({ { f = function(x) x.B_MUTE = 1 end, word = "muted" }, { f = function(x) x.I_MIDIFLAGS = 0 end, word = "MIDI sent" },
+                          { f = function(x) x.I_SENDMODE = 0 end, word = "mode" } }) do
+    local P, inst = setup("kitA")
+    S.applyAll({ planOne(P, inst) })
+    case.f(inst.sends[1])
+    local snap = P.snapshot()
+    local p = planOne(P, inst)
+    check(S.preview(p):find(case.word, 1, true) ~= nil, S.preview(p))
+    local r = S.applyAll({ p })[1]
+    check(not r.verified and r.record:find('"userModified":1'), case.word .. ": " .. r.record)
+    local same = true; for g, v in pairs(P.snapshot()) do same = same and snap[g] == v end
+    check(same and (case.word ~= "MIDI sent" or inst.sends[1].I_MIDIFLAGS == 0), case.word .. ": user's choice overwritten")
+  end
+  local P, inst = setup("kitA")                       -- a duplicated send: the output is heard twice
+  S.applyAll({ planOne(P, inst) })
+  local x = inst.sends[1]; inst.sends[#inst.sends + 1] = { dest = x.dest, I_SRCCHAN = x.I_SRCCHAN, I_DSTCHAN = 0, I_SENDMODE = 3, I_MIDIFLAGS = 31, D_VOL = 1, B_MUTE = 0 }
+  local r = S.applyAll({ planOne(P, inst) })[1]
+  check(not r.verified and r.record:find('"mismatches":1'), r.record)
+end)
+
+test("RS18 GPT-V021-02: the verification record is refreshed on every run, also when nothing is changed or the user declines", function()
+  local P, inst = setup("kitA")
+  S.applyAll({ planOne(P, inst) })
+  local key; for k in pairs(P.ext) do if k:find("verify_") then key = k end end
+  check(P.ext[key]:find('"verified":true'), P.ext[key])
+  inst.sends[1].B_MUTE = 1                            -- nothing to change, but no longer verified
+  P.answer = 6; S.main()
+  check(P.ext[key]:find('"verified":false') and P.ext[key]:find('"userModified":1'), "nothing to change: " .. P.ext[key])
+  inst.sends[1].B_MUTE = 0; table.remove(inst.sends, 2)
+  P.answer = 7; S.main()                              -- declines the offered actions
+  check(P.ext[key]:find('"verified":false') and P.ext[key]:find('"mismatches":1'), "declined: " .. P.ext[key])
+  check(#inst.sends == 2, "nothing changed when declined")
+end)
+
+test("RS19 GPT probe 4 (as designed in 1.2): a refused MIDI flag undoes that output; the rerun builds it correctly", function()
+  local P, inst = setup("kitA")
+  P.failSetSend = { I_MIDIFLAGS = true }
+  local r = S.applyAll({ planOne(P, inst) })[1]
+  check(not r.verified and #inst.sends == 0 and #tagged(P) == 0, "first run: undone " .. r.record)
+  P.failSetSend = nil
+  local r2 = S.applyAll({ planOne(P, inst) })[1]
+  local flags = {}; for _, x in ipairs(inst.sends) do flags[#flags + 1] = tostring(x.I_MIDIFLAGS) end
+  print("   rerun: " .. r2.record .. "  MIDI flags of the sends: " .. table.concat(flags, ","))
+  check(r2.verified and consistent(P, inst), "rerun")
 end)
 
 print(string.format("%d cases, %d failed", cases, failures))
