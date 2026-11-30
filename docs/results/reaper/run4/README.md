@@ -21,5 +21,19 @@ Test-harness corrections (not product defects):
 - r4_recall: the harness had deleted the portable kit the project points to before the cleared-cache step.
 - An operator slip ran the old run 3 launcher once in between; everything was re-staged and run 4 was re-run in full.
 
-Not run here: the live ASIO 512 pass (needs the laptop's ASIO driver selected in the isolated REAPER), the RME pass
-(studio PC).
+**Live ASIO pass (laptop, 21:21–21:26):** Focusrite USB ASIO opened at the buffer the owner set in Focusrite Control:
+512 samples, 48 kHz. Results:
+
+| Scenario | Seconds | Underruns |
+|---|---|---|
+| driver only | 20 | 0 |
+| dense64 | 25 | 0 |
+| beta_chains | 25 | 0 |
+| bursts64 | 25 | 0 |
+| dense64 with the editor open | 25 | 0 |
+
+The x64 REAPER ran under emulation on ARM64. These are device dropouts, not processing time. Between beta_chains and
+bursts64, REAPER's main thread stalled for about 3 minutes; the cause is unknown (no log entry). Playback during every
+measured scenario was clean.
+
+Still to do: the RME pass on the studio PC.
