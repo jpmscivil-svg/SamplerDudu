@@ -1,0 +1,1 @@
+3944497214 instructions (callgrind, SAMPLERDUDU_SIMD=sse, SD_PERF_BLOCKS=300, perf.workload_fixed_for_instruction_counting; CI run 46329706331, commit 52afe29, ubuntu-24.04 GCC). Gate: +5 %. Update deliberately (with a reason in PROGRAMME.md) when work per block changes on purpose.
