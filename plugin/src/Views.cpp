@@ -103,6 +103,13 @@ juce::StringArray RoutingView::checks() const
         if (n == 0) c.add ("bus " + name + " has no pads");
         else if (bu.mute) c.add ("bus " + name + " is muted: " + juce::String (n) + " pad(s) silent");
     }
+    for (int o = 1; o < kNumOutputs; ++o)   // T-R04: shared auxes (information - sharing is allowed)
+    {
+        juce::StringArray src;
+        for (int p = 0; p < kV1Pads; ++p) { const auto& pd = k.pads[(size_t) p]; if (pd.used && ! pd.layers.empty() && (pd.bus < 0 || ! k.buses[(size_t) pd.bus].used) && pd.output == o) src.add ("pad " + juce::String (p + 1)); }
+        for (int b = 0; b < kMaxBuses; ++b) if (k.buses[(size_t) b].used && k.buses[(size_t) b].output == o) src.add (k.buses[(size_t) b].name.isNotEmpty() ? k.buses[(size_t) b].name : "Bus " + juce::String (b + 1));
+        if (src.size() > 1) c.add (outputName (o) + " is shared by " + juce::String (src.size()) + " sources (" + src.joinIntoString (", ") + ") - one track in the DAW");
+    }
     const auto states = ed.proc.getLayerStates();
     int missing = 0, changed = 0;
     for (int p = 0; p < kV1Pads; ++p)

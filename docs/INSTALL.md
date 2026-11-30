@@ -1,30 +1,48 @@
-# Sampler Dudu v0.1.0 – install and removal (Windows, VST3)
+# Sampler Dudu v0.2.0-beta – install and removal (Windows, VST3)
 
-**Status:** M1 development build for independent review. Not a release. 64-bit Windows 10/11, VST3 hosts (tested target: REAPER).
+**Status:** this is a feature-complete beta candidate for independent review. It is not a release.
+- Platform: 64-bit Windows 10/11, in VST3 hosts. The tested host is REAPER.
+- Before release, the gates in the review package (`05`) still have to pass.
 
 ## What is in the zip
-- `Sampler Dudu.vst3` – the plugin bundle (static C runtime; no installer, no registry entries, no other files).
-- `INSTALL.md` – this file.
+- `Sampler Dudu.vst3`: the plugin bundle. It uses the static C runtime and has no installer and no registry entries.
+- `INSTALL.md`: this file.
 
-The bundle name has no version on purpose: a later version replaces it in place, so projects keep loading it
-(the VST3 identity – company "Dudu", plugin code `SDud` – never changes). The version is in the zip name and in the
-plugin's title bar.
+The bundle name has no version on purpose. A later version replaces it in place, so projects keep loading it.
+- The VST3 identity never changes: company "Dudu", plugin code `SDud`.
+- Parameters are only ever appended. v0.1.x projects open unchanged, as checked in REAPER run 3.
+- The version is shown in the zip name and in the plugin's title bar.
 
-## Install for testing (recommended for v0.1.0: isolated REAPER only)
+## Install for testing (recommended for the beta: isolated REAPER first)
 1. Close the isolated test REAPER (`Documents\SamplerDudu-M0\Reaper\reaper.exe`).
-2. Unzip and copy the folder `Sampler Dudu.vst3` into `Documents\SamplerDudu-M0\plugins\m1\`.
-3. In the isolated REAPER: Options › Preferences › Plug-ins › VST › add that folder to the VST3 path if it is not
-   there yet, then "Re-scan". Insert **Sampler Dudu (Dudu)** on a track.
-4. Your normal REAPER is not affected: it never scans that folder.
+2. Unzip the archive. Copy the folder `Sampler Dudu.vst3` into `Documents\SamplerDudu-M0\plugins\m1\`, replacing the old one.
+3. In the isolated REAPER, open Options › Preferences › Plug-ins › VST and click "Re-scan".
+4. Optional: install the REAPER companion script `SamplerDudu_RoutingSync.lua` from the source zip (`reaper/`).
+   Use Actions › Show action list › New action › Load ReaScript.
 
-## Install for everyday use (later releases)
-Copy `Sampler Dudu.vst3` into `C:\Program Files\Common Files\VST3\` (needs administrator rights) and re-scan in the host.
+## Install for everyday use (after the beta is approved)
+1. Copy `Sampler Dudu.vst3` into `C:\Program Files\Common Files\VST3\`. This needs administrator rights.
+2. Re-scan in the host.
 
 ## Remove
-Delete the `Sampler Dudu.vst3` folder from where you copied it, then re-scan in the host. The plugin writes no
-settings files of its own. Kits you saved (`*.dudukit`) and your samples are yours and are never touched.
+1. Delete the `Sampler Dudu.vst3` folder.
+2. Re-scan in the host.
+3. Optional: delete `%APPDATA%\Sampler Dudu\` (preset index, presets you saved there, the monolith cache).
+
+The plugin never touches your kits and samples.
 
 ## Files the plugin writes
-- Only `.dudukit` files you save yourself (written to a temporary file first, then swapped in; the previous version is
-  kept next to it as `.dudukit.bak`).
-- Samples are never modified. Start/end, fades, reverse, gain and tune are stored in the kit (non-destructive).
+- **Samples are never modified.** Edits are stored in the kit (non-destructive), including:
+  - start/end and fades;
+  - reverse, gain, normalise and tune;
+  - filter and envelopes.
+- **Kits you save** (`.dudukit`). Each save is written to a temporary file and then swapped in. It also keeps:
+  - the previous version as `.dudukit.bak`;
+  - up to 10 rolling backups in `.dudu-backups\<kit name>\` next to the kit.
+- **Presets you save:** `.dudupad`, `.dudufx` and `.dudumap`, in the folder you choose. The default is
+  `%APPDATA%\Sampler Dudu\Presets`.
+- **Collected kit folders and portable `.dudukitz` files**, only when you ask for them. The originals are copied, never moved.
+- **`%APPDATA%\Sampler Dudu\preset-index.json`:** favourites, recent presets and tags.
+- **`%APPDATA%\Sampler Dudu\Monolith cache\`:** samples extracted from `.dudukitz` kits. It is safe to delete; it is
+  re-created when needed.
+- **Rendered pads** ("Render pad to a new WAV file…"), only to a new file name you choose. Existing files are never overwritten.

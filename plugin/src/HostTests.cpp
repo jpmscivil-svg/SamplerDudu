@@ -959,6 +959,9 @@ TEST (ui, beta_checks_panel_and_render_pad_to_new_file)   // T-UI-R06, T-REN-06
     const auto c = rv.checks();
     sdt::note ("checks", c.joinIntoString (" | "));
     CHECK (c.size() == 2 && c.joinIntoString ("|").contains ("is muted: 1 pad(s) silent") && c.joinIntoString ("|").contains ("no MIDI note"));
+    rv.routePadsTo ({ 1 }, -1, 4); rv.routeBusTo (b, 4); CHECK (p->waitForLoads (5000)); e->refreshForShots();
+    sdt::note ("checks_shared", rv.checks().joinIntoString (" | "));
+    CHECK (rv.checks().joinIntoString ("|").contains ("Out 5 (9-10) is shared by 2 sources (pad 2, Bus 1)"));
 
     // render pad 1 to a new file: exists afterwards, sources untouched, a second render to the same name is refused
     auto out = sdt::tempDir().getChildFile ("ui_render").getChildFile ("pad1.wav"); out.getParentDirectory().deleteRecursively();
