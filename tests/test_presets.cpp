@@ -419,6 +419,20 @@ TEST (presets, rolling_backups_keep_ten_and_orphan_temps_are_cleaned)   // T-PRE
     CHECK (! old.exists() && young.exists() && unrelated.exists() && otherKit.exists());
 }
 
+TEST (presets, backups_keep_save_order_within_the_same_millisecond)   // BETA-B-03 (found as a CI flake)
+{
+    const auto dir = fresh ("backup_order");
+    const auto f = dir.getChildFile ("Kit.dudukit");
+    Kit k = Kit::makeDefault(); juce::String err;
+    const auto t = juce::Time::getCurrentTime();
+    backupClockForTests = [t] { return t; };   // every save in the same millisecond
+    for (int i = 0; i < 20; ++i) { k.name = "v" + juce::String (i); CHECK (saveKitWithBackups (k, f, err)); }
+    backupClockForTests = nullptr;
+    const auto bs = listBackups (f);
+    CHECK (bs.size() == 10);
+    for (int i = 0; i < bs.size(); ++i) { Kit b; LoadReport r; CHECK (loadKitFile (bs[i], b, r)); CHECK_MSG (b.name == "v" + juce::String (18 - i), bs[i].getFileName() + " holds " + b.name); }
+}
+
 TEST (presets, damaged_kit_recovers_from_backups_without_touching_it)   // T-PRE-10, T-S12
 {
     const auto dir = fresh ("recover");
