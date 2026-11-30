@@ -1,0 +1,21 @@
+==3824== Callgrind, a call-graph generating cache profiler
+==3824== Copyright (C) 2002-2017, and GNU GPL'd, by Josef Weidendorfer et al.
+==3824== Using Valgrind-3.22.0 and LibVEX; rerun with -h for copyright info
+==3824== Command: ./sd_tests_artefacts/Release/sd_tests --filter perf.workload
+==3824== 
+==3824== For interactive control, run 'callgrind_control -h'.
+[ RUN  ] perf.workload_fixed_for_instruction_counting
+==3824== brk segment overflow in thread #1: can't grow to 0x4857000
+==3824== (see section Limitations in user manual)
+==3824== NOTE: further instances of this message will not be shown
+    idle_kit_energy = 0.0
+    voices64_energy = 2048.72846296182297
+    voices64_fx_energy = 1370.940485048203527
+[  OK  ] perf.workload_fixed_for_instruction_counting (9703 ms)
+
+1 cases, 0 failed (9.7 s)
+==3824== 
+==3824== Events    : Ir
+==3824== Collected : 3944536837
+==3824== 
+==3824== I   refs:      3,944,536,837
