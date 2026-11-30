@@ -1,0 +1,12 @@
+[ RUN  ] lifetime.old_buffers_live_until_the_last_voice_and_are_then_freed
+[  OK  ] lifetime.old_buffers_live_until_the_last_voice_and_are_then_freed (54 ms)
+[ RUN  ] lifetime.untaken_pending_snapshot_is_dropped_safely
+[  OK  ] lifetime.untaken_pending_snapshot_is_dropped_safely (5 ms)
+[ RUN  ] lifetime.many_replacements_while_voices_hold_old_snapshots
+    deferred = 0
+    aliveBuffers = 8
+[  OK  ] lifetime.many_replacements_while_voices_hold_old_snapshots (1498 ms)
+[ RUN  ] lifetime.concurrent_audio_and_message_threads
+[  OK  ] lifetime.concurrent_audio_and_message_threads (1339 ms)
+
+4 cases, 0 failed (2.9 s)
