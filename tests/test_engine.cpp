@@ -128,15 +128,16 @@ TEST (engine, mute_solo_level_pan_params)
     CHECK (std::abs (h.outL[511] - 0.5f) < 1e-5f);              // only pad 0 audible
     h.params.pad[1].solo = 0; h.params.pad[0].mute = 1; h.run (256);
     CHECK (std::abs (h.outL[767] - 0.5f) < 1e-5f);              // pad 0 muted
-    // level ramps linearly across one block (no zipper steps)
+    // level ramps linearly over 5 ms = 240 samples at 48 kHz, whatever the block size (no zipper steps; v0.2.1,
+    // GPT-BETA-12 – before: across one callback)
     h.params.pad[0].mute = 0; h.params.pad[0].level = -6.0f; h.params.pad[1].level = -96.0f;
-    h.outL.clear(); h.run (64); h.run (64);
+    h.outL.clear(); h.run (64); h.run (64); h.run (64); h.run (64);
     const float g = std::pow (10.0f, -6.0f / 20.0f) * 0.5f;
-    CHECK (std::abs (h.outL[63] - g) < 1e-5f && std::abs (h.outL[100] - g) < 1e-5f);
-    CHECK (h.outL[31] > g && h.outL[31] < 1.0f);
+    CHECK (std::abs (h.outL[239] - g) < 1e-5f && std::abs (h.outL[250] - g) < 1e-5f);
+    CHECK (h.outL[63] > g && h.outL[63] < 1.0f && h.outL[119] < h.outL[63]);   // still ramping across block boundaries
     // hard right pan: L silent, R at +3 dB (equal-power law normalised to 0 dB at centre)
-    h.params.pad[0].pan = 1.0f; h.outL.clear(); h.outR.clear(); h.run (128);
-    CHECK (std::abs (h.outL[100]) < 1e-6f && std::abs (h.outR[100] - g * std::sqrt (2.0f)) < 1e-5f);
+    h.params.pad[0].pan = 1.0f; h.outL.clear(); h.outR.clear(); h.run (512);
+    CHECK (std::abs (h.outL[300]) < 1e-6f && std::abs (h.outR[300] - g * std::sqrt (2.0f)) < 1e-5f);
 }
 
 TEST (engine, start_end_reverse_and_region_fades)

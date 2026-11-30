@@ -47,7 +47,7 @@ std::vector<float> scenario (int which)
 
 TEST (golden, renders_match_references)
 {
-    const auto dir = juce::File (SD_TEST_DATA).getChildFile ("golden");   // v0.1.1 references (8-partial-sum SRC, GPT-M1-10)
+    const auto dir = juce::File (SD_TEST_DATA).getChildFile ("golden");   // v0.2.1 references (fixed 5 ms gain ramps, GPT-BETA-12)
     dir.createDirectory();
     for (int w = 0; w < 3; ++w)
     {
@@ -71,14 +71,29 @@ TEST (golden, renders_match_references)
         sdt::note ("scenario" + juce::String (w) + "_peak", sdt::peak (got.data(), got.size()));
         CHECK (d <= -120.0);
         CHECK (sdt::peak (got.data(), got.size()) > 0.05);
-        // v0.1.1: the v0.1.0 references (4-partial-sum SRC) must differ by rounding only
-        const auto old = juce::File (SD_TEST_DATA).getChildFile ("golden_v010").getChildFile (f.getFileName());
-        if (old.existsAsFile())
+        // Earlier references: v0.1.0 (4-partial-sum SRC, rounding only) and v0.1.1–v0.2.0-beta (golden_v020). v0.2.1
+        // (GPT-BETA-12) changed gain smoothing from "one callback" to a fixed 5 ms ramp, so the only allowed difference is
+        // the ramp after the scenario's single level change (block 120): everything before it and everything after
+        // the old and new ramps have ended must still match to <= -120 dB. Documented regeneration, not a silent one.
+        const int block = w == 2 ? 37 : 128, total = 24000, change = 120 * block, settle = change + block + 240 + 1;
+        for (const char* prev : { "golden_v010", "golden_v020" })
         {
+            const auto old = juce::File (SD_TEST_DATA).getChildFile (prev).getChildFile (f.getFileName());
+            if (! old.existsAsFile()) continue;
             juce::MemoryBlock ob; old.loadFileAsData (ob);
             std::vector<float> o (ob.getSize() / sizeof (float)); std::memcpy (o.data(), ob.getData(), ob.getSize());
             CHECK (o.size() == got.size());
-            if (o.size() == got.size()) { const double dv = sdt::diffDb (o, got); sdt::note ("scenario" + juce::String (w) + "_vs_v010_diffDb", dv); CHECK (dv <= -120.0); }
+            if (o.size() != got.size()) continue;
+            double worstOutside = -600, inside = -600;
+            for (int c = 0; c < 3; ++c)
+            {
+                std::vector<float> a (o.begin() + c * total, o.begin() + (c + 1) * total), b (got.begin() + c * total, got.begin() + (c + 1) * total);
+                worstOutside = std::max ({ worstOutside, sdt::diffDb (a, b, 0, (size_t) change), sdt::diffDb (a, b, (size_t) settle, (size_t) total) });
+                inside = std::max (inside, sdt::diffDb (a, b, (size_t) change, (size_t) settle));
+            }
+            sdt::note ("scenario" + juce::String (w) + "_vs_" + prev + "_outside_ramp_diffDb", worstOutside);
+            sdt::note ("scenario" + juce::String (w) + "_vs_" + prev + "_inside_ramp_diffDb", inside);
+            CHECK (worstOutside <= -120.0);
         }
     }
     sdt::note ("srcKernel", juce::String (srcKernelName()));
