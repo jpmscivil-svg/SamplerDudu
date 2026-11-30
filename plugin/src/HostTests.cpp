@@ -1046,3 +1046,25 @@ TEST (ui, beta_waveform_zoom_normalise_and_non_destructive_edits)   // T-UI-W01.
     e->refreshForShots(); w.zoomToSelection();
     CHECK (w.viewStart() < 1000 && w.viewEnd() > 30000 && w.viewEnd() - w.viewStart() < 35000);
 }
+
+TEST (host, beta_r_high_quality_when_rendering_is_opt_in)   // 13 §4.6 switch (opt-in, off by default)
+{
+    auto smp = sdt::writeWav ("hq_r.wav", { sdt::noiseBurst (24000, 61) }, 44100, 24);   // 44.1k at 48k: interpolation matters
+    auto render = [&] (Quality q, bool hqRender, bool offline)
+    {
+        auto p = makeProc();
+        p->assignFiles ({ smp.getFullPathName() }, 0, false); CHECK (p->waitForLoads (10000));
+        p->editKit ([&] (Kit& k) { k.quality = q; k.highQualityRender = hqRender; k.pads[0].tuneSemis = 0.37; }); CHECK (p->waitForLoads (5000));
+        p->setNonRealtime (offline);
+        auto out = run (*p, 40, 256, [] (int b, juce::MidiBuffer& m) { if (b == 0) m.addEvent (juce::MidiMessage::noteOn (1, 36, (juce::uint8) 100), 3); });
+        return std::vector<float> (out.getReadPointer (0), out.getReadPointer (0) + out.getNumSamples());
+    };
+    const auto high = render (Quality::High, false, true), draftOff = render (Quality::Draft, false, true), draftLive = render (Quality::Draft, true, false);
+    const auto switched = render (Quality::Draft, true, true);
+    sdt::note ("draftVsHighDb", sdt::diffDb (draftOff, high));
+    CHECK (sdt::diffDb (draftOff, high) > -120.0);        // Draft really differs from High
+    CHECK (draftOff == render (Quality::Draft, false, false));   // default: offline = real time (GPT amendment D)
+    CHECK (draftLive == draftOff);                          // switch on, playing live: still Draft
+    CHECK (switched == high);                               // switch on, rendering: High
+    Kit def; CHECK (! def.highQualityRender);               // off by default
+}

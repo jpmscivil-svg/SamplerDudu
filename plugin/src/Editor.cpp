@@ -480,8 +480,13 @@ Editor::Editor (Processor& owner) : juce::AudioProcessorEditor (owner), proc (ow
     kitName.onTextChange = [this] { const auto t = kitName.getText(); proc.editKit ([t] (Kit& k) { k.name = t; }); };
     add (layoutBox); layoutBox.addItem ("16 pads", 16); layoutBox.addItem ("32 pads", 32); layoutBox.addItem ("64 pads", 64);
     layoutBox.onChange = [this] { if (refreshing) return; const int v = layoutBox.getSelectedId(); proc.editKit ([v] (Kit& k) { k.layout = v; }); kit.layout = v; if (selectedPad >= v) selectPad (0); grid.repaint(); };
-    add (qualityBox); qualityBox.addItem ("High quality", 1); qualityBox.addItem ("Draft (low CPU)", 2);
-    qualityBox.onChange = [this] { if (refreshing) return; const auto q = qualityBox.getSelectedId() == 2 ? Quality::Draft : Quality::High; proc.editKit ([q] (Kit& k) { k.quality = q; }); };
+    add (qualityBox); qualityBox.addItem ("High quality", 1); qualityBox.addItem ("Draft (low CPU)", 2); qualityBox.addItem ("Draft live, High render", 3);
+    qualityBox.onChange = [this]
+    {
+        if (refreshing) return;
+        const int id = qualityBox.getSelectedId();
+        proc.editKit ([id] (Kit& k) { k.quality = id == 1 ? Quality::High : Quality::Draft; k.highQualityRender = id == 3; });
+    };
     add (master); masterAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.params(), kMasterId, master);
     // beta: view tabs + edit actions
     for (auto* b : { &tabKit, &tabRouting, &tabMixer, &tabPresets, &bUndo, &bRedo, &bCopy, &bPaste }) add (*b);
@@ -757,7 +762,7 @@ void Editor::refreshFromProcessor()
     refreshing = true;
     kitName.setText (kit.name, juce::dontSendNotification);
     layoutBox.setSelectedId (kit.layout, juce::dontSendNotification);
-    qualityBox.setSelectedId (kit.quality == Quality::Draft ? 2 : 1, juce::dontSendNotification);
+    qualityBox.setSelectedId (kit.quality == Quality::High ? 1 : (kit.highQualityRender ? 3 : 2), juce::dontSendNotification);
     refreshing = false;
     if (selectedPad >= kit.layout) selectedPad = 0;
     refreshPadControls();

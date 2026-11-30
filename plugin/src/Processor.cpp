@@ -179,6 +179,7 @@ void Processor::setNonRealtime (bool nr) noexcept
 {
     const bool was = nonRealtime.exchange (nr);
     juce::AudioProcessor::setNonRealtime (nr);
+    eng.setOffline (nr);
     if (was != nr) eng.lifecycleReset();   // offline render start/end (spec 13 §4.8)
 }
 
