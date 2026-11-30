@@ -1,0 +1,272 @@
+-- Offline tests for reaper/SamplerDudu_RoutingSync.lua (WS-D, T-RS01..T-RS10) against a mock of the REAPER API.
+-- Plugin states are real: tests/data/reaper/*.chunk are written by the core test kit.reaper_script_fixtures_….
+-- usage: lua5.4 tests/reaper/test_routing_sync.lua <repo root>
+local root = arg[1] or "."
+SAMPLERDUDU_ROUTING_AS_MODULE = true
+package.path = root .. "/reaper/?.lua;" .. package.path
+local S = require("SamplerDudu_RoutingSync")
+
+local function chunk(name) local f = assert(io.open(root .. "/tests/data/reaper/" .. name .. ".chunk")); local c = f:read("a"); f:close(); return c:gsub("%s+$", "") end
+
+-- ------------------------------------------------------------------------------------------------ mock REAPER
+local Mock = {}
+function Mock.new()
+  local P = { tracks = {}, ext = {}, undoDepth = 0, undoBlocks = 0, selected = {}, nextGuid = 1 }
+  local api = {}
+  local function trackIndex(tr) for i, t in ipairs(P.tracks) do if t == tr then return i end end end
+  function P.addTrack(name, opts)
+    opts = opts or {}
+    local t = { name = name, ext = {}, guid = string.format("{GUID-%04d}", P.nextGuid), fx = opts.fx or {}, sends = {},
+                vals = { I_NCHAN = 2, B_MAINSEND = 1, C_MAINSEND_NCH = 0, I_FOLDERDEPTH = opts.depth or 0, I_CUSTOMCOLOR = 0, D_VOL = 1, D_PAN = 0 } }
+    P.nextGuid = P.nextGuid + 1
+    P.tracks[#P.tracks + 1] = t
+    return t
+  end
+  api.CountTracks = function() return #P.tracks end
+  api.GetTrack = function(_, i) return P.tracks[i + 1] end
+  api.CountSelectedTracks = function() return #P.selected end
+  api.GetSelectedTrack = function(_, i) return P.selected[i + 1] end
+  api.GetTrackGUID = function(t) return t.guid end
+  api.InsertTrackAtIndex = function(i) local t = P.addTrack(""); table.remove(P.tracks); table.insert(P.tracks, i + 1, t) end
+  api.GetMediaTrackInfo_Value = function(t, k) if k == "IP_TRACKNUMBER" then return trackIndex(t) end; return t.vals[k] or 0 end
+  api.SetMediaTrackInfo_Value = function(t, k, v) assert(P.undoDepth > 0, "change outside an undo block: " .. k); t.vals[k] = v; return true end
+  api.GetSetMediaTrackInfo_String = function(t, k, v, set)
+    if set then assert(P.undoDepth > 0, "change outside an undo block: " .. k) end
+    if k == "P_NAME" then if set then t.name = v end; return true, t.name end
+    local key = k:match("^P_EXT:(.+)$"); assert(key, k)
+    if set then t.ext[key] = v end
+    return true, t.ext[key] or ""
+  end
+  api.TrackFX_GetCount = function(t) return #t.fx end
+  api.TrackFX_GetFXName = function(t, i) return true, t.fx[i + 1].name end
+  api.TrackFX_GetNamedConfigParm = function(t, i, k) assert(k == "vst_chunk"); local c = t.fx[i + 1].chunk; return c ~= nil, c end
+  api.TrackFX_GetPinMappings = function(t, i, isOut, pin) local m = t.fx[i + 1].pins; if m and m[pin] then return m[pin] end; return 1 << pin end
+  api.GetTrackNumSends = function(t) return #t.sends end
+  api.GetTrackSendInfo_Value = function(t, _, s, k) local x = t.sends[s + 1]; if k == "P_DESTTRACK" then return x.dest end; return x[k] or 0 end
+  api.SetTrackSendInfo_Value = function(t, _, s, k, v) assert(P.undoDepth > 0); t.sends[s + 1][k] = v; return true end
+  api.CreateTrackSend = function(src, dst) assert(P.undoDepth > 0); src.sends[#src.sends + 1] = { dest = dst, I_SRCCHAN = 0, I_DSTCHAN = 0, I_SENDMODE = 0, D_VOL = 1, B_MUTE = 0 }; return #src.sends - 1 end
+  api.ColorToNative = function(r, g, b) return r | (g << 8) | (b << 16) end
+  api.Undo_BeginBlock2 = function() P.undoDepth = P.undoDepth + 1 end
+  api.Undo_EndBlock2 = function() P.undoDepth = P.undoDepth - 1; P.undoBlocks = P.undoBlocks + 1 end
+  api.PreventUIRefresh = function() end
+  api.TrackList_AdjustWindows = function() end
+  api.SetProjExtState = function(_, sec, k, v) assert(P.undoDepth > 0); P.ext[sec .. "/" .. k] = v; return 1 end
+  api.ShowConsoleMsg = function() end
+  api.ShowMessageBox = function(msg, title, kind) P.lastBox = msg; return P.answer or 6 end
+  P.api = api
+  -- a full snapshot of everything a user may have set, for "never modified" checks
+  function P.snapshot(only)
+    local s = {}
+    for _, t in ipairs(only or P.tracks) do
+      local sends = {}
+      for _, x in ipairs(t.sends) do sends[#sends + 1] = string.format("%s:%s:%s:%s:%s:%s", x.dest.guid, x.I_SRCCHAN, x.I_DSTCHAN, x.I_SENDMODE, x.D_VOL, x.B_MUTE) end
+      local vals = {}; for k, v in pairs(t.vals) do vals[#vals + 1] = k .. "=" .. tostring(v) end; table.sort(vals)
+      local fx = {}; for _, f in ipairs(t.fx) do fx[#fx + 1] = f.name end
+      s[t.guid] = t.name .. "|" .. table.concat(vals, ",") .. "|" .. table.concat(sends, ";") .. "|" .. table.concat(fx, ",")
+    end
+    return s
+  end
+  return P
+end
+
+-- ------------------------------------------------------------------------------------------------ test runner
+local failures, cases = 0, 0
+local function check(c, msg) if not c then failures = failures + 1; print("    FAIL " .. (msg or "")); end end
+local function test(name, fn)
+  cases = cases + 1; print("[ RUN  ] " .. name)
+  local before = failures
+  local ok, err = pcall(fn)
+  if not ok then failures = failures + 1; print("    ERROR " .. tostring(err)) end
+  print(string.format("[ %s ] %s", failures == before and " OK " or "FAIL", name))
+end
+local function setup(chunkName)
+  local P = Mock.new(); S.setApi(P.api)
+  local folder = P.addTrack("Drums", { depth = 1 })
+  local inst = P.addTrack("Dudu Kit", { depth = -1, fx = { { name = "VST3i: Sampler Dudu (Dudu) (34 out)", chunk = chunk(chunkName) } } })
+  local after = P.addTrack("Bass")
+  return P, inst, folder, after
+end
+local function names(P) local t = {}; for _, tr in ipairs(P.tracks) do t[#t + 1] = tr.name end; return table.concat(t, " / ") end
+local function planOne(P, tr) local ps = S.planAll({ tr }); return ps[1] end
+local function countKind(p, kind, existing)
+  local n = 0; for _, a in ipairs(p.actions) do if a.kind == kind and (existing == nil or a.changesExisting == existing) then n = n + 1 end end; return n
+end
+
+-- ------------------------------------------------------------------------------------------------ tests
+test("RS00 manifest from real plugin state (quotes, bus colour, sources)", function()
+  local P = Mock.new(); S.setApi(P.api)
+  local t = P.addTrack("x", { fx = { { name = "Sampler Dudu", chunk = chunk("kitA") } } })
+  local m = assert(S.manifest(t, 0))
+  check(m.instance == "inst-A" and #m.outs == 3, "outs " .. #m.outs)
+  check(m.outs[1].ch == 3 and m.outs[1].name == "Dudu 2 Kick", m.outs[1].name)
+  check(m.outs[2].name == 'Dudu 3 Snare "Top"', m.outs[2].name)
+  check(m.outs[3].name == "Dudu 4 Toms" and m.outs[3].color == "#9bc53d")
+  local j = S.json('{"a":"\\u00e9\\n","b":[1,2.5,-3],"c":true,"d":null,"e":{}}')
+  check(j.a == "é\n" and j.b[2] == 2.5 and j.b[3] == -3 and j.c == true and j.d == nil)
+  check(S.json('{"a":') == nil and S.json('{"a":"x}') == nil, "malformed JSON rejected")
+end)
+
+test("RS01 fresh project: preview first, apply creates named/coloured output tracks in the folder, one undo step", function()
+  local P, inst, folder, after = setup("kitA")
+  local before = P.snapshot()
+  local p = planOne(P, inst)
+  local txt = S.preview(p)
+  check(txt:find("%[NEW%] Create track \"Dudu 2 Kick\" %+ send from instrument ch 3%-4"), txt)
+  check(txt:find("%[CHANGES EXISTING%] Instrument track channels 2 %-> 8"), txt)
+  check(txt:find("%[CHANGES EXISTING%] Instrument parent send"), txt)
+  check(txt:find("%[CHANGES EXISTING%] Folder end moves"), txt)
+  -- planning changed nothing
+  local same = true; for g, v in pairs(P.snapshot()) do same = same and before[g] == v end
+  check(same and #P.tracks == 3, "plan must not change anything")
+  local res = S.applyAll({ p })
+  check(P.undoBlocks == 1 and P.undoDepth == 0, "one undo block")
+  check(names(P) == 'Drums / Dudu Kit / Dudu 2 Kick / Dudu 3 Snare "Top" / Dudu 4 Toms / Bass', names(P))
+  check(inst.vals.I_NCHAN == 8 and inst.vals.C_MAINSEND_NCH == 2)
+  check(#inst.sends == 3 and inst.sends[1].I_SRCCHAN == 2 and inst.sends[3].I_SRCCHAN == 6 and inst.sends[1].I_SENDMODE == 3)
+  check(P.tracks[5].vals.I_FOLDERDEPTH == -1 and inst.vals.I_FOLDERDEPTH == 0, "new tracks inside the folder")
+  check(P.tracks[5].vals.I_CUSTOMCOLOR == (0x9b | (0xc5 << 8) | (0x3d << 16) | 0x1000000), "bus colour")
+  check(res[1].record:find('"created":3'), res[1].record)
+  check(P.ext["SamplerDudu/verify_inst-A_" .. inst.guid] ~= nil, "verification record stored")
+end)
+
+test("RS02 idempotent: a second run changes nothing and verifies every output", function()
+  local P, inst = setup("kitA")
+  S.applyAll({ planOne(P, inst) })
+  local snap = P.snapshot()
+  local p2 = planOne(P, inst)
+  check(#p2.actions == 0, "actions on second run: " .. #p2.actions .. "\n" .. S.preview(p2))
+  check(p2.verify.ok == 3 and p2.verify.mismatch == 0)
+  S.applyAll({ p2 })
+  local same = true; for g, v in pairs(P.snapshot()) do same = same and snap[g] == v end
+  check(same and #P.tracks == 6, "nothing changed")
+end)
+
+test("RS03 never overwrites user names, colours, volume, FX, sends, folder or pan; reports instead", function()
+  local P, inst = setup("kitA")
+  S.applyAll({ planOne(P, inst) })
+  local kick = P.tracks[3]
+  kick.name = "BIG KICK"; kick.vals.I_CUSTOMCOLOR = 123; kick.vals.D_VOL = 0.5; kick.vals.D_PAN = -0.3; kick.fx = { { name = "ReaEQ" } }
+  inst.sends[1].D_VOL = 0.7; inst.sends[1].B_MUTE = 1; inst.sends[2].I_SRCCHAN = 10   -- user tweaks
+  local snap = P.snapshot()
+  local p = planOne(P, inst)
+  check(countKind(p, "required") == 0, S.preview(p))
+  local txt = S.preview(p)
+  check(txt:find("send volume, mute changed by you"), txt)
+  check(txt:find("uses other channels"), txt)
+  check(p.verify.ok == 2 and p.verify.mismatch == 1, "ok " .. p.verify.ok .. " mismatch " .. p.verify.mismatch)
+  S.applyAll({ p })
+  local same = true; for g, v in pairs(P.snapshot()) do same = same and snap[g] == v end
+  check(same, "user changes untouched")
+  check(P.tracks[3].name == "BIG KICK")
+end)
+
+test("RS04 a copied instrument track gets its own outputs; the original keeps its own", function()
+  local P, inst = setup("kitA")
+  S.applyAll({ planOne(P, inst) })
+  local copy = P.addTrack("Dudu Kit (copy)", { fx = { { name = "Sampler Dudu", chunk = chunk("kitA") } } })
+  copy.ext.SamplerDudu_inst = inst.ext.SamplerDudu_inst   -- REAPER copies track ext data with the track
+  local origSnap = P.snapshot({ inst, P.tracks[3], P.tracks[4], P.tracks[5] })
+  local p = planOne(P, copy)
+  check(S.preview(p):find("is a copy of another Sampler Dudu track"), S.preview(p))
+  check(countKind(p, "required", false) == 3, "three new outputs for the copy")
+  S.applyAll({ p })
+  local o2 = P.snapshot({ inst, P.tracks[3], P.tracks[4], P.tracks[5] })
+  local same = true; for g, v in pairs(o2) do same = same and origSnap[g] == v end
+  check(same, "original untouched")
+  check(#copy.sends == 3 and copy.sends[1].dest ~= inst.sends[1].dest)
+  check(#planOne(P, inst).actions == 0 and #planOne(P, copy).actions == 0, "both idempotent afterwards")
+end)
+
+test("RS05 user removed a send or an output track", function()
+  local P, inst = setup("kitA")
+  S.applyAll({ planOne(P, inst) })
+  table.remove(inst.sends, 1)                         -- send to "Dudu 2 Kick" removed by the user
+  local p = planOne(P, inst)
+  check(countKind(p, "required") == 0 and p.verify.mismatch == 1, S.preview(p))
+  check(S.preview(p):find("has no send from the instrument"), S.preview(p))
+  table.remove(P.tracks, 4)                           -- the snare output track deleted by the user: recreated (a NEW track)
+  local p2 = planOne(P, inst)
+  check(countKind(p2, "required", false) == 1 and S.preview(p2):find('Create track "Dudu 3 Snare'), S.preview(p2))
+end)
+
+test("RS06 several instances: one plan each, one undo step; two instances on one track are reported", function()
+  local P, inst = setup("kitA")
+  local b = P.addTrack("Perc", { fx = { { name = "Sampler Dudu", chunk = chunk("kitB") } } })
+  P.selected = {}
+  local plans = S.planAll()
+  check(#plans == 2, "plans " .. #plans)
+  S.applyAll(plans)
+  check(P.undoBlocks == 1)
+  check(#inst.sends == 3 and #b.sends == 1 and b.sends[1].I_SRCCHAN == 10)
+  local tags = {}; for _, t in ipairs(P.tracks) do if t.ext.SamplerDudu_out then tags[t.ext.SamplerDudu_out:match("^(.-)|")] = true end end
+  check(tags["inst-A"] and tags["inst-B"], "outputs tagged per instance")
+  local both = P.addTrack("Two", { fx = { { name = "Sampler Dudu", chunk = chunk("kitA") }, { name = "Sampler Dudu", chunk = chunk("kitB") } } })
+  local p = planOne(P, both)
+  check(S.preview(p):find("2 Sampler Dudu instances on this track share its channels"), S.preview(p))
+end)
+
+test("RS07 hostile input: no plugin, no manifest, garbage, malformed manifest", function()
+  local P = Mock.new(); S.setApi(P.api)
+  local plain = P.addTrack("Guitar", { fx = { { name = "ReaComp" } } })
+  check(#S.planAll({ plain }) == 0, "tracks without Sampler Dudu are ignored")
+  local t1 = P.addTrack("a", { fx = { { name = "Sampler Dudu", chunk = "bm90IGEgZHVkdSBzdGF0ZQ==" } } })
+  check(S.planAll({ t1 })[1].error:find("no routing manifest"))
+  local t2 = P.addTrack("b", { fx = { { name = "Sampler Dudu", chunk = "" } } })
+  check(S.planAll({ t2 })[1].error ~= nil)
+  local bad = "DUDU-ROUTING-V1{\"instance\":\"x\",\"outs\":[{\"ch\":\"oops\"}]DUDU-END"
+  local t3 = P.addTrack("c", { fx = { { name = "Sampler Dudu", chunk = (function(s) local b = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+      return ((s:gsub('.', function(x) local r, bb = '', x:byte(); for i = 8, 1, -1 do r = r .. (bb % 2 ^ i - bb % 2 ^ (i - 1) > 0 and '1' or '0') end; return r end) .. '0000'):gsub('%d%d%d?%d?%d?%d?', function(x)
+        if #x < 6 then return '' end; local c = 0; for i = 1, 6 do c = c + (x:sub(i, i) == '1' and 2 ^ (6 - i) or 0) end; return b:sub(c + 1, c + 1) end) .. ({ '', '==', '=' })[#s % 3 + 1]) end)(bad) } } })
+  local p3 = S.planAll({ t3 })[1]
+  check(p3.error and p3.error:find("unreadable"), tostring(p3.error))
+  check(S.preview(p3):find("Cannot sync"))
+  check(S.apply(p3).error ~= nil, "apply refuses a plan with an error")
+end)
+
+test("RS08 output no longer used: optional (unused) label, off by default; cleared when used again", function()
+  local P, inst = setup("kitA")
+  S.applyAll({ planOne(P, inst) })
+  inst.fx[1].chunk = chunk("kitA_less")                 -- snare moved back to main in the plugin
+  local p = planOne(P, inst)
+  check(countKind(p, "required") == 0 and countKind(p, "optional") == 1 and p.verify.unused == 1, S.preview(p))
+  S.applyAll({ p })                                     -- default approval: required only
+  check(P.tracks[4].name == 'Dudu 3 Snare "Top"', "optional label not applied by default")
+  S.applyAll({ planOne(P, inst) }, function() return true end)
+  check(P.tracks[4].name == 'Dudu 3 Snare "Top" (unused)', P.tracks[4].name)
+  inst.fx[1].chunk = chunk("kitA")
+  local p3 = planOne(P, inst)
+  check(S.preview(p3):find('Remove "%(unused%)"'), S.preview(p3))
+end)
+
+test("RS09 declined folder move: new tracks go after the folder; declined everything: nothing changes", function()
+  local P, inst = setup("kitA")
+  local snap = P.snapshot()
+  S.applyAll({ planOne(P, inst) }, function() return false end)
+  local same = true; for g, v in pairs(P.snapshot()) do same = same and snap[g] == v end
+  check(same and #P.tracks == 3, "nothing applied")
+  S.applyAll({ planOne(P, inst) }, function(a) return a.kind == "required" and not a.text:find("Folder end") end)
+  check(inst.vals.I_FOLDERDEPTH == -1 and P.tracks[3].vals.I_FOLDERDEPTH == 0, "folder untouched")
+end)
+
+test("RS10 everything on main: nothing to create, no channel changes", function()
+  local P, inst = setup("kitNone")
+  local p = planOne(P, inst)
+  check(#p.outs == 0 and countKind(p, "required", true) == 0, S.preview(p))
+  S.applyAll({ p })
+  check(#P.tracks == 3 and inst.vals.I_NCHAN == 2 and inst.vals.C_MAINSEND_NCH == 0)
+end)
+
+test("RS11 main(): preview shown, answered No changes nothing; Yes applies", function()
+  local P, inst = setup("kitA")
+  P.answer = 7
+  S.main()
+  check(#P.tracks == 3 and P.lastBox:find("Apply the required actions"), "No = nothing")
+  P.answer = 6
+  S.main()
+  check(#P.tracks == 6)
+  S.main()
+  check(P.lastBox:find("Everything matches"), P.lastBox)
+end)
+
+print(string.format("%d cases, %d failed", cases, failures))
+os.exit(failures == 0 and 0 or 1)
