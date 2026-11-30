@@ -1,0 +1,24 @@
+[ RUN  ] v011.m1_01_channel_mode_messages_are_channel_specific
+[  OK  ] v011.m1_01_channel_mode_messages_are_channel_specific (53 ms)
+[ RUN  ] v011.m1_02_overlapping_mappings_trigger_a_pad_once
+[  OK  ] v011.m1_02_overlapping_mappings_trigger_a_pad_once (4 ms)
+[ RUN  ] v011.m1_03_layered_hits_respect_the_pad_limit_after_the_first_layer_ends
+[  OK  ] v011.m1_03_layered_hits_respect_the_pad_limit_after_the_first_layer_ends (6 ms)
+[ RUN  ] v011.m1_04_missing_or_unplayable_hits_do_not_interrupt_valid_audio
+[  OK  ] v011.m1_04_missing_or_unplayable_hits_do_not_interrupt_valid_audio (8 ms)
+[ RUN  ] v011.m1_05_stale_snapshot_is_not_published_after_a_newer_one
+[  OK  ] v011.m1_05_stale_snapshot_is_not_published_after_a_newer_one (4 ms)
+[ RUN  ] v011.m1_09_disabled_output_is_silent_and_recovers_when_enabled
+[  OK  ] v011.m1_09_disabled_output_is_silent_and_recovers_when_enabled (7 ms)
+[ RUN  ] v011.m1_14_no_repeat_holds_whenever_two_layers_are_eligible
+[  OK  ] v011.m1_14_no_repeat_holds_whenever_two_layers_are_eligible (52 ms)
+[ RUN  ] v011.m1_08_every_loop_wrap_is_identified_jump_or_reset
+[  OK  ] v011.m1_08_every_loop_wrap_is_identified_jump_or_reset (5028 ms)
+[ RUN  ] v011.m1_07_host_reset_discards_old_audio
+[  OK  ] v011.m1_07_host_reset_discards_old_audio (7 ms)
+[ RUN  ] v012.v011_04_transport_recorder_saturation_is_counted_and_safe
+    dropped = 488
+    kept = 1023
+[  OK  ] v012.v011_04_transport_recorder_saturation_is_counted_and_safe (136 ms)
+
+10 cases, 0 failed (5.3 s)

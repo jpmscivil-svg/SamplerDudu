@@ -1,0 +1,7 @@
+{"id": "binary.bundle_loads_with_frozen_identity_and_outputs", "ok": true, "ms": 71.923000000009779, "values": {"name": "Sampler Dudu", "manufacturer": "Dudu", "version": "0.2.0"}, "failures": []}
+{"id": "binary.parameters_seen_by_a_host_match_the_frozen_list", "ok": true, "ms": 65.934000000008382, "values": {"hostedParams": 393, "bypassParams": 1}, "failures": []}
+{"id": "binary.state_round_trip_renders_bit_identically_and_block_size_does_not_matter", "ok": true, "ms": 109.255000000004657, "values": {"mainPeak": 0.100475393235683, "aux2Peak": 0.369781494140625}, "failures": []}
+{"id": "binary.host_automation_of_level_and_cutoff_reaches_the_sound", "ok": true, "ms": 72.533999999985099, "values": {"levelText": "-12.0 dB", "levelChangeDb": -12.0}, "failures": []}
+{"id": "binary.multiple_instances_on_separate_threads_do_not_interfere", "ok": true, "ms": 167.531000000017229, "values": {"identicalToSolo": 6}, "failures": []}
+{"id": "binary.editor_open_close_and_instance_churn", "ok": true, "ms": 336.130000000004657, "values": {}, "failures": []}
+{"id": "binary.zz_shutdown", "ok": true, "ms": 2.347999999998137, "values": {}, "failures": []}

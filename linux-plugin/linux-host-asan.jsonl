@@ -1,0 +1,32 @@
+{"id": "host.parameter_ids_are_frozen", "ok": true, "ms": 60.422000000020489, "values": {"count": 393, "param_ids_v1.txt": 321, "param_ids_v2.txt": 393}, "failures": []}
+{"id": "host.buses_main_plus_16_stereo_aux", "ok": true, "ms": 39.521999999997206, "values": {"defaultChannels": 34}, "failures": []}
+{"id": "host.state_recall_restores_kit_params_and_sample_status", "ok": true, "ms": 185.525999999954365, "values": {"stateBytes": 1387}, "failures": []}
+{"id": "host.process_bypass_offline_and_no_rt_allocations", "ok": true, "ms": 60.812999999965541, "values": {"seeks": 1}, "failures": []}
+{"id": "host.destruction_while_loading_and_rapid_kit_changes", "ok": true, "ms": 23481.818000000086613, "values": {}, "failures": []}
+{"id": "host.kit_file_save_load_with_relative_paths", "ok": true, "ms": 58.195999999996275, "values": {}, "failures": []}
+{"id": "host.e11_e14_latency_zero_and_offline_equals_realtime", "ok": true, "ms": 66.687000000034459, "values": {}, "failures": []}
+{"id": "host.s07_sources_never_modified_and_e12_state_changes_while_playing", "ok": true, "ms": 837.258999999961816, "values": {}, "failures": []}
+{"id": "ui.listen_and_learn_headless", "ok": true, "ms": 151.404000000096858, "values": {}, "failures": []}
+{"id": "host.browse_previous_next_random_sample_in_folder", "ok": true, "ms": 127.163000000058673, "values": {}, "failures": []}
+{"id": "host.v011_m1_06_state_saved_during_a_load_is_coherent", "ok": true, "ms": 2526.369000000064261, "values": {}, "failures": []}
+{"id": "host.v011_m1_05_concurrent_publishers_newest_edit_wins", "ok": true, "ms": 369.143000000040047, "values": {"peak": 0.5}, "failures": []}
+{"id": "host.v011_m1_09_disabled_bus_is_silent", "ok": true, "ms": 44.395000000018626, "values": {}, "failures": []}
+{"id": "host.v012_v011_01_kit_saved_during_load_keeps_identity", "ok": true, "ms": 692.761999999987893, "values": {}, "failures": []}
+{"id": "host.v012_v011_02_timeout_save_never_silently_verifies", "ok": true, "ms": 1810.207999999984168, "values": {}, "failures": []}
+{"id": "host.v012_v011_03_concurrent_edits_are_not_lost", "ok": true, "ms": 701.45699999993667, "values": {}, "failures": []}
+{"id": "host.v012_v011_06_state_capture_is_never_mixed", "ok": true, "ms": 7502.800999999977648, "values": {"mixed": 0, "seenA": 199, "seenB": 201}, "failures": []}
+{"id": "host.zz_saveloop_child", "ok": true, "ms": 0.057000000029802, "values": {}, "failures": []}
+{"id": "host.v012_interrupted_kit_save_never_damages_the_kit", "ok": true, "ms": 15468.07999999995809, "values": {"kills": 40, "validAfterKill": 33, "damaged": 0, "tempFilesLeft": 71, "kitBytes": 503746}, "failures": []}
+{"id": "host.v012_t_p01_v010_state_and_kit_open_identically", "ok": true, "ms": 84.32999999995809, "values": {"paramsChecked": 322, "renderVsV010_worstDiffDb": -141.789665972297655}, "failures": []}
+{"id": "host.beta_h_cutoff_and_macro_parameters_recall_and_drive_the_engine", "ok": true, "ms": 140.648999999975786, "values": {"hfRatio": 129.14362731853646, "macroGainDb": 14.40000057220459}, "failures": []}
+{"id": "host.beta_h_v1_states_load_with_neutral_v2_parameters", "ok": true, "ms": 19.723999999929219, "values": {}, "failures": []}
+{"id": "host.beta_h01_kit_edits_of_parameter_mirrored_fields_survive_a_save", "ok": true, "ms": 66.809000000008382, "values": {"levelDb": -6.0}, "failures": []}
+{"id": "host.beta_b_pad_copy_paste_between_instances_and_pad_presets", "ok": true, "ms": 107.457000000053085, "values": {}, "failures": []}
+{"id": "host.beta_b_fx_presets_and_builtin_midi_maps", "ok": true, "ms": 146.643999999971129, "values": {"unassigned": "pad 4 (Snare Rimshot): not in GGD Matt Halpern (GGD map) | pad 12 (Floor Tom 2): not in GGD Matt Halpern (GGD map)"}, "failures": []}
+{"id": "host.beta_b_collect_and_monolith_play_without_the_originals_and_recall", "ok": true, "ms": 240.241000000038184, "values": {"saveErr": ""}, "failures": []}
+{"id": "host.beta_b_undo_redo_and_backup_recovery", "ok": true, "ms": 159.94399999990128, "values": {"recoveryMessage": "K.dudukit could not be read (JSON error: 1:2: error: Unexpected EOF in object declaration); loaded the backup K.dudukit.bak instead – the damaged file was not changed"}, "failures": []}
+{"id": "ui.beta_routing_view_batch_routing_buses_and_warnings", "ok": true, "ms": 389.726000000024214, "values": {"warnings": "Out 6 (11-12) is OFF in the host: 1 source(s) silent"}, "failures": []}
+{"id": "ui.beta_fx_panel_edits_chains_and_mixer_meters_only_while_open", "ok": true, "ms": 463.203000000095926, "values": {"mainPeak": 0.966049909591675}, "failures": []}
+{"id": "ui.beta_preset_view_lists_loads_and_applies_maps", "ok": true, "ms": 218.12699999997858, "values": {}, "failures": []}
+{"id": "ui.beta_waveform_zoom_normalise_and_non_destructive_edits", "ok": true, "ms": 150.124000000068918, "values": {"zoomed": "18000..30000", "normaliseDb": 5.720599913279624}, "failures": []}
+{"id": "host.beta_r_high_quality_when_rendering_is_opt_in", "ok": true, "ms": 258.614000000059605, "values": {"draftVsHighDb": -11.535169007722407}, "failures": []}
