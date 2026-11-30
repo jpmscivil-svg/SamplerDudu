@@ -164,7 +164,7 @@
   "file": "core/src/Presets.cpp",
   "find": "if (! writeTextFileVerified (part.getChildFile (\"complete\"), stamp, me))",
   "replace": "part.getChildFile (\"complete\").replaceWithText (stamp); if (false)",
-  "filter": "v021",
+  "filter": "v02",
   "why": "CLAUDE-V021-01 (+GPT-V021-07 verified marker): the cache stamp must match on reopen (cache reuse)"
  },
  {

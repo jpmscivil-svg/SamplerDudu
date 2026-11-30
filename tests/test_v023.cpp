@@ -107,3 +107,21 @@ TEST (v023, run4_asset_portable_kit_opens)
     sdt::note ("layers", layers); sdt::note ("extracted", ok); sdt::note ("notes", r.padErrors.joinIntoString (" | "));
     CHECK (layers == 8 && ok == 8 && r.padErrors.isEmpty());
 }
+
+#if ! JUCE_WINDOWS
+// CLAUDE-V021-01 kept honest after GPT-V022-03: reopening the same archive reuses its verified folder WITHOUT extracting
+// anything (a folder that verifies is now also kept when the stamp differs, so the cache-file time alone no longer shows
+// whether an extraction happened: the cache root's own time does - any temporary folder changes it)
+TEST (v023, reopening_the_same_archive_extracts_nothing)
+{
+    const auto src = dir23 ("v023_reuse_src"), cache = dir23 ("v023_reuse_cache");
+    auto kick = wav23 (src, "kick.wav", 321);
+    const auto a = monolith23 (src, { kick }, "Reuse");
+    { Kit k; LoadReport r; CHECK (openMonolith (a, cache, k, r) && r.padErrors.isEmpty()); }
+    const juce::Time old (2001, 0, 1, 0, 0);
+    CHECK (cache.setLastModificationTime (old));
+    { Kit k; LoadReport r; CHECK (openMonolith (a, cache, k, r) && r.padErrors.isEmpty()); }
+    sdt::note ("cache_root_untouched", cache.getLastModificationTime() == old);
+    CHECK (cache.getLastModificationTime() == old);
+}
+#endif

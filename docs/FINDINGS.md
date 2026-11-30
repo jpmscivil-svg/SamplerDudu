@@ -160,3 +160,19 @@ run unchanged (`docs/results/v022/gpt_*`). Every new regression was first run on
 
 File-write audit (V021-07), remaining calls: render folder creation (checked); test-build log (test identity only);
 deleting surplus backups and failed temp files (a failure leaves an extra file, nothing is lost).
+
+## GPT review of v0.2.2-beta → v0.2.3-beta
+
+Verdict on v0.2.2 (c5b7347): CONDITIONAL ACCEPTANCE. GPT accepted the probe-4 rebuttal and approved: no automatic
+eviction, provenance recovery, playing a verified copy when the archive is damaged (warning accurate and persistent),
+clearing undo on New/Load Kit, deferred notifications. GPT's probe package (v022_new.lua etc.) run unchanged
+(`docs/results/v023/gpt_*`). New regressions first run on an untouched v0.2.2 worktree (`*_on_v022_baseline.txt`).
+
+| ID | Finding (short) | On c5b7347 | Fix (v0.2.3) | Tests / evidence | Residual |
+|---|---|---|---|---|---|
+| GPT-V022-01 | No-change path hides a refused record write | **Reproduced** (GPT probe; RS22) | Every final message is built from the returned results (nothing to change, declined, applied) | RS22, GPT probe 1 | – |
+| GPT-V022-02 | Plan-derived verification | **Reproduced** (GPT probes 2–4; RS20: channels reduced, parent send, duplicates with/without send; RS21) | Verification = final read-only inspection (`M.inspect`: a fresh plan of the actual project, actions never run); duplicates and short channels block it; a skipped prerequisite blocks creation | RS20 (13 conditions; nothing modified), RS21, GPT probes 2–5 | Real-API run (run 4 `r4_script`) |
+| GPT-V022-03 | Damaged copy at another path replaces the healthy shared cache | **Reproduced** (2 shapes: healthy folder replaced by an incomplete extraction; last intact copy of another entry destroyed) | A folder that verifies is kept and used; an incomplete extraction never replaces an existing folder (published beside it) | `v023.v022_03_*` (2); mutant M27 | Partial folders accumulate (cleanup = register #17) |
+| GPT-V022-04 | Provenance across browsing, saves, presets, clipboard, Save As | **Reproduced**: browsing loses provenance (referenced kit + pad preset → missing); portable Save As after a cleared cache dropped 3 samples; collect 3 missing. Presets/clipboard/referenced kit already passed | Browsing keeps provenance; missing samples are restored from their archive before portable Save As and collect | `host.v023_v022_04_*` (cache cleared before each path; PCM digest compared) | – |
+| GPT-V022-05 | Warning accuracy; badge | **Reproduced**: silent layer described as "playing the earlier verified copy"; badge without archive damage | Layer flag `archiveDamaged`; wording from the actual status (playing / silent); damaged-inside-archive vs not-in-archive; both in Checks and the badge | `ui.v023_v022_05_*` | – |
+| GPT-V022-06 | Notification-ordering tests (verification gap) | **Not a defect**: both new tests pass on v0.2.2 too | none (tests added) | `host.v023_v022_06_*` (deterministic order; 300 transactions + automation + captures + audio) ; TSan host job | – |
