@@ -19,7 +19,7 @@ Corrective only. No new features; the architecture is unchanged.
 - Test identity only (REAPER run 4):
   - isolated user data;
   - `.dudukitz` autoload;
-  - MIDI channel 16 CC 119 = Stop all sounds.
+  - MIDI channel 16 note 0 (velocity 127) = Stop all sounds.
 
 ## Tests and CI
 - `tests/test_v023.cpp` (2 + 1 asset check), `plugin/src/HostTestsV023.cpp` (4), Lua RS20–RS22.

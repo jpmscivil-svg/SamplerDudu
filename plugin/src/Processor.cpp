@@ -221,11 +221,12 @@ void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer
             }
     }
    #if SD_TEST_BUILD
-    // test identity only (run 4): MIDI channel 16 CC 119 = 127 presses "Stop all sounds", so REAPER renders can test it
+    // test identity only (run 4): a note-on on MIDI channel 16, note 0, velocity 127 presses "Stop all sounds", so
+    // REAPER renders can test it (REAPER delivers no CCs to this VST3 - R3-01 - so a CC cannot be used)
     for (const auto meta : midi)
     {
         const auto m = meta.getMessage();
-        if (m.getChannel() == 16 && m.isControllerOfType (119) && m.getControllerValue() == 127) eng.stopAllSounds();
+        if (m.getChannel() == 16 && m.isNoteOn() && m.getNoteNumber() == 0 && m.getVelocity() == 127) eng.stopAllSounds();
     }
     if (subBlock > 0 && n > subBlock)
     {   // test identity: time each 64-sample (configurable) piece separately – a per-call CPU measure, not a device measure

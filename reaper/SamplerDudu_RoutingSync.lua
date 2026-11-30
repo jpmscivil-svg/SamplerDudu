@@ -15,7 +15,7 @@
 --
 -- Install: Actions > Show action list > New action > Load ReaScript..., pick this file. Select instrument tracks (or
 -- none = every track with Sampler Dudu) and run it.
-local M = { VERSION = "1.3" }
+local M = { VERSION = "1.3.1" }
 local R = reaper
 local TAG, ITAG = "P_EXT:SamplerDudu_out", "P_EXT:SamplerDudu_inst"
 

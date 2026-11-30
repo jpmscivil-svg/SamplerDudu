@@ -107,5 +107,5 @@ package was run **unchanged**: `v022_new.lua` with `lua_runner.py`, and `v021_ne
 - Test-identity-only hooks were added for these jobs; the product identity is unchanged:
   - the cache and user data stay in the isolated folder;
   - `.dudukitz` autoload;
-  - MIDI channel 16 CC 119 = Stop all sounds, so a render can test it.
+  - MIDI channel 16 note 0 (velocity 127) = Stop all sounds, so a render can test it.
 - Not run yet. It needs a PC connected to this session.

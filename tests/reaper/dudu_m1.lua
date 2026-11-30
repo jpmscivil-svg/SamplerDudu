@@ -508,7 +508,7 @@ local function render_stems(prefix, tracks, len)
   R.GetSetProjectInfo(0, "RENDER_BOUNDSFLAG", 1, true); R.GetSetProjectInfo(0, "RENDER_SETTINGS", 3, true)   -- master mix + selected tracks (stems)
   R.GetSetProjectInfo(0, "RENDER_SRATE", 48000, true); R.GetSetProjectInfo(0, "RENDER_CHANNELS", 2, true)
   for _, tr in ipairs(tracks) do local _, n = R.GetSetMediaTrackInfo_String(tr, "P_NAME", "", false); os.remove(WS .. "\\renders\\" .. prefix .. "_" .. n .. ".wav") end
-  os.remove(WS .. "\\renders\\" .. prefix .. "_.wav")
+  os.remove(WS .. "\\renders\\" .. prefix .. "_.wav"); os.remove(WS .. "\\renders\\" .. prefix .. "_Master.wav")
   local m = R.GetMasterTrack(0); R.SetMediaTrackInfo_Value(m, "B_MUTE", 0); R.SetMediaTrackInfo_Value(m, "D_VOL", 1)
   R.Main_OnCommand(ACT.RENDER, 0); mute_master()
   R.GetSetProjectInfo(0, "RENDER_SETTINGS", 0, true)
@@ -531,6 +531,8 @@ function jobs.r4_tones()
   local plans = S.planAll({ tr }); local r = S.applyAll(plans)[1]
   log("R4_TONES applied verified=" .. tostring(r.verified), "created=" .. r.created, "failed=" .. r.failed, "record=" .. r.record)
   for _, f in ipairs(r.failures) do log("R4_TONES failure", f) end
+  for _, f in ipairs(plans[1].findings) do log("R4_TONES finding", f) end
+  for pin = 0, 33 do local lo, hi = R.TrackFX_GetPinMappings(tr, 0, 1, pin); log("R4_TONES pin", pin, tostring(lo), tostring(hi)) end
   midi_item(tr, 3, function(t) for i = 0, 16 do note(t, 0.5, 2.0, 36 + i, 100) end end)
   render_stems("r4_tone", allTracks(), 3)
   save("r4_tones.rpp"); close_project()
@@ -580,7 +582,7 @@ function jobs.r4_script()
   close_project()
 end
 
--- r4_stop: "Stop all sounds" (test hook: MIDI ch 16 CC 119 = 127) with every output in use, buses and chains (kitTone +
+-- r4_stop: "Stop all sounds" (test hook: MIDI ch 16 note 0 vel 127) with every output in use, buses and chains (kitTone +
 -- kitBeta). Analysis: every stem and the master are silent from 2.0 s + one block + 5 ms.
 function jobs.r4_stop()
   env_info(); bench(0)
@@ -591,7 +593,7 @@ function jobs.r4_stop()
     S.applyAll(S.planAll({ tr }))
     midi_item(tr, 4, function(t)
       for i = 0, 16 do note(t, 0.5, 3.0, 36 + i, 110) end
-      R.MIDI_InsertCC(t, false, false, ppq(t, 2.0), 0xB0, 15, 119, 127)          -- channel 16 (0-based 15)
+      R.MIDI_InsertNote(t, false, false, ppq(t, 2.0), ppq(t, 2.05), 15, 0, 127, true)   -- test hook: ch 16 note 0 vel 127
     end)
     render_stems("r4_stop_" .. k, allTracks(), 4)
     close_project()
@@ -616,7 +618,8 @@ function jobs.r4_recall()
   render("r4_recall_before", 48000)
   render("r4_recall_before_again", 48000)                                         -- automation is deterministic
   local p = save("r4_recall.rpp"); close_project()
-  os.remove(M1 .. "\\autoload.dudukitz"); autoload("kitB")                        -- a fresh instance would load kitB
+  -- a fresh instance would load kitB (.dudukit autoload wins); the portable kit itself stays where the project points
+  copyfile(M1 .. "\\kits\\kitB.dudukit", M1 .. "\\autoload.dudukit"); log("AUTOLOAD kitB (portable kit kept)")
   R.Main_openProject("noprompt:" .. p); wait(2.5); render("r4_recall_after", 48000); close_project()
   os.execute('rmdir /s /q "' .. M1 .. '\\userdata\\Monolith cache"')               -- isolated test folder only
   log("R4_RECALL cache cleared exists=" .. tostring(R.file_exists(M1 .. "\\userdata\\Monolith cache\\.") ))

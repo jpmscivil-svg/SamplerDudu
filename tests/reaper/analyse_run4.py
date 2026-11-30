@@ -23,7 +23,7 @@ def tone_levels(x, sr, t0=1.0, t1=2.0):
 
 # ---- tones
 stems = sorted(glob.glob(os.path.join(renders, "r4_tone_*.wav")))
-add("tones", "stems rendered", len(stems) >= 18, "%d files" % len(stems))
+add("tones", "stems rendered (16 outputs + instrument)", len(stems) >= 17, "%d files" % len(stems))
 for p in stems:
     name = os.path.basename(p)[len("r4_tone_"):-4]
     x, sr = load(p); lv = tone_levels(x, sr)
@@ -33,7 +33,7 @@ for p in stems:
         want = int(m.group(1)); add("tones", "output track '%s'" % name, present == [want], "tones present: %s" % present)
     elif name.lower().startswith("tone kit"):   # the instrument track: main pair = pad 1 only
         add("tones", "instrument track (main pair)", present == [tones[0]], "tones present: %s" % present)
-    elif name in ("", "master", "Master"):
+    elif name.lower() in ("", "master", "master mix"):
         amps = [db(lv[hz]) for hz in tones]
         add("tones", "master: every tone once", all(abs(a - db(0.05)) < 1.5 for a in amps), "levels dB: %s" % ", ".join("%.1f" % a for a in amps))
 

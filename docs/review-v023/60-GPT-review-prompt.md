@@ -24,7 +24,7 @@ tests and the raw results; do not take them on trust.
 2. **Run 4 plan** (07): is it sufficient to start the owner trial once it passes? Are the pass criteria right? It
    covers per-output tones, script 1.3 on the real API, Stop all, portable-kit recall with automation and a cleared
    cache, and RME at 512.
-3. **Regressions**: check the test-identity-only hooks (isolated user data, `.dudukitz` autoload, ch 16 CC 119 → Stop
+3. **Regressions**: check the test-identity-only hooks (isolated user data, `.dudukitz` autoload, ch 16 note 0 → Stop
    all). Confirm they cannot reach the product identity.
 4. **New findings**: number them GPT-V023-01 …. Label each as a confirmed defect or a theoretical risk.
 5. **Verdict**:
