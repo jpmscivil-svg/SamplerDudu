@@ -10,11 +10,11 @@ GPT verdict on v0.2.3-beta: **ACCEPTED – start the two-week owner trial.**
 |---|---|
 | Plugin | **Sampler Dudu v0.2.3** VST3, production identity (company "Dudu", code `SDud`, bundle `Sampler Dudu.vst3`). The test identity (`Sampler Dudu Test.vst3`) is **not** installed in the normal REAPER |
 | Plugin source | commit `3f72b76c32ba26e93d200bff58c2d2cc25266abc` (beta-dev). Its production code is identical to the accepted candidate `cccc35d` / `e9c86a3`: the only plugin change is inside `#if SD_TEST_BUILD` (the run 4 Stop-all test hook), which is compiled out of the production identity |
-| Build | GitHub Actions run 46512490892, all jobs green (core, sanitizers, TSan host, mutation 27/27, Linux plugin, Windows VST3 + tests + pluginval 10). Published on `binaries-beta-dev` commit `5641d13`, preserved by tag `v0.2.3-trial-binaries` |
+| Build | GitHub Actions run 46512490892, all jobs green (core, sanitizers, TSan host, mutation 27/27, Linux plugin, Windows VST3 + tests + pluginval 10). Published on `binaries-beta-dev` commit `5641d13`, preserved by the branch `trial-v0.2.3-binaries` (never force-pushed) |
 | `SamplerDudu-v0.2.3-VST3-Windows.zip` | SHA-256 `dcf5c40ddf7cc47ada419094ad502e1a9f42b64b9bfaafdd6de1e61feaa86736` |
 | `Sampler Dudu.vst3` (the DLL in `Contents\x86_64-win\`) | SHA-256 `1af10288fa900488d3484cc8a517114da8b4cfd54898160f3c58d3d27cadac3d`, 10,330,624 bytes |
 | Routing script | `SamplerDudu_RoutingSync.lua` **1.3.2** from the same commit `3f72b76`; SHA-256 `84d816b4c4909c6ea3a8066163201355611c100b4afadc9f8757916554e23393` |
-| Trial documents | this file and `docs/trial/ISSUES.md`, tag `v0.2.3-trial` |
+| Trial documents | this file and `docs/trial/ISSUES.md`, branch `trial-v0.2.3` |
 
 The trial bundle `SamplerDudu-v0.2.3-trial.zip` holds the plugin zip, the script, this file and `SHA256SUMS.txt`.
 
@@ -50,8 +50,8 @@ Projects:
 | A trial correction (v0.2.3.x) misbehaves | Reinstall v0.2.3 from this bundle (§2 steps 1–4; replace the folder) | Same VST3 identity and bundle name, so projects reload it. With every correction I state whether projects saved with it open in v0.2.3 |
 | Remove completely | 1. Close REAPER and delete `C:\Program Files\Common Files\VST3\Sampler Dudu.vst3`.<br>2. Re-scan.<br>3. In the action list, remove "SamplerDudu_RoutingSync".<br>4. Optional: delete `%APPDATA%\REAPER\Scripts\SamplerDudu\` and `%APPDATA%\Sampler Dudu\` (preset index, saved presets, monolith cache) | Projects show the plugin as offline, and REAPER keeps its state. Reinstalling restores it. Tracks and sends made by the script are ordinary REAPER tracks |
 
-The stable rollback version is always the last tagged trial build. It is never deleted or force-pushed: tags
-`v0.2.3-trial` and `v0.2.3-trial-binaries`, plus the Drive copy of the bundle.
+The stable rollback version is always the last pinned trial build. It is never deleted or force-pushed: branches
+`trial-v0.2.3` and `trial-v0.2.3-binaries` (git tags cannot be pushed from this environment), plus the Drive copy of the bundle.
 
 ## 4. RME 512 validation (early trial, studio PC)
 
@@ -78,8 +78,8 @@ Claude records it in `docs/trial/ISSUES.md`, reproduces it, and classifies it.
 - Every correction is handled the same way:
   - a regression test first fails on the trial build;
   - every existing gate passes again;
-  - a new tag `v0.2.3.N-trial`;
-  - the previous tag remains the rollback.
+  - a new pinned branch `trial-v0.2.3.N` (+ `-binaries`);
+  - the previous pinned build remains the rollback.
 
 ## 7. Release gates kept (unchanged)
 
