@@ -37,6 +37,14 @@ jobs:
       - name: Core tests
         shell: bash
         run: (cd build && ./sd_tests_artefacts/Release/sd_tests --results ../out/linux-release-sd_tests.jsonl) 2>&1 | tee out/linux-release-sd_tests.txt
+      - name: Performance regression (callgrind instruction count of a fixed workload; SSE2 kernel for determinism)
+        shell: bash
+        run: |
+          sudo apt-get install -yq valgrind
+          (cd build && SAMPLERDUDU_SIMD=sse SD_PERF_BLOCKS=300 valgrind --tool=callgrind --callgrind-out-file=../out/perf.callgrind ./sd_tests_artefacts/Release/sd_tests --filter perf.workload) 2>&1 | tee out/perf-callgrind.txt
+          ir=$(grep -oP 'Collected : \K[0-9]+' out/perf-callgrind.txt); echo "instructions $ir" | tee out/perf-ir.txt
+          base=docs/results/beta/perf-baseline-ir.txt
+          if [ -f "$base" ]; then python3 -c "import sys; ir=$ir; b=int(open('$base').read().split()[0]); r=ir/b; print(f'baseline {b}  ratio {r:.4f}  (gate 1.05)'); sys.exit(1 if r > 1.05 else 0)" | tee -a out/perf-ir.txt; else echo "no baseline committed yet" | tee -a out/perf-ir.txt; fi
       - name: REAPER companion script tests (T-RS, mock REAPER API, real plugin states)
         shell: bash
         run: |
