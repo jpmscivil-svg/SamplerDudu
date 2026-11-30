@@ -1,6 +1,7 @@
 // v0.2.1-beta: tests of the new file primitives (no beta-candidate equivalent exists to run them against).
 #include "TestUtil.h"
 #include "sd/Presets.h"
+#include "sd/Render.h"
 #if ! JUCE_WINDOWS
  #include <sys/resource.h>
  #include <csignal>
@@ -41,8 +42,9 @@ TEST (v021api, monolith_cache_is_capped_least_recently_used_first)   // GPT deci
         d.getChildFile ("complete").setLastModificationTime (juce::Time::getCurrentTime() - juce::RelativeTime::hours (10 - i));   // cache0 oldest
         dirs.push_back (d);
     }
-    auto oldPart = root.getChildFile ("cacheX.part-1234"); oldPart.createDirectory(); oldPart.setLastModificationTime (juce::Time::getCurrentTime() - juce::RelativeTime::hours (2));
-    auto newPart = root.getChildFile ("cacheY.part-5678"); newPart.createDirectory();
+    auto oldPart = root.getChildFile ("cacheX.part-1234"); oldPart.createDirectory();
+    oldPart.getChildFile ("1.wav").replaceWithText ("x"); oldPart.getChildFile ("1.wav").setLastModificationTime (juce::Time::getCurrentTime() - juce::RelativeTime::hours (2));
+    auto newPart = root.getChildFile ("cacheY.part-5678"); newPart.createDirectory(); newPart.getChildFile ("1.wav").replaceWithText ("y");
     const int removed = pruneMonolithCache (root, (juce::int64) 5 << 19, dirs[0]);   // 2.5 MB   // keep the oldest: it is in use
     sdt::note ("removed", removed);
     CHECK (dirs[0].exists());                                  // in use: never removed
@@ -94,3 +96,21 @@ TEST (v021api, large_kit_save_is_fast_and_lf_only)
     CHECK (m.toString().indexOf ("\r") < 0);
     Kit back; LoadReport rep; CHECK (loadKitFile (f, back, rep) && back.pads[127].layers.size() == 6);
 }
+
+#if ! JUCE_WINDOWS
+// CLAUDE-V021-02 for renders: a render that cannot be written completely is refused and nothing is published
+TEST (v021api, render_on_a_full_disk_publishes_nothing)
+{
+    auto k = sdt::kitWithPads (1);
+    std::vector<std::vector<std::shared_ptr<const SampleData>>> s { { sdt::makeData (sdt::noiseBurst (48000, 9, 0.5f, 2.0), {}, 48000) } };
+    const auto target = dirFor ("v021_render_full").getChildFile ("full.wav");
+    struct rlimit old {}; getrlimit (RLIMIT_FSIZE, &old);
+    auto oldSig = std::signal (SIGXFSZ, SIG_IGN);
+    struct rlimit small = old; small.rlim_cur = 64 * 1024; setrlimit (RLIMIT_FSIZE, &small);   // the render needs ~300 KB
+    const auto r = renderPadToNewFile (k, 0, s, target);
+    setrlimit (RLIMIT_FSIZE, &old); std::signal (SIGXFSZ, oldSig);
+    sdt::note ("error", r.error);
+    CHECK (! r.ok && ! target.exists());
+    CHECK (target.getParentDirectory().findChildFiles (juce::File::findFiles, false).isEmpty());   // no temp file left
+}
+#endif
