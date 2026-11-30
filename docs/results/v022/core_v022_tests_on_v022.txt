@@ -2,24 +2,25 @@
     rounds = 150
     kits_with_the_wrong_audio = 0
     collect_failures = 0
-[  OK  ] v022.v021_05_concurrent_collect_never_swaps_a_sample (2096 ms)
+[  OK  ] v022.v021_05_concurrent_collect_never_swaps_a_sample (1719 ms)
 [ RUN  ] v022.v021_05_collect_never_overwrites_or_adopts_a_different_existing_file
-    referenced = "/tmp/sd_tests_1796058248965_953914827/v022_col1_dst/Samples/snare (2).wav"
-[  OK  ] v022.v021_05_collect_never_overwrites_or_adopts_a_different_existing_file (8 ms)
+    referenced = "/tmp/sd_tests_1796060259795_54659879/v022_col1_dst/Samples/snare (2).wav"
+[  OK  ] v022.v021_05_collect_never_overwrites_or_adopts_a_different_existing_file (7 ms)
 [ RUN  ] v022.v021_06_concurrent_kit_saves_leave_one_complete_kit
     damaged_kit_or_backup_files = 0
-[  OK  ] v022.v021_06_concurrent_kit_saves_leave_one_complete_kit (442 ms)
+[  OK  ] v022.v021_06_concurrent_kit_saves_leave_one_complete_kit (400 ms)
 [ RUN  ] v022.v021_07_failed_rolling_backup_keeps_the_good_backups
     save_ok = false
     message = "the previous version could not be backed up (the copy of Roll.dudukit is incomplete (disk full?)) - nothing was changed"
     valid_backups_before = 2
     valid_backups_after = 2
-    backup_files_after = "Roll 20261130-170411-518-0000.dudukit (44622) Roll 20261130-170411-513-0000.dudukit (44622) "
-[  OK  ] v022.v021_07_failed_rolling_backup_keeps_the_good_backups (20 ms)
+    backup_files_after = "Roll 20261130-173741-926-0000.dudukit (44629) Roll 20261130-173741-924-0000.dudukit (44629) "
+    previous_version_survives_complete = true
+[  OK  ] v022.v021_07_failed_rolling_backup_keeps_the_good_backups (13 ms)
 [ RUN  ] v022.v021_07_damaged_index_is_never_lost
     save_reported_ok = false
     damaged_index_still_somewhere = true
     files = "index.json (72011) "
-[  OK  ] v022.v021_07_damaged_index_is_never_lost (1 ms)
+[  OK  ] v022.v021_07_damaged_index_is_never_lost (2 ms)
 
-5 cases, 0 failed (2.6 s)
+5 cases, 0 failed (2.1 s)

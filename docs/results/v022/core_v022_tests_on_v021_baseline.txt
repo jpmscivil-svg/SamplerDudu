@@ -1,33 +1,35 @@
 [ RUN  ] v022.v021_05_concurrent_collect_never_swaps_a_sample
-    failure_1 = " B: cannot create /tmp/sd_tests_1796058244710_148258575/v022_col_dst/Samples saved=0"
-    failure_2 = "A: cannot create /tmp/sd_tests_1796058244710_148258575/v022_col_dst/Samples saved=0"
-    failure_3 = "A: cannot create /tmp/sd_tests_1796058244710_148258575/v022_col_dst/Samples saved=0"
+    failure_1 = "A: cannot create /tmp/sd_tests_1796060258487_725935558/v022_col_dst/Samples saved=0"
+    failure_2 = " B: cannot create /tmp/sd_tests_1796060258487_725935558/v022_col_dst/Samples saved=0"
+    failure_3 = " B: cannot create /tmp/sd_tests_1796060258487_725935558/v022_col_dst/Samples saved=0"
     rounds = 150
-    kits_with_the_wrong_audio = 32
-    collect_failures = 117
+    kits_with_the_wrong_audio = 63
+    collect_failures = 86
     FAIL test_v022.cpp:70 CHECK failed: wrong == 0
     FAIL test_v022.cpp:71 CHECK failed: failed == 0
-[ FAIL ] v022.v021_05_concurrent_collect_never_swaps_a_sample (870 ms)
+[ FAIL ] v022.v021_05_concurrent_collect_never_swaps_a_sample (885 ms)
 [ RUN  ] v022.v021_05_collect_never_overwrites_or_adopts_a_different_existing_file
-    referenced = "/tmp/sd_tests_1796058244710_148258575/v022_col1_dst/Samples/snare (2).wav"
-[  OK  ] v022.v021_05_collect_never_overwrites_or_adopts_a_different_existing_file (7 ms)
+    referenced = "/tmp/sd_tests_1796060258487_725935558/v022_col1_dst/Samples/snare (2).wav"
+[  OK  ] v022.v021_05_collect_never_overwrites_or_adopts_a_different_existing_file (6 ms)
 [ RUN  ] v022.v021_06_concurrent_kit_saves_leave_one_complete_kit
     damaged_kit_or_backup_files = 0
-[  OK  ] v022.v021_06_concurrent_kit_saves_leave_one_complete_kit (383 ms)
+[  OK  ] v022.v021_06_concurrent_kit_saves_leave_one_complete_kit (379 ms)
 [ RUN  ] v022.v021_07_failed_rolling_backup_keeps_the_good_backups
     save_ok = true
     message = ""
     valid_backups_before = 2
     valid_backups_after = 1
-    backup_files_after = "Roll 20261130-170405-980-0000.dudukit (22311) Roll 20261130-170405-976-0000.dudukit (44622) "
-    FAIL test_v022.cpp:137 CHECK failed: validBackups() >= before
-    FAIL test_v022.cpp:138 CHECK failed: loadKitFile (bk, x, r) – Roll 20261130-170405-980-0000.dudukit
-[ FAIL ] v022.v021_07_failed_rolling_backup_keeps_the_good_backups (13 ms)
+    backup_files_after = "Roll 20261130-173739-770-0000.dudukit (22314) Roll 20261130-173739-765-0000.dudukit (44629) "
+    FAIL test_v022.cpp:138 CHECK failed: validBackups() >= before
+    previous_version_survives_complete = false
+    FAIL test_v022.cpp:142 CHECK failed: previousSurvives
+    FAIL test_v022.cpp:143 CHECK failed: loadKitFile (bk, x, r) – Roll 20261130-173739-770-0000.dudukit
+[ FAIL ] v022.v021_07_failed_rolling_backup_keeps_the_good_backups (17 ms)
 [ RUN  ] v022.v021_07_damaged_index_is_never_lost
     save_reported_ok = true
     damaged_index_still_somewhere = false
     files = "index.json.corrupt (16384) index.json (172) "
-    FAIL test_v022.cpp:160 CHECK failed: kept
-[ FAIL ] v022.v021_07_damaged_index_is_never_lost (1 ms)
+    FAIL test_v022.cpp:165 CHECK failed: kept
+[ FAIL ] v022.v021_07_damaged_index_is_never_lost (2 ms)
 
 5 cases, 3 failed (1.3 s)
