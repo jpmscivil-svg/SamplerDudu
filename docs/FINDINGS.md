@@ -176,3 +176,20 @@ clearing undo on New/Load Kit, deferred notifications. GPT's probe package (v022
 | GPT-V022-04 | Provenance across browsing, saves, presets, clipboard, Save As | **Reproduced**: browsing loses provenance (referenced kit + pad preset → missing); portable Save As after a cleared cache dropped 3 samples; collect 3 missing. Presets/clipboard/referenced kit already passed | Browsing keeps provenance; missing samples are restored from their archive before portable Save As and collect | `host.v023_v022_04_*` (cache cleared before each path; PCM digest compared) | – |
 | GPT-V022-05 | Warning accuracy; badge | **Reproduced**: silent layer described as "playing the earlier verified copy"; badge without archive damage | Layer flag `archiveDamaged`; wording from the actual status (playing / silent); damaged-inside-archive vs not-in-archive; both in Checks and the badge | `ui.v023_v022_05_*` | – |
 | GPT-V022-06 | Notification-ordering tests (verification gap) | **Not a defect**: both new tests pass on v0.2.2 too | none (tests added) | `host.v023_v022_06_*` (deterministic order; 300 transactions + automation + captures + audio) ; TSan host job | – |
+
+## GPT review of v0.2.3-beta → owner trial
+
+Verdict on v0.2.3 (e9c86a3, plus routing script 1.3.2 from run 4): **ACCEPTED – start the two-week owner trial.**
+V022-01…05 accepted within their tested scope; the V022-06 verification gap is closed within its tested scope. Run 4 is
+sufficient; the RME 512 pass is an early-trial activity, not a blocker. No corrective round: items 01–04 are not
+pre-trial blockers; 05 is a packaging prerequisite only. During the trial only confirmed defects that materially
+compromise normal use are corrected (`docs/TRIAL.md` §6).
+
+| ID | Finding (short) | Kind | Status | Trial watch / evidence | Residual |
+|---|---|---|---|---|---|
+| GPT-V023-01 | Managed-routing verification is limited in scope: `M.inspect` verifies the tracks, sends, channels and pins the script manages and records, not routing outside that record | Scope limit | Open, not a blocker | Trial register category "Routing" | Release assessment |
+| GPT-V023-02 | Theoretical concurrency window during cache repair (two instances repairing the same archive's cache at once) | Theoretical risk | Open, not a blocker; not reproduced | Trial categories "Missing samples", "Project recall" | Release assessment |
+| GPT-V023-03 | Archive-warning terminology still partly ambiguous | Wording | Open, not a blocker | Trial category "Workflow friction" | Release assessment |
+| GPT-V023-04 | Laptop run 4: REAPER main thread stalled ≈ 3 min between beta_chains and bursts64; cause unknown, no log entry; every measured scenario played clean | Unexplained observation | Open, not a blocker | Trial category "Hangs"; RME 512 pass on the studio PC | Release assessment |
+| GPT-V023-05 | Consolidate the trial deployment configuration | Packaging | **Resolved** by `docs/TRIAL.md` + bundle `SamplerDudu-v0.2.3-trial` (pinned commit, checksums, install, rollback) | – | – |
+
