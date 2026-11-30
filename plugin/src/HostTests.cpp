@@ -1012,3 +1012,37 @@ TEST (ui, beta_preset_view_lists_loads_and_applies_maps)   // T-UI-P01..P03
     else sdt::log ("no system clipboard in this environment: clipboard path covered by host.beta_b_pad_copy_paste_between_instances");
     sdp::Processor::userDataDirForTests = juce::File();
 }
+
+TEST (ui, beta_waveform_zoom_normalise_and_non_destructive_edits)   // T-UI-W01..W03, T-S07
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    // a 0.5-peak sine: normalising to -0.3 dBFS is +5.72 dB of layer gain
+    std::vector<float> sn ((size_t) 48000); for (size_t i = 0; i < sn.size(); ++i) sn[i] = 0.5f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 220.0 * (double) i / 48000.0);
+    auto f = sdt::writeWav ("ui_w.wav", { sn }, 48000, 24);
+    const auto before = sd::fileSha256 (f);
+    auto p = makeProc();
+    p->assignFiles ({ f.getFullPathName() }, 0, false); CHECK (p->waitForLoads (10000));
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
+    auto* e = dynamic_cast<sdp::Editor*> (ed.get());
+    e->refreshForShots(); e->selectPad (0);
+    auto& w = e->waveform();
+    CHECK (w.viewStart() == 0 && w.viewEnd() == 48000);
+    w.zoomAt ((float) w.getWidth() / 2, 0.25);
+    sdt::note ("zoomed", juce::String (w.viewStart()) + ".." + juce::String (w.viewEnd()));
+    CHECK (w.viewEnd() - w.viewStart() == 12000 && w.viewStart() > 0);
+    for (int i = 0; i < 40; ++i) w.zoomAt (10.0f, 0.5);
+    CHECK (w.viewEnd() - w.viewStart() >= 64 && w.viewStart() >= 0);     // never below 64 frames, never outside
+    w.setView (-500, 999999); CHECK (w.viewStart() == 0 && w.viewEnd() == 48000);
+    const auto data = sdt::makeData (sn, {}, 48000);
+    const double g = sdp::Waveform::normaliseGainDb (*data, 0, -1);
+    sdt::note ("normaliseDb", g);
+    CHECK (std::abs (g - (-0.3 - juce::Decibels::gainToDecibels (0.5))) < 0.01);
+    // edits are layer settings only: trims, fades, reverse, gain – the file stays byte-identical
+    e->editLayer ([g] (Layer& l) { l.start = 1000; l.end = 30000; l.fadeInMs = 5; l.fadeOutMs = 50; l.reverse = true; l.gainDb = g; });
+    CHECK (p->waitForLoads (5000));
+    const auto l = p->getKit().pads[0].layers[0];
+    CHECK (l.start == 1000 && l.end == 30000 && l.reverse && l.fadeOutMs == 50);
+    CHECK (sd::fileSha256 (f) == before);
+    e->refreshForShots(); w.zoomToSelection();
+    CHECK (w.viewStart() < 1000 && w.viewEnd() > 30000 && w.viewEnd() - w.viewStart() < 35000);
+}

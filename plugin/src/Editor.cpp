@@ -211,25 +211,71 @@ void Waveform::setData (std::shared_ptr<const SampleData> d)
 {
     if (d == data) return;
     data = std::move (d);
-    peaksMin.clear(); peaksMax.clear();
-    if (data != nullptr)
-    {
-        const int cols = 600;
-        peaksMin.assign (cols, 0); peaksMax.assign (cols, 0);
-        for (int c = 0; c < cols; ++c)
-        {
-            const juce::int64 a = data->frames * c / cols, b = juce::jmax (a + 1, data->frames * (c + 1) / cols);
-            float mn = 0, mx = 0;
-            for (int ch = 0; ch < data->channels; ++ch)
-                for (juce::int64 i = a; i < b; i += juce::jmax<juce::int64> (1, (b - a) / 64)) { const float v = data->data (ch)[i]; mn = juce::jmin (mn, v); mx = juce::jmax (mx, v); }
-            peaksMin[(size_t) c] = mn; peaksMax[(size_t) c] = mx;
-        }
-    }
+    viewA = 0; viewB = data != nullptr ? data->frames : 0;
+    computePeaks();
     repaint();
 }
 
-float Waveform::xOf (juce::int64 f) const { return data == nullptr || data->frames <= 0 ? 0.0f : (float) getWidth() * (float) ((double) f / (double) data->frames); }
-juce::int64 Waveform::frameAt (float x) const { return data == nullptr ? 0 : juce::jlimit<juce::int64> (0, data->frames, (juce::int64) ((double) x / getWidth() * (double) data->frames)); }
+void Waveform::setView (juce::int64 a, juce::int64 b)
+{
+    if (data == nullptr) return;
+    const juce::int64 minSpan = juce::jmin<juce::int64> (data->frames, 64);
+    a = juce::jlimit<juce::int64> (0, data->frames, a); b = juce::jlimit<juce::int64> (0, data->frames, b);
+    if (b - a < minSpan) { const auto c = (a + b) / 2; a = juce::jmax<juce::int64> (0, c - minSpan / 2); b = juce::jmin (data->frames, a + minSpan); a = b - minSpan; }
+    viewA = a; viewB = b;
+    computePeaks(); repaint();
+}
+
+void Waveform::zoomAt (float x, double factor)
+{
+    if (data == nullptr) return;
+    const auto at = frameAt (x);
+    const double span = (double) (viewB - viewA) * factor;
+    const double rel = (double) (at - viewA) / (double) juce::jmax<juce::int64> (1, viewB - viewA);
+    const auto a = (juce::int64) ((double) at - rel * span);
+    setView (a, a + (juce::int64) span);
+}
+
+void Waveform::zoomToSelection()
+{
+    const auto& pd = ed.kit.pads[(size_t) ed.selectedPad];
+    if (data == nullptr || ed.selectedLayer >= (int) pd.layers.size()) return;
+    const auto& l = pd.layers[(size_t) ed.selectedLayer];
+    const auto e = l.end < 0 ? data->frames : l.end, pad = (e - l.start) / 20;
+    setView (l.start - pad, e + pad);
+}
+
+double Waveform::normaliseGainDb (const SampleData& d, juce::int64 start, juce::int64 end, double targetDb)
+{
+    // non-destructive: returns the layer gain that brings the peak of [start, end) to targetDb; the file is never changed
+    end = end < 0 ? d.frames : juce::jmin (end, d.frames);
+    float peak = 0;
+    for (int ch = 0; ch < d.channels; ++ch) for (juce::int64 i = juce::jmax<juce::int64> (0, start); i < end; ++i) peak = juce::jmax (peak, std::abs (d.data (ch)[i]));
+    if (peak <= 0) return 0.0;
+    return juce::jlimit (-96.0, 24.0, targetDb - juce::Decibels::gainToDecibels ((double) peak));
+}
+
+void Waveform::computePeaks()
+{
+    peaksMin.clear(); peaksMax.clear();
+    if (data == nullptr || viewB <= viewA) return;
+    // bounded cost whatever the zoom: 600 columns x at most 256 reads per channel
+    const int cols = 600;
+    peaksMin.assign (cols, 0); peaksMax.assign (cols, 0);
+    const juce::int64 span = viewB - viewA;
+    for (int c = 0; c < cols; ++c)
+    {
+        const juce::int64 a = viewA + span * c / cols, b = juce::jmax (a + 1, viewA + span * (c + 1) / cols);
+        float mn = 0, mx = 0;
+        const juce::int64 step = juce::jmax<juce::int64> (1, (b - a) / 256);
+        for (int ch = 0; ch < data->channels; ++ch)
+            for (juce::int64 i = a; i < b && i < data->frames; i += step) { const float v = data->data (ch)[i]; mn = juce::jmin (mn, v); mx = juce::jmax (mx, v); }
+        peaksMin[(size_t) c] = mn; peaksMax[(size_t) c] = mx;
+    }
+}
+
+float Waveform::xOf (juce::int64 f) const { return data == nullptr || viewB <= viewA ? 0.0f : (float) getWidth() * (float) ((double) (f - viewA) / (double) (viewB - viewA)); }
+juce::int64 Waveform::frameAt (float x) const { return data == nullptr ? 0 : juce::jlimit<juce::int64> (0, data->frames, viewA + (juce::int64) ((double) x / juce::jmax (1, getWidth()) * (double) (viewB - viewA))); }
 
 void Waveform::paint (juce::Graphics& g)
 {
@@ -267,10 +313,22 @@ void Waveform::paint (juce::Graphics& g)
         g.drawVerticalLine ((int) x, mid - peaksMax[c] * half, mid - peaksMin[c] * half + 1);
     }
     // fades (in source frames)
-    auto fadeW = [this] (double ms) { return data == nullptr ? 0.0f : xOf ((juce::int64) (ms * data->rate / 1000.0)); };
+    auto fadeW = [this] (double ms) { return data == nullptr ? 0.0f : xOf (viewA + (juce::int64) (ms * data->rate / 1000.0)) + xOf (0) - xOf (viewA); };
     g.setColour (Theme::accent2().withAlpha (0.25f));
-    if (l.fadeInMs > 0) { juce::Path p; const float a = l.reverse ? xe : xs, w = fadeW (l.fadeInMs) * (l.reverse ? -1 : 1); p.addTriangle (a, b.getY(), a + w, b.getY(), a, b.getBottom()); g.fillPath (p); }
-    if (l.fadeOutMs > 0) { juce::Path p; const float a = l.reverse ? xs : xe, w = fadeW (l.fadeOutMs) * (l.reverse ? 1 : -1); p.addTriangle (a, b.getY(), a + w, b.getY(), a, b.getBottom()); g.fillPath (p); }
+    if (l.fadeInMs > 0) { juce::Path p; const float a = l.reverse ? xe : xs, w = (fadeW (l.fadeInMs) - xOf (0)) * (l.reverse ? -1 : 1); p.addTriangle (a, b.getY(), a + w, b.getY(), a, b.getBottom()); g.fillPath (p); }
+    if (l.fadeOutMs > 0) { juce::Path p; const float a = l.reverse ? xs : xe, w = (fadeW (l.fadeOutMs) - xOf (0)) * (l.reverse ? 1 : -1); p.addTriangle (a, b.getY(), a + w, b.getY(), a, b.getBottom()); g.fillPath (p); }
+    // fade handles (drag the dots)
+    {
+        const float fi = dragging == 3 ? (float) dragFadeMs : (float) l.fadeInMs, fo = dragging == 4 ? (float) dragFadeMs : (float) l.fadeOutMs;
+        const float hx1 = l.reverse ? xe - (fadeW (fi) - xOf (0)) : xs + (fadeW (fi) - xOf (0)), hx2 = l.reverse ? xs + (fadeW (fo) - xOf (0)) : xe - (fadeW (fo) - xOf (0));
+        g.setColour (Theme::accent2()); g.fillEllipse (hx1 - 4, b.getY() + 2, 8, 8); g.fillEllipse (hx2 - 4, b.getY() + 2, 8, 8);
+    }
+    if (viewA > 0 || viewB < data->frames)
+    {
+        g.setColour (Theme::accent().withAlpha (0.6f));
+        const float w = b.getWidth() * (float) ((double) (viewB - viewA) / (double) data->frames), x0 = b.getWidth() * (float) ((double) viewA / (double) data->frames);
+        g.fillRect (x0, b.getBottom() - 3.0f, juce::jmax (4.0f, w), 3.0f);   // where the zoomed view sits in the sample
+    }
     g.setColour (Theme::accent());
     g.fillRect (xs - 1, b.getY(), 2.0f, b.getHeight()); g.fillRect (xe - 1, b.getY(), 2.0f, b.getHeight());
     g.fillRect (xs, b.getY(), 8.0f, 8.0f); g.fillRect (xe - 8, b.getBottom() - 8, 8.0f, 8.0f);
@@ -285,9 +343,17 @@ void Waveform::mouseDown (const juce::MouseEvent& e)
     if (data == nullptr) return;
     const auto& pd = ed.kit.pads[(size_t) ed.selectedPad];
     if (ed.selectedLayer >= (int) pd.layers.size()) return;
+    if (e.mods.isPopupMenu()) { menu(); return; }
     const auto& l = pd.layers[(size_t) ed.selectedLayer];
     dragStart = l.start; dragEnd = l.end < 0 ? data->frames : l.end;
-    dragging = std::abs ((float) e.x - xOf (dragStart)) < std::abs ((float) e.x - xOf (dragEnd)) ? 1 : 2;
+    // fade handles first (top strip near the dots), then the nearer of start/end
+    const float msToPx = (float) getWidth() * (float) (data->rate / 1000.0 / (double) juce::jmax<juce::int64> (1, viewB - viewA));
+    const float xs = xOf (dragStart), xe = xOf (dragEnd);
+    const float hx1 = l.reverse ? xe - (float) l.fadeInMs * msToPx : xs + (float) l.fadeInMs * msToPx;
+    const float hx2 = l.reverse ? xs + (float) l.fadeOutMs * msToPx : xe - (float) l.fadeOutMs * msToPx;
+    if (e.y < 16 && std::abs ((float) e.x - hx1) < 8) { dragging = 3; dragFadeMs = l.fadeInMs; return; }
+    if (e.y < 16 && std::abs ((float) e.x - hx2) < 8) { dragging = 4; dragFadeMs = l.fadeOutMs; return; }
+    dragging = std::abs ((float) e.x - xs) < std::abs ((float) e.x - xe) ? 1 : 2;
     mouseDrag (e);
 }
 
@@ -295,8 +361,13 @@ void Waveform::mouseDrag (const juce::MouseEvent& e)
 {
     if (dragging == 0 || data == nullptr) return;
     const auto f = frameAt ((float) e.x);
+    const auto& pd = ed.kit.pads[(size_t) ed.selectedPad];
+    const bool rev = ed.selectedLayer < (int) pd.layers.size() && pd.layers[(size_t) ed.selectedLayer].reverse;
+    const double regionMs = (double) (dragEnd - dragStart) / data->rate * 1000.0;
     if (dragging == 1) dragStart = juce::jlimit<juce::int64> (0, dragEnd - 1, f);
-    else dragEnd = juce::jlimit<juce::int64> (dragStart + 1, data->frames, f);
+    else if (dragging == 2) dragEnd = juce::jlimit<juce::int64> (dragStart + 1, data->frames, f);
+    else if (dragging == 3) dragFadeMs = juce::jlimit (0.0, regionMs, (double) ((rev ? dragEnd - f : f - dragStart)) / data->rate * 1000.0);
+    else if (dragging == 4) dragFadeMs = juce::jlimit (0.0, regionMs, (double) ((rev ? f - dragStart : dragEnd - f)) / data->rate * 1000.0);
     repaint();
 }
 
@@ -304,8 +375,55 @@ void Waveform::mouseUp (const juce::MouseEvent&)
 {
     if (dragging == 0 || data == nullptr) return;
     const auto s = dragStart, en = dragEnd, frames = data->frames;
+    const int d = dragging; const double fade = dragFadeMs;
     dragging = 0;
-    ed.editLayer ([&] (Layer& l) { l.start = s; l.end = en >= frames ? -1 : en; });   // non-destructive: the file is never touched
+    // non-destructive: only the layer's settings change, the file is never touched
+    if (d == 3) ed.editLayer ([fade] (Layer& l) { l.fadeInMs = fade; });
+    else if (d == 4) ed.editLayer ([fade] (Layer& l) { l.fadeOutMs = fade; });
+    else ed.editLayer ([&] (Layer& l) { l.start = s; l.end = en >= frames ? -1 : en; });
+}
+
+void Waveform::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
+{
+    if (data == nullptr) return;
+    if (e.mods.isShiftDown() || std::abs (w.deltaX) > std::abs (w.deltaY))
+    {   // scroll
+        const float d = std::abs (w.deltaX) > std::abs (w.deltaY) ? w.deltaX : w.deltaY;
+        const auto shift = (juce::int64) ((double) (viewB - viewA) * -d * 0.5);
+        const auto span = viewB - viewA; auto a = juce::jlimit<juce::int64> (0, data->frames - span, viewA + shift);
+        setView (a, a + span);
+    }
+    else zoomAt ((float) e.x, w.deltaY > 0 ? 0.8 : 1.25);
+}
+
+void Waveform::mouseDoubleClick (const juce::MouseEvent&) { if (data != nullptr) setView (0, data->frames); }
+
+void Waveform::menu()
+{
+    const auto& pd = ed.kit.pads[(size_t) ed.selectedPad];
+    if (data == nullptr || ed.selectedLayer >= (int) pd.layers.size()) return;
+    const auto& l = pd.layers[(size_t) ed.selectedLayer];
+    juce::PopupMenu m;
+    m.addItem (1, "Normalise layer to -0.3 dBFS (gain only)");
+    m.addItem (2, "Zoom to start/end"); m.addItem (3, "Show whole sample");
+    m.addSeparator();
+    m.addItem (4, "Reset start/end"); m.addItem (5, "Reset fades");
+    m.addItem (6, "Reverse", true, l.reverse);
+    juce::Component::SafePointer<Waveform> safe (this);
+    m.showMenuAsync (juce::PopupMenu::Options(), [safe] (int r)
+    {
+        if (safe == nullptr || r == 0 || safe->data == nullptr) return;
+        auto& w = *safe; auto& e = w.ed;
+        const auto& pdd = e.kit.pads[(size_t) e.selectedPad];
+        if (e.selectedLayer >= (int) pdd.layers.size()) return;
+        const auto& ll = pdd.layers[(size_t) e.selectedLayer];
+        if (r == 1) { const double g = normaliseGainDb (*w.data, ll.start, ll.end); e.editLayer ([g] (Layer& x) { x.gainDb = g; }); }
+        else if (r == 2) w.zoomToSelection();
+        else if (r == 3) w.setView (0, w.data->frames);
+        else if (r == 4) e.editLayer ([] (Layer& x) { x.start = 0; x.end = -1; });
+        else if (r == 5) e.editLayer ([] (Layer& x) { x.fadeInMs = 0; x.fadeOutMs = 0; });
+        else if (r == 6) e.editLayer ([] (Layer& x) { x.reverse = ! x.reverse; });
+    });
 }
 
 // ============================================================================================== layer list
@@ -459,8 +577,15 @@ Editor::Editor (Processor& owner) : juce::AudioProcessorEditor (owner), proc (ow
     chokeBox.onChange = [this] { if (refreshing) return; const int g = chokeBox.getSelectedId() - 1; edit ([g] (Pad& p) { p.chokeGroup = g; }); };
     combo (polyBox, lPoly, "VOICES"); for (int i = 1; i <= 16; ++i) polyBox.addItem (juce::String (i), i);
     polyBox.onChange = [this] { if (refreshing) return; const int v = polyBox.getSelectedId(); edit ([v] (Pad& p) { p.polyLimit = v; }); };
-    combo (outputBox, lOutput, "OUTPUT"); outputBox.addItem ("Main 1-2", 1); for (int i = 1; i <= kNumAux; ++i) outputBox.addItem ("Out " + juce::String (i + 1) + "  (" + juce::String (2 * i + 1) + "-" + juce::String (2 * i + 2) + ")", i + 1);
-    outputBox.onChange = [this] { if (refreshing) return; const int o = outputBox.getSelectedId() - 1; edit ([o] (Pad& p) { p.output = o; }); };
+    combo (outputBox, lOutput, "ROUTE TO"); outputBox.addItem ("Main 1-2", 1); for (int i = 1; i <= kNumAux; ++i) outputBox.addItem ("Out " + juce::String (i + 1) + "  (" + juce::String (2 * i + 1) + "-" + juce::String (2 * i + 2) + ")", i + 1);
+    // beta: destinations are the outputs and the kit's buses (ids 101..108)
+    outputBox.onChange = [this]
+    {
+        if (refreshing) return;
+        const int id = outputBox.getSelectedId();
+        if (id > 100) { const int b = id - 101; edit ([b] (Pad& p) { p.bus = b; }); }
+        else { const int o = id - 1; edit ([o] (Pad& p) { p.bus = -1; p.output = o; }); }
+    };
     combo (noteBox, lNote, "NOTE"); for (int n = 0; n < 128; ++n) noteBox.addItem (noteName (n) + "  (" + juce::String (n) + ")", n + 1);
     noteBox.onChange = [this] { if (refreshing) return; const int n = noteBox.getSelectedId() - 1; edit ([n] (Pad& p) { if (p.notes.empty()) p.notes.push_back ({ n, 0 }); else p.notes[0].note = n; }); };
     combo (chanBox, lChan, "CHANNEL"); chanBox.addItem ("Any", 1); for (int c = 1; c <= 16; ++c) chanBox.addItem (juce::String (c), c + 1);
@@ -722,7 +847,17 @@ void Editor::refreshPadControls()
     randomMode.setEnabled (p.layerMode == LayerMode::Random);
     chokeBox.setSelectedId (p.chokeGroup + 1, juce::dontSendNotification);
     polyBox.setSelectedId (p.polyLimit, juce::dontSendNotification);
-    outputBox.setSelectedId (p.output + 1, juce::dontSendNotification);
+    outputBox.clear (juce::dontSendNotification);
+    outputBox.addItem ("Main 1-2", 1);
+    for (int i = 1; i <= kNumAux; ++i) outputBox.addItem ("Out " + juce::String (i + 1) + "  (" + juce::String (2 * i + 1) + "-" + juce::String (2 * i + 2) + ")" + (proc.isOutputEnabled (i) ? "" : "  - off"), i + 1);
+    bool anyBus = false;
+    for (int b = 0; b < kMaxBuses; ++b)
+        if (kit.buses[(size_t) b].used)
+        {
+            if (! anyBus) { outputBox.addSeparator(); anyBus = true; }
+            outputBox.addItem ("Bus: " + (kit.buses[(size_t) b].name.isNotEmpty() ? kit.buses[(size_t) b].name : "Bus " + juce::String (b + 1)), 101 + b);
+        }
+    outputBox.setSelectedId (p.bus >= 0 && kit.buses[(size_t) p.bus].used ? 101 + p.bus : p.output + 1, juce::dontSendNotification);
     noteBox.setSelectedId (p.notes.empty() ? 0 : p.notes[0].note + 1, juce::dontSendNotification);
     chanBox.setSelectedId (p.notes.empty() ? 1 : p.notes[0].channel + 1, juce::dontSendNotification);
     wave.setData (hasLayer ? proc.getLayerData (selectedPad, selectedLayer) : nullptr);

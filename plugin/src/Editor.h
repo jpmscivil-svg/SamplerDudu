@@ -66,13 +66,26 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
     void setData (std::shared_ptr<const sd::SampleData> d);
+    // beta WS-F (non-destructive editing; public for the headless UI tests)
+    void setView (juce::int64 a, juce::int64 b);          // visible frame range (zoom/scroll)
+    juce::int64 viewStart() const { return viewA; }
+    juce::int64 viewEnd() const { return viewB; }
+    void zoomAt (float x, double factor);                 // factor < 1 zooms in around x
+    void zoomToSelection();
+    static double normaliseGainDb (const sd::SampleData& d, juce::int64 start, juce::int64 end, double targetDb = -0.3);
 private:
     Editor& ed;
     std::shared_ptr<const sd::SampleData> data;
     std::vector<float> peaksMin, peaksMax;
-    int dragging = 0;   // 1 start, 2 end
+    int dragging = 0;   // 1 start, 2 end, 3 fade in, 4 fade out
     juce::int64 dragStart = 0, dragEnd = 0;
+    double dragFadeMs = 0;
+    juce::int64 viewA = 0, viewB = 0;
+    void computePeaks();
+    void menu();
     float xOf (juce::int64 frame) const;
     juce::int64 frameAt (float x) const;
 };
@@ -118,6 +131,7 @@ public:
     RoutingView& routingView() { return *routing; }
     MixerView& mixerView() { return *mixer; }
     PresetView& presetView() { return *presets; }
+    Waveform& waveform() { return wave; }
     void copySelectedPad();
     bool pasteToSelectedPad (bool withRouting);
 
