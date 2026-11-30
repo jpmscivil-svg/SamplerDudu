@@ -1,0 +1,7 @@
+[ RUN  ] presets.z01_fuzzed_monoliths_never_crash_or_escape
+    fuzzRuns = 2972580
+    structurallyValid = 626229
+    opened = 94800
+[  OK  ] presets.z01_fuzzed_monoliths_never_crash_or_escape (3600598 ms)
+
+1 cases, 0 failed (3600.6 s)

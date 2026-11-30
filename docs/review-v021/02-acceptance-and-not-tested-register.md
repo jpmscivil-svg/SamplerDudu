@@ -8,7 +8,7 @@ All of them are accepted. This table gives each status after v0.2.1.
 |---|---|---|---|
 | T-S09 pad preset portability | Partial | **Passed** for identity during loads | `host.v021_beta06_*`. Library part: n/a (Sample Library Dudu not started) |
 | T-S12 clipboard portability | Partial | **Passed** for identity during loads | `host.v021_beta06_*` (clipboard) |
-| T-Z01 hostile monoliths | Partial | **Passed** (unit + fuzz) | 21 hostile cases + metadata bounds (`v021.beta09_*`) + 1 h ASan fuzz (v0.2.0 code; the reader changed since, see section 3, item 7) |
+| T-Z01 hostile monoliths | Partial | **Passed** (unit + fuzz) | 21 hostile cases + metadata bounds (`v021.beta09_*`) + 1 h ASan fuzz on the **v0.2.1** reader (2,972,580 runs, 0 failures; 24 in 21) |
 | T-Z02 bounded processing | Partial | **Passed** | Central directory and kit.json bounded before allocation; streaming caps unchanged |
 | T-Z03 second-account portability | Partial | **Partial** | Needs a second Windows account (Joao's approval) |
 | T-RS02 audio on every output | Partial | **Partial** | Mock + run 3 channel checks; no per-pad tone through the created tracks (section 3, item 3) |
@@ -52,7 +52,6 @@ All of them are accepted. This table gives each status after v0.2.1.
 | 4 | Script 1.1 on the real REAPER API (pins, feedback case, refusals, messages) | Changed after run 3 | Extend `b_script`: instrument as folder parent; remapped right pin; check record fields; message text | PC |
 | 5 | Listening (DSP blocks, SRC, chokes, kit feel) | Needs Joao | Session with a real kit; A/B High/Draft; EQ/comp sweeps | Joao |
 | 6 | T-Z03 second Windows account | Account creation needs approval | Create the account, copy a .dudukitz, open in the isolated REAPER, compare the render hash | Joao's approval |
-| 7 | 1 h ASan fuzz of the v0.2.1 monolith reader | The 1 h run was on v0.2.0 code; the reader changed (cache, bounds) | `SD_FUZZ_SECONDS=3600` on the ASan build (about 1 h, no PC needed) | Time only |
 | 8 | Render race reproduced on 4101f66 | The window between check and move is microseconds; 60 runs missed it | Only with an injection point between check and move (not in 4101f66); the fix is a primitive that cannot race | – |
 | 9 | Two instances saving the same .dudukit at the same time | Not written yet | Two processors save in a loop with a barrier; the file must always load as one of the two kits | – |
 | 10 | Disk full on Windows | `RLIMIT_FSIZE` is POSIX-only | Small VHD or quota on the Windows runner; or a fault-injection hook | CI work |
@@ -62,3 +61,5 @@ All of them are accepted. This table gives each status after v0.2.1.
 | 14 | R-SRC-HI (pitch-up > ×4) | Release gate (unchanged) | Pre-decimated levels + sweep 4 < r ≤ 16 | Development |
 | 15 | Monolith cache cap under real use (many kits) | Unit-tested only | Open 30 portable kits in REAPER; watch the cache size and that the kit in use is never removed | PC |
 | 16 | "Stop all sounds" inside REAPER | Host-harness tested only | Add to the next REAPER run (button via a test hook) | PC |
+
+Done since the first draft of this register: the 1 h ASan monolith fuzz on the v0.2.1 reader (formerly item 7) ran 2,972,580 cases with 0 failures (13:47–14:47).
