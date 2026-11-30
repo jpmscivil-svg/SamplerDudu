@@ -598,8 +598,7 @@ bool Processor::saveFxPreset (int pad, const juce::File& f, juce::String& error)
     if (pad < 0 || pad >= kMaxPads) { error = "no such pad"; return false; }
     Kit k = getKit(); paramsToKit (k);
     const auto json = fxPresetToJson (fxPresetFromPad (k.pads[(size_t) pad]));
-    juce::TemporaryFile tmp (f);
-    if (! tmp.getFile().replaceWithText (json, false, false, "\n") || ! tmp.overwriteTargetFileWithTemporary()) { error = "could not write " + f.getFullPathName(); return false; }
+    if (! sd::writeTextFileVerified (f, json, error)) return false;   // CLAUDE-V021-02
     return true;
 }
 
@@ -620,8 +619,7 @@ bool Processor::loadFxPreset (FxTarget target, int index, const juce::File& f, j
 bool Processor::saveMidiMap (const juce::File& f, juce::String& error)
 {
     const auto json = midiMapToJson (midiMapFromKit (getKit(), f.getFileNameWithoutExtension()));
-    juce::TemporaryFile tmp (f);
-    if (! tmp.getFile().replaceWithText (json, false, false, "\n") || ! tmp.overwriteTargetFileWithTemporary()) { error = "could not write " + f.getFullPathName(); return false; }
+    if (! sd::writeTextFileVerified (f, json, error)) return false;   // CLAUDE-V021-02
     return true;
 }
 

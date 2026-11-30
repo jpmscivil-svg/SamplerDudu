@@ -1,0 +1,74 @@
+// v0.2.1-beta: tests of the new file primitives (no beta-candidate equivalent exists to run them against).
+#include "TestUtil.h"
+#include "sd/Presets.h"
+#if ! JUCE_WINDOWS
+ #include <sys/resource.h>
+ #include <csignal>
+#endif
+
+using namespace sd;
+
+namespace
+{
+juce::File dirFor (const juce::String& n) { auto d = sdt::tempDir().getChildFile (n); d.deleteRecursively(); d.createDirectory(); return d; }
+}
+
+TEST (v021api, move_file_no_replace_never_replaces)   // GPT-BETA-10 primitive
+{
+    const auto d = dirFor ("v021_mv");
+    auto a = d.getChildFile ("a.tmp"), b = d.getChildFile ("b.wav");
+    a.replaceWithText ("new"); b.replaceWithText ("user file");
+    CHECK (! moveFileNoReplace (a, b));
+    CHECK (b.loadFileAsString() == "user file" && a.existsAsFile());
+    auto c = d.getChildFile ("c.wav");
+    CHECK (moveFileNoReplace (a, c) && c.loadFileAsString() == "new" && ! a.exists());
+    auto da = d.getChildFile ("dirA"), db = d.getChildFile ("dirB"), dc = d.getChildFile ("dirC");
+    da.createDirectory(); da.getChildFile ("x").replaceWithText ("1"); db.createDirectory(); db.getChildFile ("y").replaceWithText ("2");
+    CHECK (! moveFileNoReplace (da, db));
+    CHECK (db.getChildFile ("y").existsAsFile() && ! db.getChildFile ("x").exists());
+    CHECK (moveFileNoReplace (da, dc) && dc.getChildFile ("x").existsAsFile() && ! da.exists());
+}
+
+TEST (v021api, monolith_cache_is_capped_least_recently_used_first)   // GPT decision: cache size cap + cleanup
+{
+    const auto root = dirFor ("v021_prune");
+    std::vector<juce::File> dirs;
+    for (int i = 0; i < 4; ++i)
+    {
+        auto d = root.getChildFile ("cache" + juce::String (i)); d.createDirectory();
+        juce::MemoryBlock m (1 << 20, true); d.getChildFile ("1.wav").replaceWithData (m.getData(), m.getSize());
+        d.getChildFile ("complete").replaceWithText ("x");
+        d.getChildFile ("complete").setLastModificationTime (juce::Time::getCurrentTime() - juce::RelativeTime::hours (10 - i));   // cache0 oldest
+        dirs.push_back (d);
+    }
+    auto oldPart = root.getChildFile ("cacheX.part-1234"); oldPart.createDirectory(); oldPart.setLastModificationTime (juce::Time::getCurrentTime() - juce::RelativeTime::hours (2));
+    auto newPart = root.getChildFile ("cacheY.part-5678"); newPart.createDirectory();
+    const int removed = pruneMonolithCache (root, (juce::int64) 5 << 19, dirs[0]);   // 2.5 MB   // keep the oldest: it is in use
+    sdt::note ("removed", removed);
+    CHECK (dirs[0].exists());                                  // in use: never removed
+    CHECK (! dirs[1].exists() && ! dirs[2].exists());          // least recently used go first
+    CHECK (dirs[3].exists());
+    CHECK (! oldPart.exists() && newPart.exists());            // an hour-old leftover goes; a fresh one may be in progress
+}
+
+#if ! JUCE_WINDOWS
+// GPT-BETA-07 (core): a collect whose kit file cannot be written says so – `saved` is false, the old kit file is untouched
+TEST (v021api, collect_reports_a_failed_save_and_leaves_the_existing_kit_alone)
+{
+    const auto d = dirFor ("v021_collect");
+    auto smp = sdt::writeWav ("v021_collect_src.wav", { sdt::noiseBurst (2400, 7) }, 48000, 16);
+    Kit k = Kit::makeDefault(); k.name = "Kit";
+    Layer l; l.sample.absPath = smp.getFullPathName(); l.sample.fileHash = fileSha256 (smp); k.pads[0].layers = { l };
+    CollectReport r0; CHECK (collectKit (k, d, r0) && r0.saved);          // first collect: samples copied, kit saved
+    const auto kitFile = r0.kitFile; const auto before = kitFile.loadFileAsString();
+    k.pads[1].layers = { l }; k.pads[1].name = juce::String::repeatedString ("x", 4000);   // a bigger kit file now
+    struct rlimit old {}; getrlimit (RLIMIT_FSIZE, &old);
+    auto oldSig = std::signal (SIGXFSZ, SIG_IGN);
+    struct rlimit small = old; small.rlim_cur = (rlim_t) before.length() + 512; setrlimit (RLIMIT_FSIZE, &small);   // disk "full" for the kit file
+    CollectReport r1; const bool ok = collectKit (k, d, r1);
+    setrlimit (RLIMIT_FSIZE, &old); std::signal (SIGXFSZ, oldSig);
+    sdt::note ("errors", r1.errors.joinIntoString (" | "));
+    CHECK (! ok && ! r1.saved && ! r1.complete());
+    CHECK (kitFile.loadFileAsString() == before);
+}
+#endif
