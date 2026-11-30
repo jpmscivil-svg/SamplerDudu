@@ -85,6 +85,25 @@ jobs:
         if: always()
         with: { name: "linux-${{ matrix.tag }}", path: out/ }
 
+  mutation:
+    name: Mutation testing (core suite; scratch copy, never the branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: juce
+        with: { path: JUCE, key: "juce-linux-${{ env.JUCE_COMMIT }}" }
+      - if: steps.juce.outputs.cache-hit != 'true'
+        run: git clone --depth 1 --branch $JUCE_VERSION https://github.com/juce-framework/JUCE.git JUCE
+      - run: sudo apt-get update -q && sudo apt-get install -yq $LINUX_DEPS
+      - name: Mutants (tools/mutants.json)
+        shell: bash
+        run: mkdir -p out && python3 tools/mutate.py . "$RUNNER_TEMP/mut" --juce "$PWD/JUCE" --report out/mutation-core.md 2>&1 | tee out/mutation-core.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: mutation, path: out }
+
   linux-plugin:
     name: Linux plugin (host harness, pluginval, screenshots)
     runs-on: ubuntu-24.04
@@ -222,7 +241,7 @@ jobs:
   publish:
     name: Publish results (m1-binaries from m1-dev, binaries-<branch> otherwise)
     if: always()
-    needs: [ linux-core, linux-sanitizers, linux-plugin, windows ]
+    needs: [ linux-core, linux-sanitizers, mutation, linux-plugin, windows ]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
@@ -235,6 +254,7 @@ jobs:
             echo "run ${{ github.run_id }} from ${{ github.sha }} (${{ github.ref_name }})"
             echo "linux-core: ${{ needs.linux-core.result }}"
             echo "linux-sanitizers: ${{ needs.linux-sanitizers.result }}"
+            echo "mutation: ${{ needs.mutation.result }}"
             echo "linux-plugin: ${{ needs.linux-plugin.result }}"
             echo "windows: ${{ needs.windows.result }}"
           } > BUILD.txt

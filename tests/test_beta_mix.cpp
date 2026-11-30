@@ -230,3 +230,24 @@ TEST (mix, e_disabled_or_idle_processing_does_no_work)   // WS-E: "disabled proc
     CHECK (f2 == 64 && r2 > 0);                        // the enabled case really works when there is sound
     CHECK (r2idle == 0);                               // silent, settled chains: no work at all
 }
+
+TEST (mix, meters_only_while_listening_and_hq_render_switch_engine_level)   // mutation-testing gaps M09, M11 (engine level)
+{
+    auto run = [] (bool listening, Quality q, bool hqRender, bool offline, float* peak)
+    {
+        sdt::Harness h (48000, 128);
+        auto k = sdt::kitWithPads (1); k.quality = q; k.highQualityRender = hqRender; k.pads[0].tuneSemis = 0.41;
+        h.engine.publish (sdt::snap (k, { { sdt::makeData (sdt::noiseBurst (9000, 5), {}, 44100) } }));
+        h.engine.setListening (listening); h.engine.setOffline (offline);
+        h.noteOn (36, 110); for (int b = 0; b < 40; ++b) h.runBlock();
+        if (peak) *peak = h.engine.takeOutputPeak (0);
+        return h.outL;
+    };
+    float closed = -1, open = -1;
+    run (false, Quality::High, false, false, &closed); run (true, Quality::High, false, false, &open);
+    CHECK (closed == 0.0f && open > 0.01f);
+    const auto high = run (false, Quality::High, false, true, nullptr), draft = run (false, Quality::Draft, false, true, nullptr);
+    CHECK (high != draft);
+    CHECK (run (false, Quality::Draft, true, true, nullptr) == high);    // switch on + offline = High
+    CHECK (run (false, Quality::Draft, true, false, nullptr) == draft);  // switch on + live = Draft
+}

@@ -195,3 +195,27 @@ TEST (kit, reaper_script_fixtures_are_real_plugin_state)   // WS-D: the companio
     const juce::MemoryBlock mb = dec.getMemoryBlock();
     CHECK (mb.toString().contains ("DUDU-ROUTING-V1") || [&] { const char* p = (const char*) mb.getData(); for (size_t i = 0; i + 15 < mb.getSize(); ++i) if (std::memcmp (p + i, "DUDU-ROUTING-V1", 15) == 0) return true; return false; }());
 }
+
+TEST (kit, v2_fields_round_trip_completely)   // mutation testing found no core test guarding the v2 fields (M03, M10)
+{
+    Kit k = Kit::makeDefault();
+    k.buses[2].used = true; k.buses[2].name = "Toms \"room\""; k.buses[2].colour = 0xff123456; k.buses[2].output = 7; k.buses[2].levelDb = -4.5; k.buses[2].pan = 0.25; k.buses[2].mute = true;
+    Slot s; s.type = "comp"; s.enabled = false; s.params.set ("threshDb", -21.0); s.params.set ("futureParam", 3.0);
+    k.buses[2].fx = { s }; k.masterFx = { s };
+    auto& p = k.pads[5];
+    p.bus = 2; p.output = 9; p.filter = { FilterType::HighPass, 333.0, 0.4 }; p.pitchEnv = { -7.0, 3.0, 45.0 }; p.fx = { s, s };
+    p.layerMode = LayerMode::Probability;
+    Layer l; l.sample.absPath = "/x/a.wav"; l.velFadeLo = 5; l.velFadeHi = 9; l.probability = 0.3; p.layers = { l, l };
+    k.macros[4].name = "Room"; k.macros[4].value = 0.62; k.macros[4].targets = { { "bus.2.level", -24.0, 0.0 }, { "pad.5.cutoff", 200.0, 8000.0 } };
+    k.highQualityRender = true; k.quality = Quality::Draft;
+    LoadReport r;
+    const Kit back = kitFromJson (kitToJson (k, {}), r);
+    CHECK (r.ok && r.padErrors.isEmpty());
+    CHECK (kitToJson (back, {}) == kitToJson (k, {}));   // everything, including unknown slot params
+    const auto& bp = back.pads[5];
+    CHECK (bp.bus == 2 && bp.output == 9 && bp.filter.type == FilterType::HighPass && bp.filter.cutoffHz == 333.0 && bp.pitchEnv.decayMs == 45.0);
+    CHECK (bp.layerMode == LayerMode::Probability && bp.layers[1].velFadeHi == 9 && bp.layers[1].probability == 0.3 && bp.fx.size() == 2 && ! bp.fx[0].enabled);
+    CHECK (back.buses[2].used && back.buses[2].name == "Toms \"room\"" && back.buses[2].output == 7 && back.buses[2].mute && back.buses[2].fx.size() == 1);
+    CHECK (back.macros[4].value == 0.62 && back.macros[4].targets.size() == 2 && back.highQualityRender && back.quality == Quality::Draft);
+    CHECK ((double) back.masterFx[0].params["futureParam"] == 3.0);
+}

@@ -1,0 +1,98 @@
+[
+  {
+    "id": "M01",
+    "file": "core/src/Engine.cpp",
+    "find": "if (! sl.enabled) continue;",
+    "replace": "",
+    "filter": "mix",
+    "why": "disabled processing slots must never run"
+  },
+  {
+    "id": "M02",
+    "file": "core/src/Dsp.cpp",
+    "find": "if (absStart != ~0ull) st.ctlLeft = (int) ((kCtl - (int) (absStart % (std::uint64_t) kCtl)) % kCtl);",
+    "replace": "",
+    "filter": "mix",
+    "why": "block-size invariance of processing chains (BETA-E-01)"
+  },
+  {
+    "id": "M03",
+    "file": "core/src/Kit.cpp",
+    "find": "p.bus = juce::jlimit (-1, kMaxBuses - 1, pr.integer (\"bus\", -1));",
+    "replace": "p.bus = -1;",
+    "filter": "kit",
+    "why": "bus routing must survive save/load"
+  },
+  {
+    "id": "M04",
+    "file": "core/src/Presets.cpp",
+    "find": "if (c == \".\" || c == \"..\") return \"path traversal (..)\";",
+    "replace": "",
+    "filter": "presets.z02",
+    "why": "monolith path traversal rejected"
+  },
+  {
+    "id": "M05",
+    "file": "core/src/Presets.cpp",
+    "find": "if (crc != e.crc) return \"CRC mismatch (damaged data)\";",
+    "replace": "",
+    "filter": "presets.monolith",
+    "why": "damaged monolith data is reported"
+  },
+  {
+    "id": "M06",
+    "file": "core/src/Presets.cpp",
+    "find": "t.notes = notes; t.mute = mute; t.solo = solo;",
+    "replace": "t.mute = mute; t.solo = solo;",
+    "filter": "presets",
+    "why": "a pad preset never changes the target's note map"
+  },
+  {
+    "id": "M07",
+    "file": "core/src/Presets.cpp",
+    "find": "for (int i = keep; i < all.size(); ++i) all[i].deleteFile();",
+    "replace": "",
+    "filter": "presets.rolling",
+    "why": "rolling backups are capped"
+  },
+  {
+    "id": "M08",
+    "file": "core/src/Presets.cpp",
+    "find": "if (now - f.getLastModificationTime() < minAge) continue;",
+    "replace": "",
+    "filter": "presets.rolling",
+    "why": "a temp file of a save in progress is never deleted"
+  },
+  {
+    "id": "M09",
+    "file": "core/src/Engine.cpp",
+    "find": "|| (current->highQualityRender && offline.load (std::memory_order_relaxed));",
+    "replace": "|| current->highQualityRender;",
+    "filter": "mix.meters",
+    "why": "High-quality-when-rendering applies offline only (13 \u00a74.6)"
+  },
+  {
+    "id": "M10",
+    "file": "core/src/Kit.cpp",
+    "find": "if (mc.value != 0.0) o->setProperty (\"value\", mc.value);",
+    "replace": "",
+    "filter": "kit",
+    "why": "macro values persist in the kit"
+  },
+  {
+    "id": "M11",
+    "file": "core/src/Engine.cpp",
+    "find": "if (listening.load (std::memory_order_relaxed))\n        for (int o = 0; o < kNumOutputs; ++o)",
+    "replace": "if (true)\n        for (int o = 0; o < kNumOutputs; ++o)",
+    "filter": "mix.meters",
+    "why": "meters only while the editor is open (closed editor = no work)"
+  },
+  {
+    "id": "M12",
+    "file": "core/src/Presets.cpp",
+    "find": "if (! (applyRouting && preset.hasRouting)) { t.output = output; t.bus = bus; t.chokeGroup = choke; }",
+    "replace": "",
+    "filter": "presets",
+    "why": "pad presets keep the target's routing unless asked"
+  }
+]
