@@ -1,0 +1,8 @@
+T-Z01 long fuzz: build-asan (ASan+UBSan, RelWithDebInfo), core code identical to beta-candidate 4101f66 (Presets.cpp unchanged since beta-cp-03), SD_FUZZ_SECONDS=3600, 30 Nov 2026 09:27-10:28
+[ RUN  ] presets.z01_fuzzed_monoliths_never_crash_or_escape
+    fuzzRuns = 2598871
+    structurallyValid = 547506
+    opened = 82669
+[  OK  ] presets.z01_fuzzed_monoliths_never_crash_or_escape (3600740 ms)
+
+1 cases, 0 failed (3600.7 s)
