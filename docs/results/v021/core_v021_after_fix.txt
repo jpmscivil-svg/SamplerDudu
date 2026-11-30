@@ -2,49 +2,53 @@
     combos = 90
     worst_resurrected_dbfs = -600.0
     failures = 0
-[  OK  ] v021.beta01_eq_band_at_zero_gain_never_resurrects_old_audio (131 ms)
+[  OK  ] v021.beta01_eq_band_at_zero_gain_never_resurrects_old_audio (127 ms)
 [ RUN  ] v021.beta01_macro_through_zero_gain_after_a_hit_stays_silent
     output_after_reenable_dbfs = -600.0
-[  OK  ] v021.beta01_macro_through_zero_gain_after_a_hit_stays_silent (38 ms)
+[  OK  ] v021.beta01_macro_through_zero_gain_after_a_hit_stays_silent (32 ms)
 [ RUN  ] v021.beta11_hostile_macro_targets_are_bounded_finite_and_cheap
     peak_with_hostile_ranges = 1.95247745513916
     targets_after_load = 256
-[  OK  ] v021.beta11_hostile_macro_targets_are_bounded_finite_and_cheap (462 ms)
+[  OK  ] v021.beta11_hostile_macro_targets_are_bounded_finite_and_cheap (452 ms)
 [ RUN  ] v021.beta12_dynamic_parameter_changes_are_block_size_invariant
     worst_diff_db_vs_block16 = -600.0
-[  OK  ] v021.beta12_dynamic_parameter_changes_are_block_size_invariant (9 ms)
+[  OK  ] v021.beta12_dynamic_parameter_changes_are_block_size_invariant (12 ms)
 [ RUN  ] v021.beta08_damaged_cache_files_are_detected_and_extracted_again
     cache_reused = true
     reopen_notes = "the extracted copy of this monolith was damaged or changed - extracted again"
-[  OK  ] v021.beta08_damaged_cache_files_are_detected_and_extracted_again (18 ms)
+[  OK  ] v021.beta08_damaged_cache_files_are_detected_and_extracted_again (13 ms)
 [ RUN  ] v021.beta08_same_size_same_time_archive_changes_never_reuse_the_wrong_cache
     damaged_archive_notes = "samples/snare.wav: CRC mismatch (damaged data) - not loaded | pad 1 layer 1: \"samples/snare.wav\" is not in the monolith – missing"
 [  OK  ] v021.beta08_same_size_same_time_archive_changes_never_reuse_the_wrong_cache (11 ms)
 [ RUN  ] v021.beta08_concurrent_opens_share_one_verified_cache
     failed_opens_of_50 = 0
-[  OK  ] v021.beta08_concurrent_opens_share_one_verified_cache (522 ms)
+[  OK  ] v021.beta08_concurrent_opens_share_one_verified_cache (499 ms)
 [ RUN  ] v021.beta09_oversized_central_directory_and_kit_json_are_rejected_before_allocation
     bigdir_problems = "central directory larger than 8 MB"
-    bigdir_ms = 0.037000000011176
+    bigdir_ms = 0.038000000175089
     fat_problems = "\"kit.json\": kit.json larger than 16 MB"
-[  OK  ] v021.beta09_oversized_central_directory_and_kit_json_are_rejected_before_allocation (1367 ms)
+[  OK  ] v021.beta09_oversized_central_directory_and_kit_json_are_rejected_before_allocation (1453 ms)
 [ RUN  ] v021.beta10_simultaneous_renders_to_one_name_never_both_succeed
     iterations_where_both_reported_success = 0
     iterations_where_none_succeeded = 0
-[  OK  ] v021.beta10_simultaneous_renders_to_one_name_never_both_succeed (132 ms)
+[  OK  ] v021.beta10_simultaneous_renders_to_one_name_never_both_succeed (138 ms)
 [ RUN  ] v021.disk_full_during_a_kit_save_never_replaces_the_kit_with_a_truncated_file
     save_reported_ok = false
     error = "could not write Kit.dudukit:  (disk full?)"
     file_bytes_after = 21564
     file_bytes_before = 21564
-[  OK  ] v021.disk_full_during_a_kit_save_never_replaces_the_kit_with_a_truncated_file (202 ms)
+[  OK  ] v021.disk_full_during_a_kit_save_never_replaces_the_kit_with_a_truncated_file (7 ms)
 [ RUN  ] v021api.move_file_no_replace_never_replaces
 [  OK  ] v021api.move_file_no_replace_never_replaces (1 ms)
 [ RUN  ] v021api.monolith_cache_is_capped_least_recently_used_first
     removed = 3
-[  OK  ] v021api.monolith_cache_is_capped_least_recently_used_first (8 ms)
+[  OK  ] v021api.monolith_cache_is_capped_least_recently_used_first (4 ms)
 [ RUN  ] v021api.collect_reports_a_failed_save_and_leaves_the_existing_kit_alone
     errors = "kit file not saved: could not write Kit.dudukit:  (disk full?)"
-[  OK  ] v021api.collect_reports_a_failed_save_and_leaves_the_existing_kit_alone (145 ms)
+[  OK  ] v021api.collect_reports_a_failed_save_and_leaves_the_existing_kit_alone (6 ms)
+[ RUN  ] v021api.large_kit_save_is_fast_and_lf_only
+    ms = 27.169999999925494
+    bytes = 503748
+[  OK  ] v021api.large_kit_save_is_fast_and_lf_only (45 ms)
 
-13 cases, 0 failed (3.0 s)
+14 cases, 0 failed (2.8 s)

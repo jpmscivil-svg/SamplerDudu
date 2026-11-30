@@ -498,6 +498,7 @@ Editor::Editor (Processor& owner) : juce::AudioProcessorEditor (owner), proc (ow
     bStop.setColour (juce::TextButton::buttonColourId, Theme::bad().withAlpha (0.55f));
     bStop.onClick = [this] { proc.stopAllSounds(); };
     bProblems.setColour (juce::TextButton::buttonColourId, Theme::bad().withAlpha (0.75f));
+    bProblems.setColour (juce::TextButton::textColourOffId, Theme::warn());
     bProblems.onClick = [this] { showView (1); routing->showChecksMenu(); };
     bNew.onClick = [this] { proc.newKit(); selectPad (0); };
     bLoad.onClick = [this] { showLoadDialog(); };
@@ -700,7 +701,7 @@ void Editor::resized()
         auto tr = tabArea.reduced (12, 3);
         for (auto* b : { &tabKit, &tabRouting, &tabMixer, &tabPresets }) { b->setBounds (tr.removeFromLeft (76)); tr.removeFromLeft (4); }
         for (auto* b : { &bPaste, &bCopy, &bRedo, &bUndo }) { b->setBounds (tr.removeFromRight (b == &bUndo || b == &bRedo ? 54 : 76)); tr.removeFromRight (4); }
-        tr.removeFromLeft (8); bProblems.setBounds (tr.removeFromLeft (230));
+        tr.removeFromLeft (8); bProblems.setBounds (tr.removeFromLeft (170));
     }
     for (juce::Component* c : { (juce::Component*) routing.get(), (juce::Component*) mixer.get(), (juce::Component*) presets.get() }) if (c != nullptr) c->setBounds (bodyArea);
     auto body = bodyArea.reduced (12, 8);
@@ -821,8 +822,9 @@ void Editor::refreshFromProcessor()
     const auto cks = routing->checks(); juce::StringArray serious;
     for (auto& c : cks) if (RoutingView::isSerious (c)) serious.add (c);
     problemCount = serious.size();
-    bProblems.setButtonText (juce::String::fromUTF8 ("\xe2\x9a\xa0 ") + juce::String (problemCount) + (problemCount == 1 ? " problem: " : " problems: ") + (serious.isEmpty() ? juce::String() : serious[0]));
+    bProblems.setButtonText (juce::String::fromUTF8 ("\xe2\x9a\xa0 ") + juce::String (problemCount) + (problemCount == 1 ? " problem" : " problems") + " - show");
     bProblems.setTooltip (serious.joinIntoString ("\n"));
+    problemFirst = serious.isEmpty() ? juce::String() : serious[0];
     bProblems.setVisible (problemCount > 0);
     grid.repaint(); repaint();
 }

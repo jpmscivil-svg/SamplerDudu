@@ -153,9 +153,9 @@ private:
     juce::TextButton bProblems;                 // v0.2.1: serious checks, shown in every view (GPT review §7)
 public:
     int seriousProblemCount() const { return problemCount; }
-    juce::String problemBadgeText() const { return bProblems.getButtonText(); }
+    juce::String problemBadgeText() const { return bProblems.getButtonText() + " | " + problemFirst; }
 private:
-    int problemCount = 0;
+    int problemCount = 0; juce::String problemFirst;
     juce::Label kitName;
     juce::ComboBox layoutBox, qualityBox;
     juce::Slider master { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };

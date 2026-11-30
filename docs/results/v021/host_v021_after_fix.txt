@@ -1,0 +1,27 @@
+[ RUN  ] host.v021_beta05_render_during_a_sample_replacement_never_uses_the_old_audio
+    render_ok = true
+    error = ""
+    corr_old_A = 0.008312167572301
+    corr_new_B = 0.999999999998822
+[  OK  ] host.v021_beta05_render_during_a_sample_replacement_never_uses_the_old_audio (1048 ms)
+[ RUN  ] host.v021_beta06_pad_preset_and_clipboard_during_a_load_never_verify_changed_audio
+    preset_status = "audio changed since the kit was saved"
+    clipboard_status = "audio changed since the kit was saved"
+[  OK  ] host.v021_beta06_pad_preset_and_clipboard_during_a_load_never_verify_changed_audio (355 ms)
+[ RUN  ] host.v021_beta07_failed_collect_over_an_existing_kit_keeps_everything
+    collect_ok = false
+    error = "kit file not saved: could not write Untitled kit.dudukit:  (disk full?)"
+[  OK  ] host.v021_beta07_failed_collect_over_an_existing_kit_keeps_everything (13 ms)
+[ RUN  ] host.v021_beta13_edit_racing_a_host_restore_never_leaves_a_stale_undo_step
+    kit_after = "B / pad name edited"
+    level_param = -3.0
+    level_kit = -3.0
+    kit_after_undo = "B"
+[  OK  ] host.v021_beta13_edit_racing_a_host_restore_never_leaves_a_stale_undo_step (324 ms)
+[ RUN  ] host.v021_stop_all_sounds_silences_everything_within_the_fade
+[  OK  ] host.v021_stop_all_sounds_silences_everything_within_the_fade (18 ms)
+[ RUN  ] ui.v021_problem_badge_is_visible_in_the_kit_view
+    badge = "⚠ 1 problem: Out 6 (11-12) is OFF in the host: 1 source(s) silent"
+[  OK  ] ui.v021_problem_badge_is_visible_in_the_kit_view (20 ms)
+
+6 cases, 0 failed (1.8 s)
