@@ -453,6 +453,39 @@ function jobs.b_cc()
   close_project()
 end
 
+-- m1_driver (GPT-M0-11 / GPT-M1-13, approved by Joao 30 Nov 2026): live playback on the studio ASIO driver at small
+-- buffers. Counts REAPER audio underruns (GetUnderrunTime changes, polled every defer tick) per scenario, logs the
+-- block size / rate the driver actually granted. Master at -30 dB (the plugin's work is unchanged).
+local function waitXrun(sec)
+  local n, last = 0, R.GetUnderrunTime(); local t = R.time_precise() + sec
+  while R.time_precise() < t do coroutine.yield(); local a = R.GetUnderrunTime(); if a ~= last then n = n + 1; last = a end end
+  return n
+end
+function jobs.m1_driver()
+  env_info(); bench(0)
+  local function quiet() R.SetMediaTrackInfo_Value(R.GetMasterTrack(0), "D_VOL", 10 ^ (-30 / 20)) end
+  new_project(48000); quiet(); R.SetEditCurPos(0, false, false); R.OnPlayButton(); wait(1.0)
+  log("XRUN scenario=driver_only seconds=20 underruns=" .. waitXrun(20)); R.OnStopButton(); wait(0.5); close_project()
+  local scen = {
+    { "kitP", "dense64", function(t) dense(t, 30) end, false },
+    { "kitBeta", "beta_chains", function(t) for k = 0, 239 do note(t, k * 0.125, 0.1, 36 + k % 8, 100) end end, false },
+    { "kitP", "bursts64", function(t) bursts(t, 30) end, false },
+    { "kitP", "dense64_editor_open", function(t) dense(t, 30) end, true },
+  }
+  for _, sc in ipairs(scen) do
+    autoload(sc[1]); new_project(48000); quiet()
+    local tr, fx = add_track_fx(sc[2], TEST, 34); midi_item(tr, 30, sc[3]); wait(1.0)
+    if sc[4] then R.TrackFX_Show(tr, fx, 3) end
+    R.SetEditCurPos(0, false, false); R.OnPlayButton(); wait(1.0)
+    local _, bs = R.GetAudioDeviceInfo("BSIZE", ""); local _, sr = R.GetAudioDeviceInfo("SRATE", "")
+    log("XRUN scenario=" .. sc[2] .. " seconds=25 bsize=" .. bs .. " srate=" .. sr .. " underruns=" .. waitXrun(25))
+    R.OnStopButton(); wait(0.5)
+    if sc[4] then R.TrackFX_Show(tr, fx, 2) end
+    close_project()
+  end
+  autoload("kitA")
+end
+
 function jobs.none() log("no job") end
 
 local function finish()
