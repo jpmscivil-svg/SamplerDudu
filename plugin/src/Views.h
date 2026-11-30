@@ -30,6 +30,8 @@ public:
     int addBus();                         // first unused bus, or -1
     void removeBus (int bus);             // its pads go straight to the bus's output
     juce::StringArray warnings() const;   // disabled-output and other routing problems shown in the view
+    void showChecksMenu();                // the Checks list (also opened from the editor's problem badge)
+    static bool isSerious (const juce::String& check);   // silent audio or sample integrity (not shared-output / empty-bus notes)
     juce::StringArray checks() const;     // checks panel: warnings() + kit checks (muted/empty buses, unmapped pads,
                                           // missing/changed samples, SRC>4). Read-only list; nothing is changed.
     static juce::String outputName (int o);

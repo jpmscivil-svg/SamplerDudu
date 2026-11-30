@@ -36,7 +36,16 @@ RoutingView::RoutingView (Editor& e) : ed (e)
     bAddBus.onClick = [this] { addBus(); };
     bSelAll.onClick = [this] { selection.clear(); for (int p : pads) selection.insert (p); repaint(); };
     bSelNone.onClick = [this] { selection.clear(); repaint(); };
-    bChecks.onClick = [this]
+    bChecks.onClick = [this] { showChecksMenu(); };
+    addAndMakeVisible (status);
+    status.setColour (juce::Label::textColourId, Theme::dim());
+    status.setFont (juce::Font (juce::FontOptions (11.0f)));
+}
+
+bool RoutingView::isSerious (const juce::String& c) { return ! (c.contains ("is shared by") || c.contains ("has no pads")); }
+
+void RoutingView::showChecksMenu()
+{
     {
         const auto c = checks();
         juce::PopupMenu m;
@@ -45,10 +54,7 @@ RoutingView::RoutingView (Editor& e) : ed (e)
         m.addSeparator();
         m.addItem ("DAW routing: unknown - verify in REAPER with the companion script", false, false, nullptr);
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&bChecks));
-    };
-    addAndMakeVisible (status);
-    status.setColour (juce::Label::textColourId, Theme::dim());
-    status.setFont (juce::Font (juce::FontOptions (11.0f)));
+    }
 }
 
 juce::String RoutingView::outputName (int o) { return o == 0 ? juce::String ("Main 1-2") : "Out " + juce::String (o + 1) + " (" + juce::String (2 * o + 1) + "-" + juce::String (2 * o + 2) + ")"; }

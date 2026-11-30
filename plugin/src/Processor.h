@@ -21,6 +21,7 @@ struct LayerState { sd::SampleStatus status = sd::SampleStatus::Missing; juce::S
                     bool identityPending = false;   // v0.1.2: plays, but its audio identity was never recorded (GPT-V011-02)
                   };
 #define SD_PROCESSOR_V012 1   // lets the v0.1.2 regression tests compile against v0.1.1 too
+#define SD_PROCESSOR_V021 1   // v0.2.1 API (stopAllSounds, problem badge, settle refusal in render)
 
 class Processor : public juce::AudioProcessor, public juce::ChangeBroadcaster, private juce::Timer, private juce::AsyncUpdater
 {
@@ -60,7 +61,10 @@ public:
     std::vector<std::vector<LayerState>> getLayerStates() const;
     std::shared_ptr<const sd::SampleData> getLayerData (int pad, int layer) const;   // for the waveform view
     // WS-F: one hit of the pad (with its own chain, without bus/master processing) into a NEW file; any thread
-    sd::RenderPadResult renderPadToNewFile (int pad, const juce::File& target, int velocity) const;
+    // GPT-BETA-05: renders the committed revision only (settles running loads first; refuses while one is still running
+    // or when a layer's audio does not match its reference)
+    sd::RenderPadResult renderPadToNewFile (int pad, const juce::File& target, int velocity);
+    void stopAllSounds() { eng.stopAllSounds(); }     // v0.2.1: panic (fades every voice in 5 ms)
     sd::LoadReport getLastReport() const;
     juce::File getKitFile() const { return kitFile; }
     juce::String getInstanceId() const { return instanceId; }
@@ -109,6 +113,8 @@ public:
     static std::atomic<int> settleMsForTests;      // host tests: overrides kStateSettleMs when > 0
     static std::function<void()> duringEditForTests;    // host tests: runs inside an edit, while it is applied
     static std::function<void()> duringSetStateForTests; // host tests: runs inside setStateInformation, mid-way
+    static std::function<void()> duringEditTransactionForTests;   // host tests: between an edit's kit change and its parameters/undo
+    static constexpr juce::int64 kMonolithCacheBytes = (juce::int64) 2 << 30;   // 2 GB, least recently used removed first
     static std::atomic<int> loadDelayMsForTests;   // host tests: slows every load (0 = off)
     static std::function<void()> afterSnapshotBuildForTests;   // host tests: runs between building and publishing
     bool isOutputEnabled (int output) const;       // output bus o (0 = main) is enabled in the host

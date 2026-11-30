@@ -492,7 +492,13 @@ Editor::Editor (Processor& owner) : juce::AudioProcessorEditor (owner), proc (ow
     root->setBounds (0, 0, kW, kH);
     auto add = [rootPtr] (juce::Component& c) { rootPtr->addAndMakeVisible (c); };
 
-    for (auto* b : { &bNew, &bLoad, &bSave, &bSaveAs, &bFind }) add (*b);
+    for (auto* b : { &bNew, &bLoad, &bSave, &bSaveAs, &bFind, &bStop }) add (*b);
+    add (bProblems); bProblems.setVisible (false);
+    bStop.setTooltip ("Stop all sounds now (5 ms fade). REAPER does not pass MIDI panic (CC 120/123) to VST3 instruments.");
+    bStop.setColour (juce::TextButton::buttonColourId, Theme::bad().withAlpha (0.55f));
+    bStop.onClick = [this] { proc.stopAllSounds(); };
+    bProblems.setColour (juce::TextButton::buttonColourId, Theme::bad().withAlpha (0.75f));
+    bProblems.onClick = [this] { showView (1); routing->showChecksMenu(); };
     bNew.onClick = [this] { proc.newKit(); selectPad (0); };
     bLoad.onClick = [this] { showLoadDialog(); };
     bSave.onClick = [this] { showSaveDialog (false); };
@@ -694,6 +700,7 @@ void Editor::resized()
         auto tr = tabArea.reduced (12, 3);
         for (auto* b : { &tabKit, &tabRouting, &tabMixer, &tabPresets }) { b->setBounds (tr.removeFromLeft (76)); tr.removeFromLeft (4); }
         for (auto* b : { &bPaste, &bCopy, &bRedo, &bUndo }) { b->setBounds (tr.removeFromRight (b == &bUndo || b == &bRedo ? 54 : 76)); tr.removeFromRight (4); }
+        tr.removeFromLeft (8); bProblems.setBounds (tr.removeFromLeft (230));
     }
     for (juce::Component* c : { (juce::Component*) routing.get(), (juce::Component*) mixer.get(), (juce::Component*) presets.get() }) if (c != nullptr) c->setBounds (bodyArea);
     auto body = bodyArea.reduced (12, 8);
@@ -709,7 +716,8 @@ void Editor::resized()
     master.setBounds (t.removeFromRight (110)); t.removeFromRight (52);
     qualityBox.setBounds (t.removeFromRight (124)); t.removeFromRight (6);
     layoutBox.setBounds (t.removeFromRight (86)); t.removeFromRight (6);
-    bFind.setBounds (t.removeFromRight (96)); t.removeFromRight (10);
+    bFind.setBounds (t.removeFromRight (96)); t.removeFromRight (6);
+    bStop.setBounds (t.removeFromRight (70)); t.removeFromRight (10);
     kitName.setBounds (t);
     layoutPadPanel (panelArea.reduced (12, 10));
     // strip
@@ -807,7 +815,15 @@ void Editor::refreshFromProcessor()
     if (m.isEmpty() && rep.padErrors.size() > 0) m << rep.padErrors[0];
     message.setText (m.trim(), juce::dontSendNotification);
     bUndo.setEnabled (proc.canUndo()); bRedo.setEnabled (proc.canRedo());
-    if (view == 1) routing->refresh(); else if (view == 2) mixer->refresh(); else if (view == 3) presets->refresh();
+    routing->refresh();   // always: its checks feed the problem badge shown in every view
+    if (view == 2) mixer->refresh(); else if (view == 3) presets->refresh();
+    // v0.2.1: serious routing / sample problems are visible in every view, not only in Routing › Checks
+    const auto cks = routing->checks(); juce::StringArray serious;
+    for (auto& c : cks) if (RoutingView::isSerious (c)) serious.add (c);
+    problemCount = serious.size();
+    bProblems.setButtonText (juce::String::fromUTF8 ("\xe2\x9a\xa0 ") + juce::String (problemCount) + (problemCount == 1 ? " problem: " : " problems: ") + (serious.isEmpty() ? juce::String() : serious[0]));
+    bProblems.setTooltip (serious.joinIntoString ("\n"));
+    bProblems.setVisible (problemCount > 0);
     grid.repaint(); repaint();
 }
 

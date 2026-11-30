@@ -1116,3 +1116,195 @@ TEST (host, beta_r_high_quality_when_rendering_is_opt_in)   // 13 §4.6 switch (
     CHECK (switched == high);                               // switch on, rendering: High
     Kit def; CHECK (! def.highQualityRender);               // off by default
 }
+
+// ================================================================================================ v0.2.1 (GPT beta review)
+// Each test below was first run against the untouched beta candidate (docs/results/v021/baseline_vs_fix_host.txt).
+#if ! JUCE_WINDOWS
+ #include <sys/resource.h>
+ #include <csignal>
+#endif
+namespace
+{
+double correlation (const std::vector<float>& a, const float* b, size_t n)
+{
+    n = std::min (n, a.size()); double ab = 0, aa = 0, bb = 0;
+    for (size_t i = 0; i < n; ++i) { ab += (double) a[i] * b[i]; aa += (double) a[i] * a[i]; bb += (double) b[i] * b[i]; }
+    return aa > 0 && bb > 0 ? ab / std::sqrt (aa * bb) : 0.0;
+}
+std::vector<float> renderedLeft (const juce::File& f)
+{
+    auto d = sd::decodeSample (f); std::vector<float> v;
+    if (d.data != nullptr) v.assign (d.data->data (0), d.data->data (0) + d.data->frames);
+    return v;
+}
+} // namespace
+
+// GPT-BETA-05: a pad rendered straight after its sample was replaced never uses the previous sample's audio
+TEST (host, v021_beta05_render_during_a_sample_replacement_never_uses_the_old_audio)
+{
+    auto a = sdt::writeWav ("v021_r_a.wav", { sdt::noiseBurst (24000, 501, 0.5f, 0.2) }, 48000, 24);
+    auto b = sdt::writeWav ("v021_r_b.wav", { sdt::noiseBurst (24000, 777, 0.5f, 0.2) }, 48000, 24);
+    const auto da = sd::decodeSample (a), db = sd::decodeSample (b);
+    auto p = makeProc (48000, 512);
+    p->assignFiles ({ a.getFullPathName() }, 0, false); CHECK (p->waitForLoads (10000));
+    const auto dir = sdt::tempDir().getChildFile ("v021_render"); dir.deleteRecursively(); dir.createDirectory();
+    sdp::Processor::loadDelayMsForTests = 400;
+    p->assignFiles ({ b.getFullPathName() }, 0, false);              // replace A by B: B is still loading
+    const auto out = dir.getChildFile ("now.wav");
+    const auto r = p->renderPadToNewFile (0, out, 100);
+    sdp::Processor::loadDelayMsForTests = 0;
+    CHECK (p->waitForLoads (10000));
+    double cA = 0, cB = 0;
+    if (r.ok) { const auto v = renderedLeft (out); cA = correlation (v, da.data->data (0), 20000); cB = correlation (v, db.data->data (0), 20000); }
+    sdt::note ("render_ok", r.ok); sdt::note ("error", r.error); sdt::note ("corr_old_A", cA); sdt::note ("corr_new_B", cB);
+    CHECK (! (r.ok && cA > 0.5));                                      // never the old audio under the new reference
+    CHECK (! r.ok || cB > 0.9);
+    // the short-timeout path: a load that is still running is refused, nothing written
+   #ifdef SD_PROCESSOR_V021
+    sdp::Processor::settleMsForTests = 50; sdp::Processor::loadDelayMsForTests = 600;
+    p->assignFiles ({ a.getFullPathName() }, 0, false);
+    const auto out2 = dir.getChildFile ("refused.wav");
+    const auto r2 = p->renderPadToNewFile (0, out2, 100);
+    sdp::Processor::loadDelayMsForTests = 0; sdp::Processor::settleMsForTests = 0;
+    CHECK (p->waitForLoads (10000));
+    CHECK (! r2.ok && r2.error.contains ("still loading") && ! out2.exists());
+   #endif
+}
+
+// GPT-BETA-06: pad presets and the clipboard follow the kit-save identity policy (GPT-V011-01/02)
+TEST (host, v021_beta06_pad_preset_and_clipboard_during_a_load_never_verify_changed_audio)
+{
+    auto a = writeNoise ("v021_pp.wav", 41, 4);
+    const auto preset = sdt::tempDir().getChildFile ("v021_pp.dudupad");
+    juce::String clip;
+    {
+        auto p = makeProc();
+        sdp::Processor::loadDelayMsForTests = 300;
+        p->assignFiles ({ a.getFullPathName() }, 0, false);
+        juce::String e; CHECK (p->savePadPreset (0, preset, false, e));   // straight after the drop
+        clip = p->copyPadText (0);
+        sdp::Processor::loadDelayMsForTests = 0;
+        CHECK (p->waitForLoads (20000));
+    }
+    overwriteWithOtherAudio (a, 123);                                     // the source file is replaced later
+    auto check = [&] (const char* what, const std::function<bool (sdp::Processor&)>& apply)
+    {
+        auto p2 = makeProc();
+        CHECK (apply (*p2));
+        CHECK (p2->waitForLoads (20000));
+        const auto s = p2->getLayerStates()[0][0];
+        sdt::note (juce::String (what) + "_status", sd::statusText (s.status) + (layerPending (s) ? " (pending)" : ""));
+        CHECK (s.status != SampleStatus::Ok || layerPending (s));          // changed audio is never silently verified
+    };
+    check ("preset", [&] (sdp::Processor& q) { juce::String e; return q.loadPadPreset (0, preset, false, e); });
+    check ("clipboard", [&] (sdp::Processor& q) { juce::String e; return q.pastePadText (0, clip, false, e); });
+}
+
+#if ! JUCE_WINDOWS
+// GPT-BETA-07 (+ CLAUDE-V021-02): a collect that cannot write its kit file fails, and the active kit and the existing
+// kit file stay as they were
+TEST (host, v021_beta07_failed_collect_over_an_existing_kit_keeps_everything)
+{
+    auto smp = sdt::writeWav ("v021_col.wav", { sdt::noiseBurst (4800, 61) }, 48000, 16);
+    auto p = makeProc();
+    p->assignFiles ({ smp.getFullPathName(), smp.getFullPathName() }, 0, false); CHECK (p->waitForLoads (10000));
+    const auto folder = sdt::tempDir().getChildFile ("v021_collect_host"); folder.deleteRecursively();
+    CollectReport r0; juce::String e0;
+    CHECK (p->collectKit (folder, r0, e0));
+    const auto kitFile = r0.kitFile; const auto before = kitFile.loadFileAsString();
+    p->editKit ([] (Kit& k) { k.pads[1].name = juce::String::repeatedString ("long name ", 600); });   // a bigger kit file
+    CHECK (p->waitForLoads (10000));
+    struct rlimit old {}; getrlimit (RLIMIT_FSIZE, &old);
+    auto oldSig = std::signal (SIGXFSZ, SIG_IGN);
+    struct rlimit small = old; small.rlim_cur = (rlim_t) before.length() + 512; setrlimit (RLIMIT_FSIZE, &small);
+    CollectReport r1; juce::String e1;
+    const bool ok = p->collectKit (folder, r1, e1);
+    setrlimit (RLIMIT_FSIZE, &old); std::signal (SIGXFSZ, oldSig);
+    CHECK (p->waitForLoads (10000));
+    sdt::note ("collect_ok", ok); sdt::note ("error", e1);
+    CHECK (! ok);
+    CHECK (kitFile.loadFileAsString() == before);                                         // the old kit file is intact
+    CHECK (p->getKit().pads[1].name.startsWith ("long name") && p->getKit().pads[0].layers.size() == 1);   // active kit unchanged
+}
+#endif
+
+// GPT-BETA-13: an edit racing a host state restore never leaves an undo step that brings the pre-restore kit back,
+// and the mirrored parameters always match the kit
+TEST (host, v021_beta13_edit_racing_a_host_restore_never_leaves_a_stale_undo_step)
+{
+    auto smp = sdt::writeWav ("v021_race.wav", { sdt::noiseBurst (4800, 62) }, 48000, 16);
+    juce::MemoryBlock stB;
+    {
+        auto q = makeProc(); q->assignFiles ({ smp.getFullPathName() }, 0, false); CHECK (q->waitForLoads (10000));
+        q->editKit ([] (Kit& k) { k.name = "B"; k.pads[0].levelDb = -12; });
+        q->getStateInformation (stB);
+    }
+    auto p = makeProc(); p->assignFiles ({ smp.getFullPathName() }, 0, false); CHECK (p->waitForLoads (10000));
+    p->editKit ([] (Kit& k) { k.name = "A"; });
+    std::atomic<int> paused { 0 }, release { 0 };
+    sdp::Processor::duringSetStateForTests = [&]
+    {
+        paused = 1;
+        const auto end = juce::Time::getMillisecondCounter() + 1500;
+        while (release.load() == 0 && juce::Time::getMillisecondCounter() < end) juce::Thread::sleep (1);
+    };
+    std::thread restore ([&] { p->setStateInformation (stB.getData(), (int) stB.getSize()); });
+    while (paused.load() == 0) juce::Thread::sleep (1);
+    std::thread edit ([&] { p->editKit ([] (Kit& k) { k.pads[0].levelDb = -3; k.pads[0].name = "edited"; }); });
+    juce::Thread::sleep (300);                                          // the edit runs (or waits) while the restore is paused
+    release = 1;
+    restore.join(); edit.join();
+    sdp::Processor::duringSetStateForTests = nullptr;
+    CHECK (p->waitForLoads (10000));
+    const auto k = p->getKit();
+    sdt::note ("kit_after", k.name + " / pad name " + k.pads[0].name);
+    CHECK (k.name == "B");                                               // the restore is never lost
+    const float lvl = p->params().getRawParameterValue (sdp::padParamId (0, "level"))->load();
+    sdt::note ("level_param", lvl); sdt::note ("level_kit", k.pads[0].levelDb);
+    if (p->canUndo())
+    {
+        CHECK (p->undo()); CHECK (p->waitForLoads (10000));
+        sdt::note ("kit_after_undo", p->getKit().name);
+        CHECK (p->getKit().name == "B");                                 // never back to the pre-restore kit "A"
+    }
+    Kit pk = p->getKit();
+    CHECK (std::abs (p->params().getRawParameterValue (sdp::padParamId (0, "level"))->load() - (float) pk.pads[0].levelDb) < 0.01f);
+}
+
+#ifdef SD_PROCESSOR_V021
+// R3-01 decision: "Stop all sounds" fades every voice out within the 5 ms fade, one-shots included
+TEST (host, v021_stop_all_sounds_silences_everything_within_the_fade)
+{
+    auto smp = sdt::writeWav ("v021_stop.wav", { sdt::sine (96000, 200, 48000, 0.5f) }, 48000, 24);
+    auto p = makeProc (48000, 256);
+    p->assignFiles ({ smp.getFullPathName(), smp.getFullPathName() }, 0, false); CHECK (p->waitForLoads (10000));
+    juce::AudioBuffer<float> buf (p->getTotalNumOutputChannels(), 256);
+    juce::MidiBuffer midi; midi.addEvent (juce::MidiMessage::noteOn (1, 36, (juce::uint8) 100), 0); midi.addEvent (juce::MidiMessage::noteOn (1, 37, (juce::uint8) 100), 0);
+    p->processBlock (buf, midi); midi.clear();
+    for (int i = 0; i < 4; ++i) p->processBlock (buf, midi);
+    CHECK (buf.getMagnitude (0, 0, 256) > 0.3f);                         // two long one-shots ringing
+    p->stopAllSounds();
+    p->processBlock (buf, midi);                                         // the 5 ms fade (240 samples) happens here
+    CHECK (buf.getMagnitude (0, 240, 16) < 1e-6f);
+    p->processBlock (buf, midi);
+    CHECK (buf.getMagnitude (0, 0, 256) == 0.0f);
+}
+
+// GPT review §7: serious problems are shown in every view, not only inside Routing › Checks
+TEST (ui, v021_problem_badge_is_visible_in_the_kit_view)
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto smp = sdt::writeWav ("v021_badge.wav", { sdt::noiseBurst (4800, 63) }, 48000, 16);
+    auto p = makeProc();
+    p->assignFiles ({ smp.getFullPathName() }, 0, false); CHECK (p->waitForLoads (10000));
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
+    auto* e = dynamic_cast<sdp::Editor*> (ed.get());
+    e->showView (0); e->refreshForShots();
+    CHECK (e->seriousProblemCount() == 0);
+    p->editKit ([] (Kit& k) { k.pads[0].output = 5; }); CHECK (p->waitForLoads (5000));
+    auto lay = p->getBusesLayout(); lay.outputBuses.getReference (5) = juce::AudioChannelSet::disabled(); CHECK (p->setBusesLayout (lay));
+    e->refreshForShots();
+    sdt::note ("badge", e->problemBadgeText());
+    CHECK (e->seriousProblemCount() == 1 && e->problemBadgeText().contains ("OFF"));
+}
+#endif

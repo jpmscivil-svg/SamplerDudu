@@ -149,6 +149,13 @@ private:
     LnF lnf;
     // top bar
     juce::TextButton bNew { "New" }, bLoad { "Load" }, bSave { "Save" }, bSaveAs { "Save As" }, bFind { "Find missing" };
+    juce::TextButton bStop { "Stop all" };      // v0.2.1: panic (R3-01 decision)
+    juce::TextButton bProblems;                 // v0.2.1: serious checks, shown in every view (GPT review §7)
+public:
+    int seriousProblemCount() const { return problemCount; }
+    juce::String problemBadgeText() const { return bProblems.getButtonText(); }
+private:
+    int problemCount = 0;
     juce::Label kitName;
     juce::ComboBox layoutBox, qualityBox;
     juce::Slider master { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };

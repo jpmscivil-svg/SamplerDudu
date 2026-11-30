@@ -10,6 +10,7 @@ std::function<void()> Processor::afterSnapshotBuildForTests;
 std::atomic<int> Processor::settleMsForTests { 0 };
 std::function<void()> Processor::duringEditForTests;
 std::function<void()> Processor::duringSetStateForTests;
+std::function<void()> Processor::duringEditTransactionForTests;
 void Processor::markUnverified (sd::Kit& k)
 {   // GPT-V011-02: a reference saved without its audio identity must never get one silently later
     for (auto& p : k.pads) if (p.used) for (auto& l : p.layers) if (l.sample.pcmDigest.isEmpty()) l.sample.identityPending = true;
@@ -483,10 +484,22 @@ std::shared_ptr<const SampleData> Processor::getLayerData (int pad, int layer) c
     if (pad < 0 || pad >= (int) data.size() || layer < 0 || layer >= (int) data[(size_t) pad].size()) return {};
     return data[(size_t) pad][(size_t) layer];
 }
-sd::RenderPadResult Processor::renderPadToNewFile (int pad, const juce::File& target, int velocity) const
+sd::RenderPadResult Processor::renderPadToNewFile (int pad, const juce::File& target, int velocity)
 {
-    Kit k; std::vector<std::vector<std::shared_ptr<const SampleData>>> d;
-    { const juce::ScopedLock sl (lock); k = kit; d = data; }
+    // GPT-BETA-05: kit and audio must be one committed revision – never a new kit with the previous sample's audio
+    const juce::ScopedLock stl (stateLock);
+    const bool settled = settleLoads (settleTimeoutMs());
+    Kit k; std::vector<std::vector<std::shared_ptr<const SampleData>>> d; bool coherent;
+    { const juce::ScopedLock sl (lock); coherent = settled && liveRevision == generation; k = liveKit; d = data; }
+    sd::RenderPadResult refused;
+    if (! coherent) { refused.error = "a sample is still loading - render again when it has loaded (nothing was written)"; return refused; }
+    if (pad >= 0 && pad < kMaxPads && (size_t) pad < d.size())
+        for (size_t li = 0; li < k.pads[(size_t) pad].layers.size() && li < d[(size_t) pad].size(); ++li)
+        {
+            const auto& ref = k.pads[(size_t) pad].layers[li].sample; const auto& sd = d[(size_t) pad][li];
+            if (sd != nullptr && ref.pcmDigest.isNotEmpty() && sd->pcmDigest != ref.pcmDigest.toStdString())
+            { refused.error = "layer " + juce::String ((int) li + 1) + ": the loaded audio does not match its sample reference (nothing was written)"; return refused; }
+        }
     paramsToKit (k);                                   // level/pan/tune/cutoff/macros as the host parameters hold them
     sd::RenderPadOptions o; o.velocity = velocity;
     const double sr = getSampleRate(); if (sr >= 8000) o.sampleRate = sr;
@@ -500,8 +513,12 @@ void Processor::editKit (const std::function<void (Kit&)>& change)
     // (level, pan, tune, mute, solo, cutoff, macros, master) are first taken from the parameters, so the edit sees what
     // plays; whatever the edit changes there is then pushed to those parameters – otherwise the next save's paramsToKit
     // silently reverted it. Fields the edit did not touch are left alone (concurrent automation is not overwritten).
+    // GPT-BETA-13: the whole transaction (kit, mirrored parameters, undo entry) is one step for host restores and saves:
+    // stateLock is held throughout (never taken on the audio thread)
+    const juce::ScopedLock stl (stateLock);
     Kit before, after;
     startEdit ([&] (Kit& k) { paramsToKit (k); before = k; change (k); after = k; });
+    if (duringEditTransactionForTests) duringEditTransactionForTests();
     kitToParamsChanged (before, after);
     if (kitToJson (before, {}) != kitToJson (after, {}))
     {
@@ -523,6 +540,7 @@ bool Processor::canRedo() const { const juce::ScopedLock ul (undoLock); return !
 
 bool Processor::undo()
 {
+    const juce::ScopedLock stl (stateLock);   // GPT-BETA-13
     Kit cur = getKit(); paramsToKit (cur);
     Kit target;
     { const juce::ScopedLock ul (undoLock); if (undoStack.empty()) return false; target = std::move (undoStack.back()); undoStack.pop_back(); redoStack.push_back (std::move (cur)); }
@@ -532,6 +550,7 @@ bool Processor::undo()
 
 bool Processor::redo()
 {
+    const juce::ScopedLock stl (stateLock);   // GPT-BETA-13
     Kit cur = getKit(); paramsToKit (cur);
     Kit target;
     { const juce::ScopedLock ul (undoLock); if (redoStack.empty()) return false; target = std::move (redoStack.back()); redoStack.pop_back(); undoStack.push_back (std::move (cur)); }
@@ -550,6 +569,7 @@ bool Processor::openMonolithKit (const juce::File& f, Kit& k, LoadReport& rep)
 {
     juce::File cache;
     if (! openMonolith (f, userDataDir().getChildFile ("Monolith cache"), k, rep, {}, &cache)) return false;
+    pruneMonolithCache (userDataDir().getChildFile ("Monolith cache"), kMonolithCacheBytes, cache);   // GPT decision: size cap
     const juce::ScopedLock sl (lock);
     monolithCache = cache;
     return true;
@@ -559,7 +579,11 @@ bool Processor::openMonolithKit (const juce::File& f, Kit& k, LoadReport& rep)
 bool Processor::savePadPreset (int pad, const juce::File& f, bool withRouting, juce::String& error)
 {
     if (pad < 0 || pad >= kMaxPads) { error = "no such pad"; return false; }
-    Kit k = getKit(); paramsToKit (k);
+    // GPT-BETA-06: the same identity policy as kit saves (GPT-V011-01/02): settle loads; a reference still without its
+    // audio identity is written as "identity": "pending" and never becomes verified silently
+    const juce::ScopedLock stl (stateLock);
+    settleLoads (settleTimeoutMs());
+    Kit k = getKit(); paramsToKit (k); markUnverified (k);
     if (! k.pads[(size_t) pad].used) { error = "the pad is empty"; return false; }
     return sd::savePadPreset (k.pads[(size_t) pad], f, withRouting, error);
 }
@@ -577,7 +601,9 @@ bool Processor::loadPadPreset (int pad, const juce::File& f, bool withRouting, j
 juce::String Processor::copyPadText (int pad)
 {
     if (pad < 0 || pad >= kMaxPads) return {};
-    Kit k = getKit(); paramsToKit (k);
+    const juce::ScopedLock stl (stateLock);   // GPT-BETA-06 (clipboard: same policy as pad presets)
+    settleLoads (settleTimeoutMs());
+    Kit k = getKit(); paramsToKit (k); markUnverified (k);
     return k.pads[(size_t) pad].used ? padToClipboardText (k.pads[(size_t) pad]) : juce::String();
 }
 
@@ -647,7 +673,8 @@ bool Processor::collectKit (const juce::File& folder, CollectReport& report, juc
     Kit k = getKit(); paramsToKit (k);
     Kit out;
     const bool ok = sd::collectKit (k, folder, report, &out);
-    if (! report.kitFile.existsAsFile()) { error = report.errors.joinIntoString ("\n"); return false; }
+    // GPT-BETA-07: switch to the collected kit only if THIS collect wrote it (an older kit file there proves nothing)
+    if (! report.saved) { error = report.errors.joinIntoString ("\n"); return false; }
     { const juce::ScopedLock sl (lock); kitFile = report.kitFile; readOnly = false; monolithCache = juce::File(); }
     startLoad (std::move (out), false, false);
     if (! ok) error = report.errors.joinIntoString ("\n");
