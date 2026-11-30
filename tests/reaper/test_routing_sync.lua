@@ -61,7 +61,8 @@ function Mock.new()
   api.Undo_EndBlock2 = function() P.undoDepth = P.undoDepth - 1; P.undoBlocks = P.undoBlocks + 1 end
   api.PreventUIRefresh = function() end
   api.TrackList_AdjustWindows = function() end
-  api.SetProjExtState = function(_, sec, k, v) assert(P.undoDepth > 0); P.ext[sec .. "/" .. k] = v; return 1 end
+  api.GetProjExtState = function(_, sec, k) local v = P.ext[sec .. "/" .. k]; return v and #v or 0, v or "" end
+  api.SetProjExtState = function(_, sec, k, v) assert(P.undoDepth > 0); if P.refuse["SetProjExtState:*"] then return 0 end; P.ext[sec .. "/" .. k] = v; return 1 end
   api.ShowConsoleMsg = function() end
   api.ShowMessageBox = function(msg, title, kind) P.lastBox = msg; return P.answer or 6 end
   P.api = api
@@ -380,12 +381,12 @@ local function consistent(P, inst, allowEmptyLeftover)
   return true
 end
 
-test("RS16 GPT-V021-01: every modifying REAPER call refused in turn - never verified, folders balanced, nothing half-made", function()
+test("RS16 GPT-V021-01: every modifying REAPER call (13) refused in turn - never verified, folders balanced, nothing half-made", function()
   local cases = {
     "SetMediaTrackInfo_Value:I_NCHAN", "SetMediaTrackInfo_Value:C_MAINSEND_NCH", "SetMediaTrackInfo_Value:I_FOLDERDEPTH",
     "SetMediaTrackInfo_Value:I_CUSTOMCOLOR", "GetSetMediaTrackInfo_String:P_NAME", "GetSetMediaTrackInfo_String:P_EXT",
     "InsertTrackAtIndex:*", "CreateTrackSend:*", "SetTrackSendInfo_Value:I_SRCCHAN", "SetTrackSendInfo_Value:I_DSTCHAN",
-    "SetTrackSendInfo_Value:I_SENDMODE", "SetTrackSendInfo_Value:I_MIDIFLAGS" }
+    "SetTrackSendInfo_Value:I_SENDMODE", "SetTrackSendInfo_Value:I_MIDIFLAGS", "SetProjExtState:*" }
   local undoAlso = { {}, { "DeleteTrack:*" }, { "RemoveTrackSend:*" }, { "DeleteTrack:*", "RemoveTrackSend:*" } }
   local runs = 0
   for _, c in ipairs(cases) do
@@ -412,7 +413,7 @@ test("RS16 GPT-V021-01: every modifying REAPER call refused in turn - never veri
       if r2.verified then check(consistent(P, inst, undoRefused and reported), where .. ": verified but inconsistent") end
     end
   end
-  check(runs == 48, "runs " .. runs)
+  check(runs == 52, "runs " .. runs)
 end)
 
 test("RS17 GPT-V021-02: user-changed sends (muted, MIDI on, mode, duplicate) are kept and never verified", function()

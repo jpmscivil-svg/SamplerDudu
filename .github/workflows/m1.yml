@@ -74,6 +74,7 @@ jobs:
           - { san: "thread", tag: tsan, filter: "lifetime" }
           - { san: "thread", tag: tsan-v011, filter: "v011" }
           - { san: "thread", tag: tsan-soak, filter: "soak" }
+          - { san: "thread", tag: tsan-v022, filter: "v022" }   # v0.2.2: concurrent collect / kit saves (GPT-V021-05/06)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -93,6 +94,32 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "linux-${{ matrix.tag }}", path: out/ }
+
+  linux-host-tsan:
+    # v0.2.2 (GPT-V021-06): the state-transaction tests run on the real processor under ThreadSanitizer
+    name: Linux host harness (thread sanitizer, state transactions)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: juce
+        with: { path: JUCE, key: "juce-linux-${{ env.JUCE_COMMIT }}" }
+      - if: steps.juce.outputs.cache-hit != 'true'
+        run: git clone --depth 1 --branch $JUCE_VERSION https://github.com/juce-framework/JUCE.git JUCE
+      - run: sudo apt-get update -q && sudo apt-get install -yq $LINUX_DEPS
+      - run: cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSD_BUILD_PLUGIN=ON "-DSD_SANITIZE=thread" && cmake --build build --target SamplerDuduHostTests
+      - name: Run (v0.2.2 transactions + the earlier v0.1.2 / v0.2.1 transaction tests)
+        shell: bash
+        env: { TSAN_OPTIONS: "halt_on_error=1" }
+        run: |
+          mkdir -p out; rc=0
+          for f in v022 v012_v011 v021_beta13 v011_m1; do
+            (cd build && ./plugin/SamplerDuduHostTests --filter $f --results ../out/linux-host-tsan-$f.jsonl) 2>&1 | tee -a out/linux-host-tsan.txt; r=${PIPESTATUS[0]}; [ $r -ne 0 ] && rc=$r
+          done
+          exit $rc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: linux-host-tsan, path: out/ }
 
   mutation:
     name: Mutation testing (core suite; scratch copy, never the branch)
@@ -250,7 +277,7 @@ jobs:
   publish:
     name: Publish results (m1-binaries from m1-dev, binaries-<branch> otherwise)
     if: always()
-    needs: [ linux-core, linux-sanitizers, mutation, linux-plugin, windows ]
+    needs: [ linux-core, linux-sanitizers, linux-host-tsan, mutation, linux-plugin, windows ]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
@@ -263,6 +290,7 @@ jobs:
             echo "run ${{ github.run_id }} from ${{ github.sha }} (${{ github.ref_name }})"
             echo "linux-core: ${{ needs.linux-core.result }}"
             echo "linux-sanitizers: ${{ needs.linux-sanitizers.result }}"
+            echo "linux-host-tsan: ${{ needs.linux-host-tsan.result }}"
             echo "mutation: ${{ needs.mutation.result }}"
             echo "linux-plugin: ${{ needs.linux-plugin.result }}"
             echo "windows: ${{ needs.windows.result }}"

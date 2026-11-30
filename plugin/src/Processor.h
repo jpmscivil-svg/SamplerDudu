@@ -177,6 +177,26 @@ private:
     // v0.1.2 (GPT-V011-06): host state save/restore and kit-file save are whole operations: a state is never captured
     // half-way through a restore. Lock order: stateLock -> publishLock -> lock.
     juce::CriticalSection stateLock;
+    // GPT-V021-06: every kit-changing entry point is one state transaction. Host notifications of mirrored parameters
+    // are sent only after the outermost transaction has released stateLock (the value itself is set inside, so the
+    // state stays coherent): a host that takes its own lock in the notification and then asks for the state from another
+    // thread can no longer deadlock against us.
+    int txnDepth = 0;                                          // guarded by stateLock
+    std::vector<juce::AudioProcessorParameter*> deferredNotify; // guarded by stateLock
+    struct StateTxn
+    {
+        explicit StateTxn (Processor& pr) : p (pr) { p.stateLock.enter(); ++p.txnDepth; }
+        ~StateTxn()
+        {
+            std::vector<juce::AudioProcessorParameter*> q;
+            if (--p.txnDepth == 0) q.swap (p.deferredNotify);
+            p.stateLock.exit();
+            for (auto* prm : q) prm->sendValueChangedMessageToListeners (prm->getValue());
+        }
+        Processor& p;
+        JUCE_DECLARE_NON_COPYABLE (StateTxn)
+    };
+    void setParamFromKit (const juce::String& id, float plainValue);
     void startEdit (const std::function<void (sd::Kit&)>& change);   // read-modify-write of the kit under the lock
     int settleTimeoutMs() const;
     static void markUnverified (sd::Kit& k);

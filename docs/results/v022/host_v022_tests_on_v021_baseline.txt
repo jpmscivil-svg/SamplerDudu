@@ -1,0 +1,66 @@
+[ RUN  ] host.v022_v021_03_cache_eviction_never_removes_samples_still_in_use
+    cached_sample_of_A = "/tmp/sd_tests_1796059285440_255755128/v022_evict/userdata/Monolith cache/a0022f25de5733937871dd69fdd65a99/1.wav"
+    cache_folders_after_opening_B = "bf946195d53ec511a1ae3e0eacffcde6 fake0"
+    cached_sample_of_A_still_there = false
+    plain_kit_layer = "missing not found (tried 2 locations)"
+    FAIL HostTestsV022.cpp:98 CHECK failed: st.status == SampleStatus::Ok
+    pad_preset_layer = "missing"
+    FAIL HostTestsV022.cpp:101 CHECK failed: r->getLayerStates()[0][0].status == SampleStatus::Ok
+    FAIL HostTestsV022.cpp:102 CHECK failed: peak22 (*q, 36) > 0.01f
+[ FAIL ] host.v022_v021_03_cache_eviction_never_removes_samples_still_in_use (66 ms)
+[ RUN  ] host.v022_v021_03_cleared_cache_is_restored_from_the_portable_kit
+    plain_kit_layer = "missing not found (tried 2 locations)"
+    FAIL HostTestsV022.cpp:125 CHECK failed: st.status == SampleStatus::Ok
+    FAIL HostTestsV022.cpp:126 CHECK failed: peak22 (*q, 36) > 0.01f
+    pad_preset_layer = "missing"
+    FAIL HostTestsV022.cpp:130 CHECK failed: r->getLayerStates()[0][0].status == SampleStatus::Ok
+    archive_gone_layer = "missing not found (tried 2 locations)"
+[ FAIL ] host.v022_v021_03_cleared_cache_is_restored_from_the_portable_kit (37 ms)
+[ RUN  ] host.v022_v021_04_archive_damage_is_reported_on_project_recall
+    report = ""
+    layer = "ok "
+    FAIL HostTestsV022.cpp:163 CHECK failed: rep.padErrors.joinIntoString (" ").containsIgnoreCase ("damaged") || rep.padErrors.joinIntoString (" ").containsIgnoreCase ("crc")
+    FAIL HostTestsV022.cpp:164 CHECK failed: st.status != SampleStatus::Ok || st.message.containsIgnoreCase ("damaged")
+[ FAIL ] host.v022_v021_04_archive_damage_is_reported_on_project_recall (24 ms)
+[ RUN  ] host.v022_v021_07_portable_kit_backup_failure_never_loses_the_previous_version
+    save_ok = true
+    message = ""
+    kit_bytes_before = 628504
+    kit_bytes_now = 26931
+    bak_bytes = 314252
+    FAIL HostTestsV022.cpp:187 CHECK failed: now == before || bak == before
+[ FAIL ] host.v022_v021_07_portable_kit_backup_failure_never_loses_the_previous_version (30 ms)
+[ RUN  ] host.v022_v021_06_state_captured_during_load_kit_is_never_mixed
+    captures = 39
+    mixed_states = 5
+    example = "Quiet with level 0"
+    FAIL HostTestsV022.cpp:218 CHECK failed: mixed == 0
+[ FAIL ] host.v022_v021_06_state_captured_during_load_kit_is_never_mixed (687 ms)
+[ RUN  ] host.v022_v021_06_search_folder_change_never_reverts_a_concurrent_edit
+    pad_name_after = "edit 399"
+[  OK  ] host.v022_v021_06_search_folder_change_never_reverts_a_concurrent_edit (9940 ms)
+[ RUN  ] host.v022_v021_06_undo_after_new_or_load_kit_never_brings_back_the_old_kit
+    after_load_then_undo = "Untitled kit (kit file Other.dudukit)"
+    FAIL HostTestsV022.cpp:246 CHECK failed: p->getKit().name == "Other"
+    after_new_then_undo = "Untitled kit (kit file )"
+[ FAIL ] host.v022_v021_06_undo_after_new_or_load_kit_never_brings_back_the_old_kit (29 ms)
+[ RUN  ] host.v022_v021_06_parameter_notification_waiting_for_the_state_never_deadlocks
+    notifications = 2
+    would_have_deadlocked = 1
+    FAIL HostTestsV022.cpp:285 CHECK failed: l.timeouts.load() == 0
+[ FAIL ] host.v022_v021_06_parameter_notification_waiting_for_the_state_never_deadlocks (1509 ms)
+[ RUN  ] host.v022_stop_all_with_chains_aux_outputs_max_voices_and_running_trackers
+    trackers_running_at_stop = 8
+    peak_before_stop = 0.49070742726326
+    peak_after_5ms = 0.0
+    peak_next_200ms = 0.0
+[  OK  ] host.v022_stop_all_with_chains_aux_outputs_max_voices_and_running_trackers (95 ms)
+[ RUN  ] host.v022_perf_continuous_gain_pan_and_macro_automation
+    blocks = 3000
+    budget_us = 2666.666666666666515
+    median_us = 70.0
+    p99_us = 102.0
+    max_us = 380.0
+[  OK  ] host.v022_perf_continuous_gain_pan_and_macro_automation (336 ms)
+
+10 cases, 7 failed (12.8 s)

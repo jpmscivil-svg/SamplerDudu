@@ -136,6 +136,7 @@ public:
     void resized() override;
     void refresh();
     void runSearch();
+    juce::String saveIndex();   // GPT-V021-07: "" or why favourites/recent were not saved (shown, never ignored)
     juce::File presetRoot() const;      // <user data>/Presets (created on first save)
     std::unique_ptr<sd::PresetIndex> index;
     std::vector<sd::PresetIndex::Hit> hits;

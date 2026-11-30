@@ -384,9 +384,19 @@ function M.apply(p, approve)
   -- verified = every output in use is confirmed (existing ok + created now): no mismatch, user change, pin remap,
   -- feedback or failure. The record is rewritten on every run, also when nothing was changed (GPT-V021-02).
   local verified = v.mismatch == 0 and v.userModified == 0 and v.pins == 0 and v.feedback == 0 and #failures == 0 and v.ok + state.created == #p.outs
-  local record = string.format('{"time":"%s","instance":"%s","verified":%s,"ok":%d,"mismatches":%d,"userModified":%d,"pinRemaps":%d,"feedback":%d,"created":%d,"failed":%d,"notCreated":%d,"unused":%d,"findings":%d,"script":"%s"}',
-    os.date("!%Y-%m-%dT%H:%M:%SZ"), p.instance, verified and "true" or "false", v.ok, v.mismatch, v.userModified, v.pins, v.feedback, state.created, #failures, createSkipped, v.unused, #p.findings, M.VERSION)
-  R.SetProjExtState(0, "SamplerDudu", "verify_" .. p.instance .. "_" .. p.guid, record)
+  local function makeRecord()
+    return string.format('{"time":"%s","instance":"%s","verified":%s,"ok":%d,"mismatches":%d,"userModified":%d,"pinRemaps":%d,"feedback":%d,"created":%d,"failed":%d,"notCreated":%d,"unused":%d,"findings":%d,"script":"%s"}',
+      os.date("!%Y-%m-%dT%H:%M:%SZ"), p.instance, verified and "true" or "false", v.ok, v.mismatch, v.userModified, v.pins, v.feedback, state.created, #failures, createSkipped, v.unused, #p.findings, M.VERSION)
+  end
+  local record = makeRecord()
+  -- GPT-V021-01: the record write is checked too (read back); if it cannot be stored, the run is not verified and says so
+  local key = "verify_" .. p.instance .. "_" .. p.guid
+  local wrote = R.SetProjExtState(0, "SamplerDudu", key, record)
+  local _, back = R.GetProjExtState(0, "SamplerDudu", key)
+  if wrote == 0 or back ~= record then
+    failures[#failures + 1] = "the verification record could not be stored in the project (the next run cannot compare with it)"
+    verified = false; record = makeRecord()
+  end
   return { done = done, skipped = skipped, record = record, verified = verified, failed = #failures, failures = failures, created = state.created }
 end
 

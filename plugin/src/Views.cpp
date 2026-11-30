@@ -865,7 +865,7 @@ PresetView::PresetView (Editor& e) : ed (e)
     kind.setSelectedId (1, juce::dontSendNotification); kind.onChange = [this] { runSearch(); };
     for (auto* b : { &bRecent, &bFav, &bTags, &bLoad, &bFolder, &bSavePad, &bSavePadR, &bSaveMap, &bApplyMap, &bCollect, &bMono }) addAndMakeVisible (*b);
     bRecent.onClick = [this] { showRecent = ! showRecent; runSearch(); };
-    bFav.onClick = [this] { const int r = list.getSelectedRow(); if (r < 0 || r >= (int) hits.size()) return; index->setFavourite (hits[(size_t) r].file, ! hits[(size_t) r].favourite); index->save(); runSearch(); };
+    bFav.onClick = [this] { const int r = list.getSelectedRow(); if (r < 0 || r >= (int) hits.size()) return; index->setFavourite (hits[(size_t) r].file, ! hits[(size_t) r].favourite); const auto e = saveIndex(); runSearch(); if (e.isNotEmpty()) info.setText (e, juce::dontSendNotification); };
     bTags.onClick = [this]
     {
         const int r = list.getSelectedRow(); if (r < 0 || r >= (int) hits.size()) return;
@@ -875,7 +875,7 @@ PresetView::PresetView (Editor& e) : ed (e)
         w->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey)); w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
         juce::Component::SafePointer<PresetView> safe (this);
         w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w, f] (int res)
-        { if (res == 1 && safe != nullptr) { juce::StringArray t; t.addTokens (w->getTextEditorContents ("tags"), ",", ""); safe->index->setTags (f, t); safe->index->save(); safe->runSearch(); } }), true);
+        { if (res == 1 && safe != nullptr) { juce::StringArray t; t.addTokens (w->getTextEditorContents ("tags"), ",", ""); safe->index->setTags (f, t); const auto e = safe->saveIndex(); safe->runSearch(); if (e.isNotEmpty()) safe->info.setText (e, juce::dontSendNotification); } }), true);
     };
     bLoad.onClick = [this] { juce::String err; loadHit (list.getSelectedRow(), err); info.setText (err, juce::dontSendNotification); };
     bFolder.onClick = [this]
@@ -942,6 +942,12 @@ void PresetView::runSearch()
     if (info.getText().isEmpty()) info.setText ("Preset folders: " + presetRoot().getFullPathName() + (roots.size() > 1 ? " (+" + juce::String (roots.size() - 1) + ")" : juce::String()), juce::dontSendNotification);
 }
 
+juce::String PresetView::saveIndex()
+{
+    if (index->save()) return {};
+    return index->lastError().isNotEmpty() ? index->lastError() : juce::String ("favourites/recent could not be saved");
+}
+
 bool PresetView::loadHit (int row, juce::String& error)
 {
     if (row < 0 || row >= (int) hits.size()) { error = "Select a preset first."; return false; }
@@ -951,7 +957,12 @@ bool PresetView::loadHit (int row, juce::String& error)
     else if (f.hasFileExtension ("dudupad")) ok = ed.proc.loadPadPreset (ed.selectedPad, f, false, error);
     else if (f.hasFileExtension ("dudufx")) ok = ed.proc.loadFxPreset (Processor::FxTarget::Pad, ed.selectedPad, f, error);
     else if (f.hasFileExtension ("dudumap")) ok = ed.proc.loadMidiMap (f, error);
-    if (ok) { index->noteUsed (f); index->save(); if (error.isEmpty()) error = "Loaded " + f.getFileName() + (f.hasFileExtension ("dudupad;dudufx") ? " into pad " + juce::String (ed.selectedPad + 1) : juce::String()); }
+    if (ok)
+    {
+        index->noteUsed (f); const auto e = saveIndex();
+        if (error.isEmpty()) error = "Loaded " + f.getFileName() + (f.hasFileExtension ("dudupad;dudufx") ? " into pad " + juce::String (ed.selectedPad + 1) : juce::String());
+        if (e.isNotEmpty()) error << "  (" << e << ")";
+    }
     return ok;
 }
 
@@ -966,7 +977,7 @@ void PresetView::saveTo (const juce::String& title, const juce::String& ext, std
         const auto f = fc.getResult().withFileExtension (ext);
         const bool ok = fn (f, err);
         info.setText (ok ? "Saved " + f.getFileName() + (err.isNotEmpty() ? "  (" + err + ")" : juce::String()) : "Not saved: " + err, juce::dontSendNotification);
-        if (ok) { index->noteUsed (f); index->save(); }
+        if (ok) { index->noteUsed (f); if (const auto e = saveIndex(); e.isNotEmpty()) info.setText (info.getText() + "  (" + e + ")", juce::dontSendNotification); }
         runSearch();
     });
 }

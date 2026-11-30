@@ -1,4 +1,5 @@
 #include "Processor.h"
+#include <set>
 #include "sd/Presets.h"
 #include "Editor.h"
 #include "sd/RtCheck.h"
@@ -248,9 +249,20 @@ void Processor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::Mi
 }
 
 // ------------------------------------------------------------------------------------------------ params <-> kit
+void Processor::setParamFromKit (const juce::String& id, float v)
+{
+    auto* p = apvts.getParameter (id);
+    if (p == nullptr) return;
+    const float n = p->convertTo0to1 (v);
+    const juce::ScopedLock stl (stateLock);   // recursive: only to read txnDepth
+    if (txnDepth == 0) { p->setValueNotifyingHost (n); return; }
+    p->setValue (n);                          // the value is part of this transaction ...
+    if (std::find (deferredNotify.begin(), deferredNotify.end(), p) == deferredNotify.end()) deferredNotify.push_back (p);   // ... the host hears of it after
+}
+
 void Processor::kitToParams (const Kit& k)
 {
-    auto set = [this] (const juce::String& id, float v) { if (auto* p = apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (v)); };
+    auto set = [this] (const juce::String& id, float v) { setParamFromKit (id, v); };
     set (kMasterId, (float) k.masterDb);
     for (int p = 0; p < kV1Pads; ++p)
     {
@@ -264,7 +276,9 @@ void Processor::kitToParams (const Kit& k)
 
 void Processor::paramsToKit (Kit& k) const
 {
-    auto get = [this] (const juce::String& id) { return apvts.getRawParameterValue (id)->load(); };
+    // the parameter's own value (set inside a state transaction even when the host notification - which also updates
+    // the APVTS raw copy - is still deferred: GPT-V021-06)
+    auto get = [this] (const juce::String& id) { auto* p = apvts.getParameter (id); return p->convertFrom0to1 (p->getValue()); };
     k.masterDb = get (kMasterId);
     for (int p = 0; p < kV1Pads; ++p)
     {
@@ -289,6 +303,9 @@ Processor::LoadResult Processor::runLoad (Kit k, std::uint64_t gen, bool verifyA
     LoadResult r; r.generation = gen;
     if (const int d = loadDelayMsForTests.load(); d > 0) juce::Thread::sleep (d);   // host tests only (slow disk)
     r.data.resize (kMaxPads); r.states.resize (kMaxPads);
+    // GPT-V021-03: a sample extracted from a portable kit whose cached copy is gone is re-extracted from its archive
+    // (once per archive per load)
+    std::map<juce::String, std::map<juce::String, juce::File>> restored; std::map<juce::String, juce::String> restoreErr;
     for (int p = 0; p < kMaxPads; ++p)
     {
         auto& pd = k.pads[(size_t) p];
@@ -303,6 +320,19 @@ Processor::LoadResult Processor::runLoad (Kit k, std::uint64_t gen, bool verifyA
                 if (auto it = reuse.find (key); it != reuse.end() && it->second != nullptr)
                 { r.data[(size_t) p][li] = it->second; st.status = SampleStatus::Ok; st.file = ref.absPath; continue; }
             auto rr = resolveSample (ref, kitDir, search);
+            if (rr.status == SampleStatus::Missing && ref.originArchive.isNotEmpty() && ref.originEntry.isNotEmpty())
+            {
+                if (! restored.count (ref.originArchive))
+                    restored[ref.originArchive] = restoreArchiveEntries (ref.originArchive, userDataDir().getChildFile ("Monolith cache"), restoreErr[ref.originArchive]);
+                const auto& m = restored[ref.originArchive];
+                if (auto it = m.find (ref.originEntry); it != m.end())
+                {
+                    auto copy = ref; copy.absPath = it->second.getFullPathName();
+                    auto r2 = resolveSample (copy, kitDir, search);
+                    if (r2.status == SampleStatus::Ok) { rr = std::move (r2); rr.decoded.message = {}; }
+                }
+                else if (restoreErr[ref.originArchive].isNotEmpty()) rr.decoded.message = "could not be restored from its portable kit: " + restoreErr[ref.originArchive];
+            }
             st.status = rr.status; st.message = rr.decoded.message; st.file = rr.file.getFullPathName(); st.unverified = rr.decoded.unverified;
             if (rr.status == SampleStatus::Ok)
             {
@@ -324,7 +354,7 @@ Processor::LoadResult Processor::runLoad (Kit k, std::uint64_t gen, bool verifyA
             else if (rr.status == SampleStatus::Changed)
                 st.message = "the file's audio differs from the audio saved in the kit – not used. Accept it or locate the original.";
             else if (rr.status == SampleStatus::Missing)
-                st.message = "not found (tried " + juce::String (rr.tried.size()) + " locations)";
+                st.message = "not found (tried " + juce::String (rr.tried.size()) + " locations)" + (st.message.isNotEmpty() ? " - " + st.message : juce::String());
         }
     }
     r.kit = std::move (k);
@@ -487,7 +517,7 @@ std::shared_ptr<const SampleData> Processor::getLayerData (int pad, int layer) c
 sd::RenderPadResult Processor::renderPadToNewFile (int pad, const juce::File& target, int velocity)
 {
     // GPT-BETA-05: kit and audio must be one committed revision – never a new kit with the previous sample's audio
-    const juce::ScopedLock stl (stateLock);
+    const StateTxn stl (*this);
     const bool settled = settleLoads (settleTimeoutMs());
     Kit k; std::vector<std::vector<std::shared_ptr<const SampleData>>> d; bool coherent;
     { const juce::ScopedLock sl (lock); coherent = settled && liveRevision == generation; k = liveKit; d = data; }
@@ -515,7 +545,7 @@ void Processor::editKit (const std::function<void (Kit&)>& change)
     // silently reverted it. Fields the edit did not touch are left alone (concurrent automation is not overwritten).
     // GPT-BETA-13: the whole transaction (kit, mirrored parameters, undo entry) is one step for host restores and saves:
     // stateLock is held throughout (never taken on the audio thread)
-    const juce::ScopedLock stl (stateLock);
+    const StateTxn stl (*this);
     Kit before, after;
     startEdit ([&] (Kit& k) { paramsToKit (k); before = k; change (k); after = k; });
     if (duringEditTransactionForTests) duringEditTransactionForTests();
@@ -540,7 +570,7 @@ bool Processor::canRedo() const { const juce::ScopedLock ul (undoLock); return !
 
 bool Processor::undo()
 {
-    const juce::ScopedLock stl (stateLock);   // GPT-BETA-13
+    const StateTxn stl (*this);   // GPT-BETA-13
     Kit cur = getKit(); paramsToKit (cur);
     Kit target;
     { const juce::ScopedLock ul (undoLock); if (undoStack.empty()) return false; target = std::move (undoStack.back()); undoStack.pop_back(); redoStack.push_back (std::move (cur)); }
@@ -550,7 +580,7 @@ bool Processor::undo()
 
 bool Processor::redo()
 {
-    const juce::ScopedLock stl (stateLock);   // GPT-BETA-13
+    const StateTxn stl (*this);   // GPT-BETA-13
     Kit cur = getKit(); paramsToKit (cur);
     Kit target;
     { const juce::ScopedLock ul (undoLock); if (redoStack.empty()) return false; target = std::move (redoStack.back()); redoStack.pop_back(); undoStack.push_back (std::move (cur)); }
@@ -569,7 +599,8 @@ bool Processor::openMonolithKit (const juce::File& f, Kit& k, LoadReport& rep)
 {
     juce::File cache;
     if (! openMonolith (f, userDataDir().getChildFile ("Monolith cache"), k, rep, {}, &cache)) return false;
-    pruneMonolithCache (userDataDir().getChildFile ("Monolith cache"), kMonolithCacheBytes, cache);   // GPT decision: size cap
+    // GPT-V021-03: no automatic eviction. Other instances, saved projects, kits and pad presets may still use any cached
+    // sample; every sample from a portable kit records its archive and entry, so a cleared cache is restored on load.
     const juce::ScopedLock sl (lock);
     monolithCache = cache;
     return true;
@@ -581,7 +612,7 @@ bool Processor::savePadPreset (int pad, const juce::File& f, bool withRouting, j
     if (pad < 0 || pad >= kMaxPads) { error = "no such pad"; return false; }
     // GPT-BETA-06: the same identity policy as kit saves (GPT-V011-01/02): settle loads; a reference still without its
     // audio identity is written as "identity": "pending" and never becomes verified silently
-    const juce::ScopedLock stl (stateLock);
+    const StateTxn stl (*this);
     settleLoads (settleTimeoutMs());
     Kit k = getKit(); paramsToKit (k); markUnverified (k);
     if (! k.pads[(size_t) pad].used) { error = "the pad is empty"; return false; }
@@ -590,6 +621,7 @@ bool Processor::savePadPreset (int pad, const juce::File& f, bool withRouting, j
 
 bool Processor::loadPadPreset (int pad, const juce::File& f, bool withRouting, juce::String& error)
 {
+    const StateTxn stl (*this);   // GPT-V021-06
     PadPreset pp; LoadReport rep;
     if (pad < 0 || pad >= kMaxPads) { error = "no such pad"; return false; }
     if (! sd::loadPadPreset (f, pp, rep)) { error = rep.fatal; return false; }
@@ -601,7 +633,7 @@ bool Processor::loadPadPreset (int pad, const juce::File& f, bool withRouting, j
 juce::String Processor::copyPadText (int pad)
 {
     if (pad < 0 || pad >= kMaxPads) return {};
-    const juce::ScopedLock stl (stateLock);   // GPT-BETA-06 (clipboard: same policy as pad presets)
+    const StateTxn stl (*this);   // GPT-BETA-06 (clipboard: same policy as pad presets)
     settleLoads (settleTimeoutMs());
     Kit k = getKit(); paramsToKit (k); markUnverified (k);
     return k.pads[(size_t) pad].used ? padToClipboardText (k.pads[(size_t) pad]) : juce::String();
@@ -621,6 +653,7 @@ bool Processor::pastePadFromClipboard (int pad, bool withRouting, juce::String& 
 
 bool Processor::saveFxPreset (int pad, const juce::File& f, juce::String& error)
 {
+    const StateTxn stl (*this);   // GPT-V021-06
     if (pad < 0 || pad >= kMaxPads) { error = "no such pad"; return false; }
     Kit k = getKit(); paramsToKit (k);
     const auto json = fxPresetToJson (fxPresetFromPad (k.pads[(size_t) pad]));
@@ -630,6 +663,7 @@ bool Processor::saveFxPreset (int pad, const juce::File& f, juce::String& error)
 
 bool Processor::loadFxPreset (FxTarget target, int index, const juce::File& f, juce::String& error)
 {
+    const StateTxn stl (*this);   // GPT-V021-06
     FxPreset fp; LoadReport rep;
     if (! f.existsAsFile() || ! fxPresetFromJson (f.loadFileAsString(), fp, rep)) { error = rep.fatal.isNotEmpty() ? rep.fatal : "file not found"; return false; }
     if ((target == FxTarget::Pad && (index < 0 || index >= kMaxPads)) || (target == FxTarget::Bus && (index < 0 || index >= kMaxBuses))) { error = "no such target"; return false; }
@@ -644,6 +678,7 @@ bool Processor::loadFxPreset (FxTarget target, int index, const juce::File& f, j
 
 bool Processor::saveMidiMap (const juce::File& f, juce::String& error)
 {
+    const StateTxn stl (*this);   // GPT-V021-06
     const auto json = midiMapToJson (midiMapFromKit (getKit(), f.getFileNameWithoutExtension()));
     if (! sd::writeTextFileVerified (f, json, error)) return false;   // CLAUDE-V021-02
     return true;
@@ -651,6 +686,7 @@ bool Processor::saveMidiMap (const juce::File& f, juce::String& error)
 
 bool Processor::loadMidiMap (const juce::File& f, juce::String& error)
 {
+    const StateTxn stl (*this);   // GPT-V021-06
     MidiMap m; LoadReport rep;
     if (! f.existsAsFile() || ! midiMapFromJson (f.loadFileAsString(), m, rep)) { error = rep.fatal.isNotEmpty() ? rep.fatal : "file not found"; return false; }
     editKit ([&] (Kit& k) { applyMidiMap (k, m); });
@@ -660,6 +696,7 @@ bool Processor::loadMidiMap (const juce::File& f, juce::String& error)
 
 bool Processor::applyBuiltinMidiMap (const juce::String& id, MapAssign how, juce::StringArray& unassigned)
 {
+    const StateTxn stl (*this);   // GPT-V021-06
     MidiMap m;
     if (! builtinMidiMap (id, getKit(), how, m, unassigned)) return false;
     editKit ([&] (Kit& k) { applyMidiMap (k, m); });
@@ -668,7 +705,7 @@ bool Processor::applyBuiltinMidiMap (const juce::String& id, MapAssign how, juce
 
 bool Processor::collectKit (const juce::File& folder, CollectReport& report, juce::String& error)
 {
-    const juce::ScopedLock stl (stateLock);
+    const StateTxn stl (*this);
     settleLoads (settleTimeoutMs());
     Kit k = getKit(); paramsToKit (k);
     Kit out;
@@ -676,14 +713,14 @@ bool Processor::collectKit (const juce::File& folder, CollectReport& report, juc
     // GPT-BETA-07: switch to the collected kit only if THIS collect wrote it (an older kit file there proves nothing)
     if (! report.saved) { error = report.errors.joinIntoString ("\n"); return false; }
     { const juce::ScopedLock sl (lock); kitFile = report.kitFile; readOnly = false; monolithCache = juce::File(); }
-    startLoad (std::move (out), false, false);
+    startLoad (std::move (out), false, false);   // the same kit with new paths: undo history stays valid
     if (! ok) error = report.errors.joinIntoString ("\n");
     return true;
 }
 
 void Processor::kitToParamsChanged (const Kit& a, const Kit& b)
 {
-    auto set = [this] (const juce::String& id, float v) { if (auto* p = apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (v)); };
+    auto set = [this] (const juce::String& id, float v) { setParamFromKit (id, v); };
     if (a.masterDb != b.masterDb) set (kMasterId, (float) b.masterDb);
     for (int p = 0; p < kV1Pads; ++p)
     {
@@ -701,14 +738,17 @@ void Processor::kitToParamsChanged (const Kit& a, const Kit& b)
 
 void Processor::newKit()
 {
+    const StateTxn stl (*this);   // GPT-V021-06: kit, parameters, kit file and history change as one step
     Kit k = Kit::makeDefault();
     kitToParams (k);
-    { const juce::ScopedLock sl (lock); kitFile = juce::File(); readOnly = false; lastReport = {}; }
+    { const juce::ScopedLock sl (lock); kitFile = juce::File(); readOnly = false; lastReport = {}; monolithCache = juce::File(); }
+    { const juce::ScopedLock ul (undoLock); undoStack.clear(); redoStack.clear(); }   // undo never applies the old kit's edits to the new one
     startLoad (k, true, true);
 }
 
 bool Processor::loadKit (const juce::File& f, juce::String& error)
 {
+    const StateTxn stl (*this);   // GPT-V021-06 (file reading happens under it, never on the audio thread)
     Kit k; LoadReport rep; juce::File from;
     if (f.hasFileExtension ("dudukitz"))
     {
@@ -722,6 +762,7 @@ bool Processor::loadKit (const juce::File& f, juce::String& error)
     if (from != juce::File()) error = rep.padErrors[0];   // loaded from a backup: tell the user (returns true)
     kitToParams (k);
     { const juce::ScopedLock sl (lock); kitFile = f; readOnly = rep.readOnlyNewerSchema; lastReport = rep; recoveredFrom = from; }
+    { const juce::ScopedLock ul (undoLock); undoStack.clear(); redoStack.clear(); }
     startLoad (std::move (k), true, false);
     return true;
 }
@@ -730,7 +771,7 @@ bool Processor::saveKit (const juce::File& f, juce::String& error)
 {
     // GPT-V011-01: same coherent capture as the host state – finish running sample loads first (bounded), then save the
     // committed kit; a reference still without identity is written as "identity": "pending"
-    const juce::ScopedLock stl (stateLock);
+    const StateTxn stl (*this);
     settleLoads (settleTimeoutMs());
     Kit k = getKit();
     paramsToKit (k);
@@ -738,13 +779,19 @@ bool Processor::saveKit (const juce::File& f, juce::String& error)
     if (readOnly && f == kitFile) { error = "this kit was written by a newer version and is read-only – use Save As"; return false; }
     if (f.hasFileExtension ("dudukitz"))
     {
-        if (f.existsAsFile()) f.copyFileTo (f.withFileExtension ("dudukitz.bak"));
+        // GPT-V021-07: the previous portable kit is kept as a verified copy, or nothing is written
+        if (f.existsAsFile()) { juce::String be; if (! copyFileVerified (f, f.withFileExtension ("dudukitz.bak"), be)) { error = "the previous version could not be backed up (" + be + ") - nothing was changed"; return false; } }
         CollectReport rep;
         if (! writeMonolith (k, f, error, &rep)) return false;
         if (! rep.missing.isEmpty() || ! rep.changed.isEmpty())
             error = "saved without " + juce::String (rep.missing.size() + rep.changed.size()) + " missing or changed sample(s)";
     }
-    else if (! saveKitWithBackups (k, f, error)) return false;
+    else
+    {
+        juce::StringArray warn;
+        if (! saveKitWithBackups (k, f, error, 10, &warn)) return false;
+        if (! warn.isEmpty()) error = "saved, but " + warn.joinIntoString ("; ");   // GPT-V021-07: reported, not ignored
+    }
     const juce::ScopedLock sl (lock);
     kitFile = f; recoveredFrom = juce::File();
     return true;
@@ -790,6 +837,7 @@ void Processor::relinkLayer (int pad, int layer, const juce::File& f)
 
 juce::File Processor::browseSample (int pad, int layer, int direction)
 {
+    const StateTxn stl (*this);   // GPT-V021-06: the choice and the edit see the same kit
     const Kit k = getKit();
     if (pad < 0 || pad >= kMaxPads || layer < 0 || layer >= (int) k.pads[(size_t) pad].layers.size()) return {};
     const juce::File cur (k.pads[(size_t) pad].layers[(size_t) layer].sample.absPath);
@@ -822,6 +870,8 @@ void Processor::acceptChangedAudio (int pad, int layer)
 
 void Processor::setSearchFolders (const juce::StringArray& folders)
 {
+    // GPT-V021-06: the retry reloads the CURRENT kit inside the transaction, so an edit made meanwhile is never reverted
+    const StateTxn stl (*this);
     { const juce::ScopedLock sl (lock); searchFolders = folders; }
     startLoad (getKit(), true, false);   // retry everything that is missing
 }
@@ -834,7 +884,7 @@ void Processor::getStateInformation (juce::MemoryBlock& dest)
     // The saved state is the committed kit with complete sample identities (GPT-M1-06): finish any sample load first
     // (bounded wait; the loader never needs this thread). If a load is still running after the wait, the requested kit
     // is saved; its new samples carry no digest yet and are identified when the project is reopened.
-    const juce::ScopedLock stl (stateLock);   // GPT-V011-06: never captured half-way through a restore
+    const StateTxn stl (*this);   // GPT-V011-06: never captured half-way through a restore
     const bool settled = settleLoads (settleTimeoutMs());
     Kit k = getKit();
     paramsToKit (k);
@@ -856,7 +906,7 @@ void Processor::getStateInformation (juce::MemoryBlock& dest)
 
 void Processor::setStateInformation (const void* d, int size)
 {
-    const juce::ScopedLock stl (stateLock);   // GPT-V011-06: a restore is one operation for getStateInformation/saveKit
+    const StateTxn stl (*this);   // GPT-V011-06: a restore is one operation for getStateInformation/saveKit
     Kit k; juce::String id; juce::var extra; LoadReport rep;
     if (! decodeState (d, (size_t) juce::jmax (0, size), k, id, extra, rep))
     {
@@ -875,14 +925,51 @@ void Processor::setStateInformation (const void* d, int size)
     { const juce::ScopedLock ul (undoLock); undoStack.clear(); redoStack.clear(); }   // the host's undo owns project history
     // a kit opened from a monolith plays extracted copies: make sure they exist (re-extracted from the archive if the
     // cache was cleared) and are searched
+    std::vector<std::pair<int, size_t>> archiveDamaged;
     if (kitFile.hasFileExtension ("dudukitz") && kitFile.existsAsFile())
     {
         Kit mk; LoadReport mr;
         if (! openMonolithKit (kitFile, mk, mr)) { const juce::ScopedLock sl (lock); lastReport.padErrors.add ("the kit's monolith could not be opened: " + mr.fatal); }
+        else
+        {
+            // GPT-V021-04: the archive's validation result is kept and shown, even when the earlier extracted copies are
+            // intact and still play. A layer whose archive entry is damaged keeps its verified copy but is flagged.
+            std::set<juce::String> good, bad;
+            for (auto& pd : mk.pads) for (auto& l : pd.layers)
+                (l.sample.absPath.isNotEmpty() ? good : bad).insert (l.sample.absPath.isNotEmpty() ? l.sample.absPath : l.sample.relPath);
+            juce::File cacheDir; { const juce::ScopedLock sl (lock); cacheDir = monolithCache; }
+            for (int p = 0; p < kMaxPads; ++p)
+            {
+                auto& pd = k.pads[(size_t) p];
+                if (! pd.used) continue;
+                for (size_t li = 0; li < pd.layers.size(); ++li)
+                {
+                    const auto& s = pd.layers[li].sample;
+                    const bool fromCache = cacheDir != juce::File() && juce::File (s.absPath).isAChildOf (cacheDir);
+                    if ((s.originEntry.isNotEmpty() && bad.count (s.originEntry) > 0) || (fromCache && good.count (s.absPath) == 0))
+                        archiveDamaged.push_back ({ p, li });
+                }
+            }
+            const juce::ScopedLock sl (lock);
+            for (auto& e : mr.padErrors) lastReport.padErrors.add ("portable kit " + kitFile.getFileName() + ": " + e);
+            for (auto& [p, li] : archiveDamaged)
+                lastReport.padErrors.add ("pad " + juce::String (p + 1) + " layer " + juce::String ((int) li + 1)
+                                          + ": its copy inside " + kitFile.getFileName() + " is damaged - playing the earlier verified extracted copy; re-save the kit to repair it");
+        }
     }
     if (duringSetStateForTests) duringSetStateForTests();
     kitToParams (k);
     startLoad (std::move (k), true, true);   // synchronous: a render straight after project load must hear every pad
+    if (! archiveDamaged.empty())
+    {
+        const juce::ScopedLock sl (lock);
+        for (auto& [p, li] : archiveDamaged)
+            if ((size_t) p < states.size() && li < states[(size_t) p].size())
+            {
+                auto& m = states[(size_t) p][li].message;
+                m = (m.isEmpty() ? juce::String() : m + " - ") + "damaged inside the portable kit (playing the earlier verified copy)";
+            }
+    }
    #if SD_TEST_BUILD
     {
         const auto st = getLayerStates(); int ok = 0, bad = 0;

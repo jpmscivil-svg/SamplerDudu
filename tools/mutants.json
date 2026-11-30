@@ -1,170 +1,210 @@
 [
-  {
-    "id": "M01",
-    "file": "core/src/Engine.cpp",
-    "find": "if (! sl.enabled) continue;",
-    "replace": "",
-    "filter": "mix",
-    "why": "disabled processing slots must never run"
-  },
-  {
-    "id": "M02",
-    "file": "core/src/Dsp.cpp",
-    "find": "if (absStart != ~0ull) st.ctlLeft = (int) ((kCtl - (int) (absStart % (std::uint64_t) kCtl)) % kCtl);",
-    "replace": "",
-    "filter": "mix",
-    "why": "block-size invariance of processing chains (BETA-E-01)"
-  },
-  {
-    "id": "M03",
-    "file": "core/src/Kit.cpp",
-    "find": "p.bus = juce::jlimit (-1, kMaxBuses - 1, pr.integer (\"bus\", -1));",
-    "replace": "p.bus = -1;",
-    "filter": "kit",
-    "why": "bus routing must survive save/load"
-  },
-  {
-    "id": "M04",
-    "file": "core/src/Presets.cpp",
-    "find": "if (c == \".\" || c == \"..\") return \"path traversal (..)\";",
-    "replace": "",
-    "filter": "presets.z02",
-    "why": "monolith path traversal rejected"
-  },
-  {
-    "id": "M05",
-    "file": "core/src/Presets.cpp",
-    "find": "if (crc != e.crc) return \"CRC mismatch (damaged data)\";",
-    "replace": "",
-    "filter": "presets.monolith",
-    "why": "damaged monolith data is reported"
-  },
-  {
-    "id": "M06",
-    "file": "core/src/Presets.cpp",
-    "find": "t.notes = notes; t.mute = mute; t.solo = solo;",
-    "replace": "t.mute = mute; t.solo = solo;",
-    "filter": "presets",
-    "why": "a pad preset never changes the target's note map"
-  },
-  {
-    "id": "M07",
-    "file": "core/src/Presets.cpp",
-    "find": "for (int i = keep; i < all.size(); ++i) all[i].deleteFile();",
-    "replace": "",
-    "filter": "presets.rolling",
-    "why": "rolling backups are capped"
-  },
-  {
-    "id": "M08",
-    "file": "core/src/Presets.cpp",
-    "find": "if (now - f.getLastModificationTime() < minAge) continue;",
-    "replace": "",
-    "filter": "presets.rolling",
-    "why": "a temp file of a save in progress is never deleted"
-  },
-  {
-    "id": "M09",
-    "file": "core/src/Engine.cpp",
-    "find": "|| (current->highQualityRender && offline.load (std::memory_order_relaxed));",
-    "replace": "|| current->highQualityRender;",
-    "filter": "mix.meters",
-    "why": "High-quality-when-rendering applies offline only (13 \u00a74.6)"
-  },
-  {
-    "id": "M10",
-    "file": "core/src/Kit.cpp",
-    "find": "if (mc.value != 0.0) o->setProperty (\"value\", mc.value);",
-    "replace": "",
-    "filter": "kit",
-    "why": "macro values persist in the kit"
-  },
-  {
-    "id": "M11",
-    "file": "core/src/Engine.cpp",
-    "find": "if (listening.load (std::memory_order_relaxed))\n        for (int o = 0; o < kNumOutputs; ++o)",
-    "replace": "if (true)\n        for (int o = 0; o < kNumOutputs; ++o)",
-    "filter": "mix.meters",
-    "why": "meters only while the editor is open (closed editor = no work)"
-  },
-  {
-    "id": "M12",
-    "file": "core/src/Presets.cpp",
-    "find": "if (! (applyRouting && preset.hasRouting)) { t.output = output; t.bus = bus; t.chokeGroup = choke; }",
-    "replace": "",
-    "filter": "presets",
-    "why": "pad presets keep the target's routing unless asked"
-  },
-  {
-    "id": "M13",
-    "file": "core/src/Render.cpp",
-    "find": "p.bus = -1; p.output = 0;",
-    "replace": "p.output = 0;",
-    "filter": "render",
-    "why": "a pad render excludes bus processing and always reaches the main output"
-  },
-  {
-    "id": "M14",
-    "file": "core/src/Render.cpp",
-    "find": "if (target.exists()) { r.error = \"a file with this name exists",
-    "replace": "if (false) { r.error = \"a file with this name exists",
-    "filter": "render",
-    "why": "render never overwrites an existing file"
-  },
-  {
-    "id": "M15",
-    "file": "core/src/Dsp.cpp",
-    "find": "if (p[1] == 0) { st.bq[0].setIdentity(); st.bq[0].reset(); }",
-    "replace": "if (p[1] == 0) { st.bq[0].setIdentity(); }",
-    "filter": "v021",
-    "why": "GPT-BETA-01: an EQ band at 0 dB clears its history"
-  },
-  {
-    "id": "M16",
-    "file": "core/src/Kit.cpp",
-    "find": "t.min = a; t.max = b;",
-    "replace": "",
-    "filter": "v021",
-    "why": "GPT-BETA-11: macro ranges are clamped to the target's range"
-  },
-  {
-    "id": "M17",
-    "file": "core/include/sd/Engine.h",
-    "find": "if (t == target) return;                                  // a running ramp continues unchanged",
-    "replace": "",
-    "filter": "v021",
-    "why": "GPT-BETA-12: gain ramps are independent of the callback size"
-  },
-  {
-    "id": "M18",
-    "file": "core/src/Presets.cpp",
-    "find": "bool cached = stampOk && verifyDir (dir);",
-    "replace": "bool cached = stampOk;",
-    "filter": "v021",
-    "why": "GPT-BETA-08: cached files are verified before reuse"
-  },
-  {
-    "id": "M19",
-    "file": "core/src/Presets.cpp",
-    "find": "if ((juce::int64) cdSize > lim.maxCentralDirBytes)",
-    "replace": "if (false)",
-    "filter": "v021",
-    "why": "GPT-BETA-09: central directory bounded before allocation"
-  },
-  {
-    "id": "M20",
-    "file": "core/src/Presets.cpp",
-    "find": "{ rep.errors.add (\"kit file not saved: \" + err); return false; }",
-    "replace": "{ rep.errors.add (\"kit file not saved: \" + err); }",
-    "filter": "v021api",
-    "why": "GPT-BETA-07: a collect reports saved only when it wrote the kit"
-  },
-  {
-    "id": "M21",
-    "file": "core/src/Presets.cpp",
-    "find": "replaceWithText (stamp, false, false, \"\\n\");",
-    "replace": "replaceWithText (stamp);",
-    "filter": "v021",
-    "why": "CLAUDE-V021-01: the cache stamp must match on reopen (cache reuse)"
-  }
+ {
+  "id": "M01",
+  "file": "core/src/Engine.cpp",
+  "find": "if (! sl.enabled) continue;",
+  "replace": "",
+  "filter": "mix",
+  "why": "disabled processing slots must never run"
+ },
+ {
+  "id": "M02",
+  "file": "core/src/Dsp.cpp",
+  "find": "if (absStart != ~0ull) st.ctlLeft = (int) ((kCtl - (int) (absStart % (std::uint64_t) kCtl)) % kCtl);",
+  "replace": "",
+  "filter": "mix",
+  "why": "block-size invariance of processing chains (BETA-E-01)"
+ },
+ {
+  "id": "M03",
+  "file": "core/src/Kit.cpp",
+  "find": "p.bus = juce::jlimit (-1, kMaxBuses - 1, pr.integer (\"bus\", -1));",
+  "replace": "p.bus = -1;",
+  "filter": "kit",
+  "why": "bus routing must survive save/load"
+ },
+ {
+  "id": "M04",
+  "file": "core/src/Presets.cpp",
+  "find": "if (c == \".\" || c == \"..\") return \"path traversal (..)\";",
+  "replace": "",
+  "filter": "presets.z02",
+  "why": "monolith path traversal rejected"
+ },
+ {
+  "id": "M05",
+  "file": "core/src/Presets.cpp",
+  "find": "if (crc != e.crc) return \"CRC mismatch (damaged data)\";",
+  "replace": "",
+  "filter": "presets.monolith",
+  "why": "damaged monolith data is reported"
+ },
+ {
+  "id": "M06",
+  "file": "core/src/Presets.cpp",
+  "find": "t.notes = notes; t.mute = mute; t.solo = solo;",
+  "replace": "t.mute = mute; t.solo = solo;",
+  "filter": "presets",
+  "why": "a pad preset never changes the target's note map"
+ },
+ {
+  "id": "M07",
+  "file": "core/src/Presets.cpp",
+  "find": "for (int i = keep; i < all.size(); ++i) all[i].deleteFile();",
+  "replace": "",
+  "filter": "presets.rolling",
+  "why": "rolling backups are capped"
+ },
+ {
+  "id": "M08",
+  "file": "core/src/Presets.cpp",
+  "find": "if (now - f.getLastModificationTime() < minAge) continue;",
+  "replace": "",
+  "filter": "presets.rolling",
+  "why": "a temp file of a save in progress is never deleted"
+ },
+ {
+  "id": "M09",
+  "file": "core/src/Engine.cpp",
+  "find": "|| (current->highQualityRender && offline.load (std::memory_order_relaxed));",
+  "replace": "|| current->highQualityRender;",
+  "filter": "mix.meters",
+  "why": "High-quality-when-rendering applies offline only (13 \u00a74.6)"
+ },
+ {
+  "id": "M10",
+  "file": "core/src/Kit.cpp",
+  "find": "if (mc.value != 0.0) o->setProperty (\"value\", mc.value);",
+  "replace": "",
+  "filter": "kit",
+  "why": "macro values persist in the kit"
+ },
+ {
+  "id": "M11",
+  "file": "core/src/Engine.cpp",
+  "find": "if (listening.load (std::memory_order_relaxed))\n        for (int o = 0; o < kNumOutputs; ++o)",
+  "replace": "if (true)\n        for (int o = 0; o < kNumOutputs; ++o)",
+  "filter": "mix.meters",
+  "why": "meters only while the editor is open (closed editor = no work)"
+ },
+ {
+  "id": "M12",
+  "file": "core/src/Presets.cpp",
+  "find": "if (! (applyRouting && preset.hasRouting)) { t.output = output; t.bus = bus; t.chokeGroup = choke; }",
+  "replace": "",
+  "filter": "presets",
+  "why": "pad presets keep the target's routing unless asked"
+ },
+ {
+  "id": "M13",
+  "file": "core/src/Render.cpp",
+  "find": "p.bus = -1; p.output = 0;",
+  "replace": "p.output = 0;",
+  "filter": "render",
+  "why": "a pad render excludes bus processing and always reaches the main output"
+ },
+ {
+  "id": "M14",
+  "file": "core/src/Render.cpp",
+  "find": "if (target.exists()) { r.error = \"a file with this name exists",
+  "replace": "if (false) { r.error = \"a file with this name exists",
+  "filter": "render",
+  "why": "render never overwrites an existing file"
+ },
+ {
+  "id": "M15",
+  "file": "core/src/Dsp.cpp",
+  "find": "if (p[1] == 0) { st.bq[0].setIdentity(); st.bq[0].reset(); }",
+  "replace": "if (p[1] == 0) { st.bq[0].setIdentity(); }",
+  "filter": "v021",
+  "why": "GPT-BETA-01: an EQ band at 0 dB clears its history"
+ },
+ {
+  "id": "M16",
+  "file": "core/src/Kit.cpp",
+  "find": "t.min = a; t.max = b;",
+  "replace": "",
+  "filter": "v021",
+  "why": "GPT-BETA-11: macro ranges are clamped to the target's range"
+ },
+ {
+  "id": "M17",
+  "file": "core/include/sd/Engine.h",
+  "find": "if (t == target) return;                                  // a running ramp continues unchanged",
+  "replace": "",
+  "filter": "v021",
+  "why": "GPT-BETA-12: gain ramps are independent of the callback size"
+ },
+ {
+  "id": "M18",
+  "file": "core/src/Presets.cpp",
+  "find": "bool cached = stampOk && verifyDir (dir);",
+  "replace": "bool cached = stampOk;",
+  "filter": "v021",
+  "why": "GPT-BETA-08: cached files are verified before reuse"
+ },
+ {
+  "id": "M19",
+  "file": "core/src/Presets.cpp",
+  "find": "if ((juce::int64) cdSize > lim.maxCentralDirBytes)",
+  "replace": "if (false)",
+  "filter": "v021",
+  "why": "GPT-BETA-09: central directory bounded before allocation"
+ },
+ {
+  "id": "M20",
+  "file": "core/src/Presets.cpp",
+  "find": "{ rep.errors.add (\"kit file not saved: \" + err); return false; }",
+  "replace": "{ rep.errors.add (\"kit file not saved: \" + err); }",
+  "filter": "v021api",
+  "why": "GPT-BETA-07: a collect reports saved only when it wrote the kit"
+ },
+ {
+  "id": "M21",
+  "file": "core/src/Presets.cpp",
+  "find": "if (! writeTextFileVerified (part.getChildFile (\"complete\"), stamp, me))",
+  "replace": "part.getChildFile (\"complete\").replaceWithText (stamp); if (false)",
+  "filter": "v021",
+  "why": "CLAUDE-V021-01 (+GPT-V021-07 verified marker): the cache stamp must match on reopen (cache reuse)"
+ },
+ {
+  "id": "M22",
+  "file": "core/src/Presets.cpp",
+  "find": "if (fileSha256 (dst) == h) { ++rep.shared; placed = true; }",
+  "replace": "if (true) { ++rep.shared; placed = true; }",
+  "filter": "v022",
+  "why": "GPT-V021-05: an existing file under the name is adopted only if identical"
+ },
+ {
+  "id": "M23",
+  "file": "core/src/Presets.cpp",
+  "find": "if (copyFileVerifiedNoReplace (src, dst, lastErr)) { ++rep.copied; placed = true; continue; }",
+  "replace": "if (copyFileVerified (src, dst, lastErr)) { ++rep.copied; placed = true; continue; }",
+  "filter": "v022",
+  "why": "GPT-V021-05: publication never replaces a file another collect published"
+ },
+ {
+  "id": "M24",
+  "file": "core/src/Kit.cpp",
+  "find": "if (! copyFileVerified (target, backup, be)) { error = \"the previous version could not be backed up (\" + be + \") - nothing was changed\"; return false; }",
+  "replace": "copyFileVerified (target, backup, be);",
+  "filter": "v022",
+  "why": "GPT-V021-07: no new version without a complete copy of the previous one"
+ },
+ {
+  "id": "M25",
+  "file": "core/src/Presets.cpp",
+  "find": "    if (saveBlocked) return false;",
+  "replace": "",
+  "filter": "v022",
+  "why": "GPT-V021-07: a damaged index that could not be preserved is never overwritten"
+ },
+ {
+  "id": "M26",
+  "file": "core/src/Presets.cpp",
+  "find": "return d.createDirectory().wasOk() || d.isDirectory();",
+  "replace": "return d.createDirectory().wasOk();",
+  "filter": "v022",
+  "why": "GPT-V021-05/06: a folder created by a concurrent collect is not an error"
+ }
 ]
