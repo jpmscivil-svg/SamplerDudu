@@ -28,4 +28,5 @@ Joao reports in one sentence in chat; Claude fills in the row, reproduces and cl
 | Install into the normal REAPER (after approval) | Day 1, studio PC | Pending approval |
 | RME 512 pass (isolated REAPER, `TRIAL.md` §4) | First studio session | Pending |
 | RAM comparison: same kit in Battery and Sampler Dudu (Task Manager, REAPER 7.86, RME ASIO) | 5 Dec 2026 | **Done**: REAPER empty 103.8 MB; + Battery 4 empty 356.8 MB (+253); + Icon Kit 2025 (19 cells) ≈ 355–362 MB; + Sampler Dudu with the same 18 files 391.6 MB (≈ +30–37). Sampler Dudu ≈ 7–8× lighter for this one-shot kit. One kit, readings ±5 MB |
+| CPU comparison: same 18/19 samples, every note on every 8th at 120 BPM (stress pattern), REAPER Performance Meter FX CPU, RME ASIO 512 | 5 Dec 2026 | **Done**: Sampler Dudu 0.07 %, Battery 4 0.06–0.07 % (Battery hit its 32-voice cap: 30/32). Both negligible at 512; no meaningful difference. Battery's track meter showed no signal (its output routing in Icon Kit), but its voices were active |
 | Release-readiness assessment (`TRIAL.md` §8) | End of the trial | – |
