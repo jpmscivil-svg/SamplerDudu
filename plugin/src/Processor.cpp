@@ -893,6 +893,7 @@ juce::String Processor::assignFiles (const juce::StringArray& files, int pad, bo
         }
         const auto groups = groupDroppedFiles (audio);
         int placed = 0, series = 0;
+        juce::StringArray seriesNames;
         for (size_t g = 0; g < groups.size(); ++g)
         {
             const int p = pad + (int) g;
@@ -901,34 +902,39 @@ juce::String Processor::assignFiles (const juce::StringArray& files, int pad, bo
             freshPad (pd, p);
             pd.layers.clear();
             for (auto& f : groups[g].files) { Layer l; l.sample.absPath = f; pd.layers.push_back (l); }
-            if (groups[g].series) { pd.layerMode = LayerMode::Velocity; splitVelocityEvenly (pd.layers); ++series; }
+            if (groups[g].series) { pd.layerMode = LayerMode::Velocity; splitVelocityEvenly (pd.layers); ++series; seriesNames.add (groups[g].name + " (" + juce::String (groups[g].files.size()) + ")"); }
             pd.name = groups[g].name;
             ++placed;
         }
         summary << placed << (placed == 1 ? " pad" : " pads") << " filled from pad " << (pad + 1);
-        if (series > 0) summary << "; " << series << " velocity " << (series == 1 ? "set" : "sets") << " grouped onto one pad each";
+        if (series > 0) summary << "; " << series << " velocity " << (series == 1 ? "set" : "sets") << " grouped onto one pad each: "
+                                << seriesNames.joinIntoString (", ") << " – Undo if these were not velocity layers";
         if (placed < (int) groups.size()) summary << "; " << ((int) groups.size() - placed) << " left over (no more pads)";
     });
     return summary;
 }
 
-bool Processor::copyPadTo (int src, int dst, bool merge)
+bool Processor::copyPadTo (int src, int dst, bool merge, int* addedOut, int* availableOut)
 {
+    int added = 0, available = 0;
+    if (addedOut != nullptr) *addedOut = 0;
+    if (availableOut != nullptr) *availableOut = 0;
     if (src < 0 || src >= kMaxPads || dst < 0 || dst >= kMaxPads || src == dst) return false;
-    bool done = false;
     editKit ([&] (Kit& k)
     {
         const Pad s = k.pads[(size_t) src];
         if (! s.used || s.layers.empty()) return;
+        available = (int) s.layers.size();
         auto& d = k.pads[(size_t) dst];
         if (merge)
         {
+            if ((int) d.layers.size() >= kV1Layers) return;
             if (! d.used) { d = Pad(); d.used = true; d.notes = { { juce::jmin (127, 36 + dst), 0 } }; }
             if (d.layers.empty()) d.name = s.name;   // an empty pad (e.g. "Pad 13" of the default kit) takes the source's name
             for (auto& l : s.layers)
             {
                 if ((int) d.layers.size() >= kV1Layers) break;
-                Layer c = l; c.extra = l.extra.clone(); d.layers.push_back (c); done = true;
+                Layer c = l; c.extra = l.extra.clone(); d.layers.push_back (c); ++added;
             }
             return;
         }
@@ -940,9 +946,21 @@ bool Processor::copyPadTo (int src, int dst, bool merge)
         for (auto& l : d.layers) l.extra = l.extra.clone();
         for (auto& sl : d.fx) sl.extra = sl.extra.clone();
         d.notes = notes; d.mute = mute; d.solo = solo;
-        done = true;
+        added = available;
     });
-    return done;
+    if (addedOut != nullptr) *addedOut = added;
+    if (availableOut != nullptr) *availableOut = available;
+    return added > 0;
+}
+
+bool Processor::pastePadTextToPads (const std::vector<int>& pads, const juce::String& text, juce::String& error)
+{
+    PadPreset pp; LoadReport rep;
+    if (! padFromClipboardText (text, pp, rep)) { error = rep.fatal.isNotEmpty() ? rep.fatal : "The clipboard holds no Sampler Dudu pad"; return false; }
+    bool any = false;
+    editKit ([&] (Kit& k) { for (int p : pads) if (p >= 0 && p < kMaxPads) { applyPadPreset (k, p, pp, false); any = true; } });
+    if (! any) error = "no such pad";
+    return any;
 }
 
 void Processor::editPads (const std::vector<int>& pads, const std::function<void (Pad&, int)>& change)

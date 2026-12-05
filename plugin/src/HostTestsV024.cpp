@@ -174,7 +174,7 @@ TEST (host24, t08_ui_multi_select_and_menu_actions)
     CHECK (e->padSoloed (0));
     e->runPadMenuAction (sdp::Editor::MClear, { 0, 1 });
     k = p->getKit();
-    CHECK (! k.pads[0].used && k.pads[0].notes[0].note == 36 && ! k.pads[1].used && k.pads[1].notes[0].note == 37);
+    CHECK (k.pads[0].layers.empty() && k.pads[0].notes[0].note == 36 && k.pads[1].layers.empty() && k.pads[1].notes[0].note == 37);
     // split velocity on a pad stacked by Shift+drop
     p->assignFiles ({ f[2], f[3] }, 2, true);
     e->runPadMenuAction (sdp::Editor::MSplitVel, { 2 });
@@ -224,3 +224,149 @@ TEST (host24, t02_long_path_name_is_identity_without_short_names)
     CHECK (sdp::Processor::longPathName (f) == f);
     CHECK (sdp::Processor::longPathName ("C:\\nope\\MISSIN~1.WAV") == "C:\\nope\\MISSIN~1.WAV");   // not found: unchanged
 }
+
+// ---------------------------------------------------------------------------------------------- adversarial review (R24-*)
+TEST (host24, r24_1_clear_keeps_the_learned_note_through_save_drop_and_copy)
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    UserData24 ud (dir24 ("r1ud"));
+    auto d = dir24 ("r1");
+    auto p = proc24();
+    p->assignFiles ({ wav24 (d, "kick", 1).getFullPathName(), wav24 (d, "hat", 3).getFullPathName() }, 3, false);
+    p->editKit ([] (Kit& k) { k.pads[3].notes = { { 60, 10 } }; k.pads[4].notes = { { 70, 0 } }; });   // learned from an e-kit
+    CHECK (p->waitForLoads (20000));
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
+    auto* e = dynamic_cast<sdp::Editor*> (ed.get());
+    e->runPadMenuAction (sdp::Editor::MClear, { 3, 4 });
+    CHECK (p->getKit().pads[3].layers.empty() && p->getKit().pads[3].notes[0].note == 60);
+    auto kf = d.getChildFile ("r1.dudukit"); juce::String err;
+    CHECK (p->saveKit (kf, err));
+    auto q = proc24(); CHECK (q->loadKit (kf, err)); q->waitForLoads (20000);
+    const auto rp = q->getKit().pads[3];
+    CHECK_MSG (! rp.notes.empty() && rp.notes[0].note == 60 && rp.notes[0].channel == 10, "after save/load");
+    p->assignFiles ({ wav24 (d, "snare", 2).getFullPathName() }, 3, false);
+    CHECK_MSG (p->getKit().pads[3].notes[0].note == 60, "after a drop on the cleared pad");
+    p->assignFiles ({ wav24 (d, "tom", 5).getFullPathName() }, 6, false);
+    CHECK (p->copyPadTo (6, 4, false));
+    CHECK_MSG (p->getKit().pads[4].notes[0].note == 70, "after a pad copy onto the cleared pad");
+    // a cleared pad still answers its note in the MIDI strip (not "unmapped")
+    e->runPadMenuAction (sdp::Editor::MClear, { 3 });
+    e->refreshForShots();
+    e->onMidiEvent ({ 60, 10, 100, 1 });
+    CHECK (! e->midiStripText().contains ("unmapped"));
+}
+
+TEST (host24, r24_2_paste_into_several_pads_is_one_undo_step)
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    UserData24 ud (dir24 ("r2ud"));
+    auto d = dir24 ("r2");
+    auto p = proc24();
+    p->assignFiles ({ wav24 (d, "a", 1).getFullPathName(), wav24 (d, "b", 2).getFullPathName(), wav24 (d, "c", 3).getFullPathName(), wav24 (d, "x", 4).getFullPathName() }, 0, false);
+    CHECK (p->waitForLoads (20000));
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
+    auto* e = dynamic_cast<sdp::Editor*> (ed.get());
+    juce::SystemClipboard::copyTextToClipboard (p->copyPadText (3));
+    e->runPadMenuAction (sdp::Editor::MPaste, { 0, 1, 2 });
+    auto k = p->getKit();
+    CHECK (k.pads[0].name == "x" && k.pads[1].name == "x" && k.pads[2].name == "x");
+    CHECK (k.pads[0].notes[0].note == 36 && k.pads[2].notes[0].note == 38);   // notes kept
+    CHECK (p->undo());
+    k = p->getKit();
+    CHECK_MSG (k.pads[0].name == "a" && k.pads[1].name == "b" && k.pads[2].name == "c", k.pads[0].name + "," + k.pads[1].name + "," + k.pads[2].name);
+}
+
+TEST (host24, r24_3_selection_never_reaches_pads_hidden_by_a_smaller_view)
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    UserData24 ud (dir24 ("r3ud"));
+    auto p = proc24();
+    p->editKit ([] (Kit& k) { k.layout = 64; for (int i = 0; i < 64; ++i) { k.pads[(size_t) i].used = true; k.pads[(size_t) i].name = "P" + juce::String (i + 1); k.pads[(size_t) i].notes = { { juce::jmin (127, 36 + i), 0 } }; } });
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
+    auto* e = dynamic_cast<sdp::Editor*> (ed.get());
+    e->refreshForShots();
+    e->clickPad (2, false, false);
+    e->clickPad (50, false, true);   // range 2..50 in the 64 view
+    p->editKit ([] (Kit& k) { k.layout = 16; }); e->refreshForShots();   // view switched to 16
+    auto t = e->menuTargets (2);
+    for (int x : t) CHECK_MSG (x < 16, "range: hidden pad " + juce::String (x));
+    e->runPadMenuAction (sdp::Editor::MClear, t);
+    CHECK (p->getKit().pads[40].name == "P41");
+    // Ctrl focus never moves to a hidden pad
+    p->editKit ([] (Kit& k) { k.layout = 64; }); e->refreshForShots();
+    e->clickPad (2, false, false); e->clickPad (50, true, false);
+    p->editKit ([] (Kit& k) { k.layout = 16; }); e->refreshForShots();
+    e->clickPad (2, true, false);
+    CHECK_MSG (e->selectedPad < 16, "focus " + juce::String (e->selectedPad));
+    t = e->menuTargets (e->selectedPad);
+    for (int x : t) CHECK_MSG (x < 16, "ctrl: hidden pad " + juce::String (x));
+}
+
+TEST (host24, r24_4_merge_reports_a_full_or_partly_full_target)
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    UserData24 ud (dir24 ("r4ud"));
+    auto d = dir24 ("r4");
+    auto p = proc24();
+    juce::StringArray many; for (int i = 0; i < 16; ++i) many.add (wav24 (d, "l" + juce::String (i), (unsigned) (10 + i)).getFullPathName());
+    p->assignFiles (many, 1, true);
+    p->assignFiles ({ wav24 (d, "src", 99).getFullPathName() }, 0, false);
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
+    auto* e = dynamic_cast<sdp::Editor*> (ed.get());
+    e->dropPadOnPad (0, 1, true);
+    CHECK_MSG (! e->messageText().contains ("is empty") && e->messageText().contains ("16"), e->messageText());
+    // partial: 10 + 10 -> 6 added, said so
+    p->assignFiles (hhSeries (d, 10, "A"), 5, false);
+    p->assignFiles (hhSeries (d, 10, "B"), 6, false);
+    e->dropPadOnPad (5, 6, true);
+    CHECK_MSG (e->messageText().contains ("6 of 10"), e->messageText());
+}
+
+TEST (host24, r24_6_split_velocity_skips_round_robin_and_random_pads)
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    UserData24 ud (dir24 ("r6ud"));
+    auto d = dir24 ("r6");
+    auto p = proc24();
+    p->assignFiles ({ wav24 (d, "a", 1).getFullPathName(), wav24 (d, "b", 2).getFullPathName() }, 0, true);
+    p->assignFiles ({ wav24 (d, "c", 3).getFullPathName(), wav24 (d, "e", 4).getFullPathName() }, 1, true);
+    p->editKit ([] (Kit& k) { k.pads[1].layerMode = LayerMode::RoundRobin; k.pads[1].layers[0].velHi = 90; });
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
+    auto* e = dynamic_cast<sdp::Editor*> (ed.get());
+    e->runPadMenuAction (sdp::Editor::MSplitVel, { 0, 1 });
+    const auto k = p->getKit();
+    CHECK (k.pads[1].layerMode == LayerMode::RoundRobin && k.pads[1].layers[0].velHi == 90);
+    CHECK (e->messageText().contains ("skipped"));
+}
+
+TEST (host24, t06_follow_on_moves_the_panel)
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    UserData24 ud (dir24 ("t06b"));
+    auto p = proc24();
+    p->editKit ([] (Kit& k) { k.pads[4].used = true; });
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
+    auto* e = dynamic_cast<sdp::Editor*> (ed.get());
+    e->setListenFollows (true);
+    e->selectPad (10); e->clearPinForTests();
+    e->onMidiEvent ({ 40, 1, 100, 1 });
+    CHECK (e->selectedPad == 4);
+}
+
+#if JUCE_WINDOWS
+extern "C" __declspec (dllimport) unsigned long __stdcall GetShortPathNameW (const wchar_t*, wchar_t*, unsigned long);
+TEST (host24, t02_a_short_8_3_name_is_expanded_on_drop)
+{
+    auto d = dir24 ("t02win");
+    auto f = wav24 (d, "a really long sample name for the eight dot three test", 7);
+    wchar_t buf[1024] = {};
+    const auto n = GetShortPathNameW (f.getFullPathName().toWideCharPointer(), buf, 1024);
+    const juce::String shortName (buf);
+    sdt::note ("short", shortName);
+    if (n == 0 || ! shortName.containsChar ('~')) { sdt::note ("skipped", "8.3 names disabled on this volume"); return; }
+    CHECK (sdp::Processor::longPathName (shortName) == f.getFullPathName());
+    auto p = proc24();
+    p->assignFiles ({ shortName }, 0, false);
+    CHECK (p->getKit().pads[0].name == "a really long sample name for the eight dot three test");
+}
+#endif

@@ -242,7 +242,7 @@
  {
   "id": "M31",
   "file": "core/src/DropRules.cpp",
-  "find": "        const auto id = juce::File (p).getParentDirectory().getFullPathName().toLowerCase() + \"|\" + key.toLowerCase();",
+  "find": "        const auto id = juce::File (p).getParentDirectory().getFullPathName() + \"|\" + key.toLowerCase();",
   "replace": "        const auto id = key.toLowerCase();",
   "filter": "v024",
   "why": "T-03: same-named series in two folders are never merged"

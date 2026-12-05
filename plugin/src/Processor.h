@@ -82,7 +82,10 @@ public:
     juce::String assignFiles (const juce::StringArray& files, int pad, bool asLayers);
     // v0.2.4 (T-04/T-07): pad drag. Copy: the target gets everything of the source except its own MIDI note(s) and its
     // mute/solo state. Merge: the source's layers are appended to the target (up to 16). Returns false if nothing to do.
-    bool copyPadTo (int src, int dst, bool mergeAsLayers);
+    // `added` = layers copied/added, `available` = layers on the source (0: nothing to copy; merge into a full pad: added 0).
+    bool copyPadTo (int src, int dst, bool mergeAsLayers, int* added = nullptr, int* available = nullptr);
+    // R24-2: a pad from the clipboard into several pads as one undoable step (note, mute/solo and routing kept)
+    bool pastePadTextToPads (const std::vector<int>& pads, const juce::String& text, juce::String& error);
     // v0.2.4 (T-08): one undoable edit applied to several pads
     void editPads (const std::vector<int>& pads, const std::function<void (sd::Pad&, int)>& change);
     // v0.2.4 (T-06): whether MIDI Listen makes the editor follow struck pads – remembered for all instances, default off

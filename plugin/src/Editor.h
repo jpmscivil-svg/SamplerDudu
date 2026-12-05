@@ -147,6 +147,7 @@ public:
     std::vector<int> menuTargets (int clickedPad);             // the selection if the pad is in it, else just that pad
     enum MenuAction { MCopy = 1, MPaste, MRename, MMute, MSolo, MSplitVel, MClear, MColour0 = 100, MOutput0 = 200, MBus0 = 300, MChoke0 = 400 };
     void runPadMenuAction (int action, const std::vector<int>& targets);
+    void pruneSelection();                                     // R24-3: the selection only holds pads of the current view
     void showPadMenu (int clickedPad);
     void dropPadOnPad (int src, int dst, bool merge);
     void setMessage (const juce::String& m) { message.setText (m, juce::dontSendNotification); }

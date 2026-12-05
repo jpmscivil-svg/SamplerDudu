@@ -559,7 +559,7 @@ Editor::Editor (Processor& owner) : juce::AudioProcessorEditor (owner), proc (ow
     add (kitName); kitName.setEditable (true); kitName.setFont (juce::Font (juce::FontOptions (15.0f, juce::Font::bold)));
     kitName.onTextChange = [this] { const auto t = kitName.getText(); proc.editKit ([t] (Kit& k) { k.name = t; }); };
     add (layoutBox); layoutBox.addItem ("16 pads", 16); layoutBox.addItem ("32 pads", 32); layoutBox.addItem ("64 pads", 64);
-    layoutBox.onChange = [this] { if (refreshing) return; const int v = layoutBox.getSelectedId(); proc.editKit ([v] (Kit& k) { k.layout = v; }); kit.layout = v; if (selectedPad >= v) selectPad (0); grid.repaint(); };
+    layoutBox.onChange = [this] { if (refreshing) return; const int v = layoutBox.getSelectedId(); proc.editKit ([v] (Kit& k) { k.layout = v; }); kit.layout = v; if (selectedPad >= v) selectPad (0); pruneSelection(); grid.repaint(); };
     add (qualityBox); qualityBox.addItem ("High quality", 1); qualityBox.addItem ("Draft (low CPU)", 2); qualityBox.addItem ("Draft live, High render", 3);
     qualityBox.onChange = [this]
     {
@@ -845,6 +845,7 @@ void Editor::refreshFromProcessor()
     refreshing = true;
     kitName.setText (kit.name, juce::dontSendNotification);
     layoutBox.setSelectedId (kit.layout, juce::dontSendNotification);
+    pruneSelection();
     qualityBox.setSelectedId (kit.quality == Quality::High ? 1 : (kit.highQualityRender ? 3 : 2), juce::dontSendNotification);
     refreshing = false;
     if (selectedPad >= kit.layout) selectedPad = 0;
@@ -898,10 +899,19 @@ bool Editor::pasteToSelectedPad (bool withRouting)
 }
 
 // ---------------------------------------------------------------------------------------------- v0.2.4 pad gestures
+void Editor::pruneSelection()
+{
+    for (auto it = multi.begin(); it != multi.end();) it = *it >= kit.layout ? multi.erase (it) : std::next (it);
+    if (selectedPad < kit.layout) multi.insert (selectedPad);
+    if (multi.empty()) multi.insert (0);
+    if (anchorPad >= kit.layout || anchorPad < 0) anchorPad = *multi.begin();
+}
+
 void Editor::clickPad (int p, bool ctrl, bool shift)
 {
     if (p < 0 || p >= kMaxPads) return;
     noteUserInteraction();
+    pruneSelection();
     if (! ctrl && ! shift) { selectPad (p); return; }
     auto keep = multi; const int anchor = anchorPad;
     if (shift)
@@ -936,24 +946,32 @@ bool Editor::padSoloed (int p) const
 
 std::vector<int> Editor::selectedPads() const
 {
-    std::vector<int> v (multi.begin(), multi.end());
+    // only pads visible in the current 16/32/64 view (a range selected in a larger view never reaches hidden pads)
+    std::vector<int> v;
+    for (int p : multi) if (p < kit.layout || p == selectedPad) v.push_back (p);
     if (! multi.count (selectedPad)) v.push_back (selectedPad);
+    std::sort (v.begin(), v.end());
     return v;
 }
 
 std::vector<int> Editor::menuTargets (int clickedPad)
 {
+    pruneSelection();
     if (! isPadInSelection (clickedPad)) selectPad (clickedPad);
     return selectedPads();
 }
 
 void Editor::dropPadOnPad (int src, int dst, bool merge)
 {
-    const bool ok = proc.copyPadTo (src, dst, merge);
+    int added = 0, available = 0;
+    proc.copyPadTo (src, dst, merge, &added, &available);
     selectPad (dst);
-    setMessage (! ok ? "Pad " + juce::String (src + 1) + " is empty – nothing to copy"
-                     : merge ? "Pad " + juce::String (src + 1) + " added to pad " + juce::String (dst + 1) + " as layers"
-                             : "Pad " + juce::String (src + 1) + " copied to pad " + juce::String (dst + 1) + " (its note kept)");
+    const auto a = "pad " + juce::String (src + 1), b = "pad " + juce::String (dst + 1);
+    if (available == 0) setMessage ("Pad " + juce::String (src + 1) + " is empty – nothing to copy");
+    else if (! merge) setMessage ("Pad " + juce::String (src + 1) + " copied to " + b + " (its note and mute/solo kept)");
+    else if (added == 0) setMessage ("Pad " + juce::String (dst + 1) + " already has 16 layers – nothing added");
+    else if (added < available) setMessage (juce::String (added) + " of " + juce::String (available) + " layers of " + a + " added to " + b + " (16 layers max)");
+    else setMessage (juce::String (added) + (added == 1 ? " layer of " : " layers of ") + a + " added to " + b);
 }
 
 void Editor::runPadMenuAction (int a, const std::vector<int>& targets)
@@ -965,10 +983,9 @@ void Editor::runPadMenuAction (int a, const std::vector<int>& targets)
     if (a == MCopy) { copySelectedPad(); return; }
     if (a == MPaste)
     {
-        juce::String err; int ok = 0;
-        const auto text = juce::SystemClipboard::getTextFromClipboard();
-        for (int p : targets) if (proc.pastePadText (p, text, false, err)) ++ok;
-        setMessage (ok > 0 ? "Pasted into " + label + " (note, mute/solo and routing kept)" : err);
+        juce::String err;
+        const bool ok = proc.pastePadTextToPads (targets, juce::SystemClipboard::getTextFromClipboard(), err);
+        setMessage (ok ? "Pasted into " + label + " (note, mute/solo and routing kept)" : err);
         return;
     }
     if (a == MRename) { selectPad (targets[0]); padName.showEditor(); return; }
@@ -982,14 +999,28 @@ void Editor::runPadMenuAction (int a, const std::vector<int>& targets)
     }
     if (a == MSplitVel)
     {
-        int n = 0;
-        proc.editPads (targets, [&n] (Pad& pd, int) { if (pd.layers.size() > 1) { pd.layerMode = LayerMode::Velocity; splitVelocityEvenly (pd.layers); ++n; } });
-        setMessage (n > 0 ? "Velocity split evenly on " + juce::String (n) + (n == 1 ? " pad" : " pads") : "Needs a pad with 2 or more layers");
+        int n = 0, skipped = 0;
+        proc.editPads (targets, [&] (Pad& pd, int)
+        {
+            if (pd.layers.size() < 2) return;
+            if (pd.layerMode != LayerMode::Velocity) { ++skipped; return; }   // round robin / random / probability pads keep their setup
+            splitVelocityEvenly (pd.layers); ++n;
+        });
+        juce::String m = n > 0 ? "Velocity split evenly on " + juce::String (n) + (n == 1 ? " pad" : " pads") : juce::String ("Nothing split");
+        if (skipped > 0) m << "; skipped " << skipped << " not in Velocity layer mode (set LAYERS to Velocity first)";
+        else if (n == 0) m << " – needs a pad with 2 or more layers";
+        setMessage (m);
         return;
     }
     if (a == MClear)
     {
-        proc.editPads (targets, [] (Pad& pd, int p) { auto notes = pd.notes; pd = Pad(); pd.notes = notes.empty() ? std::vector<NoteMap> { { juce::jmin (127, 36 + p), 0 } } : notes; });
+        // R24-1: the pad stays (used, no layers – the state Learn creates), so its note is saved, matched and kept by later drops
+        proc.editPads (targets, [] (Pad& pd, int p)
+        {
+            auto notes = pd.notes;
+            pd = Pad(); pd.used = true; pd.name = "Pad " + juce::String (p + 1);
+            pd.notes = notes.empty() ? std::vector<NoteMap> { { juce::jmin (127, 36 + p), 0 } } : notes;
+        });
         setMessage ("Cleared " + label + " (notes kept; Undo restores)");
         return;
     }

@@ -50,7 +50,7 @@ std::vector<DropGroup> groupDroppedFiles (const juce::StringArray& paths)
     {
         juce::String key; int num = 0;
         if (! velocitySeriesKey (stem (p), key, num)) continue;
-        const auto id = juce::File (p).getParentDirectory().getFullPathName().toLowerCase() + "|" + key.toLowerCase();
+        const auto id = juce::File (p).getParentDirectory().getFullPathName() + "|" + key.toLowerCase();
         auto& c = cands[id];
         if (c.key.isEmpty()) c.key = key;
         c.members.push_back ({ num, p });
