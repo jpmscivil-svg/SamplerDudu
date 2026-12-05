@@ -1,6 +1,7 @@
 #pragma once
 #include "Test.h"
 #include "sd/Engine.h"
+#include "sd/TestFaults.h"
 #include <cmath>
 #include <memory>
 #include <vector>
@@ -37,6 +38,17 @@ struct Harness
     void noteOn (int note, int vel = 100, int offset = 0, int ch = 1) { midi.addEvent (juce::MidiMessage::noteOn (ch, note, (juce::uint8) vel), offset); }
     void noteOff (int note, int offset = 0, int ch = 1) { midi.addEvent (juce::MidiMessage::noteOff (ch, note), offset); }
 };
+
+#ifdef SD_TEST_FAULTS   // sd_tests only (TestUtil is also compiled into the plugin's host-test tool, which has no gate)
+// C1: "disk full" on every platform – while alive, core file writes fail once `bytes` bytes in total have been written
+// (sd/TestFaults.h); the destructor lifts the limit again, also when a CHECK fails or the test throws.
+struct DiskFullAfter
+{
+    explicit DiskFullAfter (juce::int64 bytes) { sd::testfaults::failWritesAfter (bytes); }
+    ~DiskFullAfter() { sd::testfaults::clear(); }
+    DiskFullAfter (const DiskFullAfter&) = delete; DiskFullAfter& operator= (const DiskFullAfter&) = delete;
+};
+#endif
 
 double rms (const float* x, size_t n);
 double peak (const float* x, size_t n);

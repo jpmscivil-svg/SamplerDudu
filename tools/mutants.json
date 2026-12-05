@@ -350,5 +350,69 @@
   "replace": "",
   "filter": "compat_releases",
   "why": "C2 (v0.2.0+ portable kits): an opened portable kit records where each sample came from"
+ },
+ {
+  "id": "M45",
+  "file": "core/src/Kit.cpp",
+  "find": "CoreFileOutputStream os (tmp.getFile());\n        if (os.failedToOpen())",
+  "replace": "CoreFileOutputStream os (target);\n        if (os.failedToOpen())",
+  "filter": "disk_faults",
+  "why": "C1: a text file (kit, preset, index) is written to a temporary file and only then renamed over the target"
+ },
+ {
+  "id": "M46",
+  "file": "core/src/Kit.cpp",
+  "find": "        if (! wrote || os.getStatus().failed()) { error = \"could not write \" + target.getFileName() + \": \" + os.getStatus().getErrorMessage() + \" (disk full?)\"; return false; }\n    }\n    juce::MemoryBlock back;\n    if (! tmp.getFile().loadFileAsData (back) || back.getSize() != bytes.size() || (bytes.size() > 0 && std::memcmp (back.getData(), bytes.data(), bytes.size()) != 0))\n    { error = \"the written copy of \" + target.getFileName() + \" is incomplete (disk full?) - the existing file was kept\"; return false; }",
+  "replace": "    }\n    juce::MemoryBlock back;",
+  "filter": "disk_faults",
+  "why": "C1: a failed or incomplete text write (write result, stream status, byte-for-byte read-back) is never published"
+ },
+ {
+  "id": "M47",
+  "file": "core/src/Kit.cpp",
+  "find": "if (! copyFileVerified (target, backup, be)) { error = \"the previous version could not be backed up (\" + be + \") - nothing was changed\"; return false; }",
+  "replace": "copyFileVerified (target, backup, be);",
+  "filter": "disk_faults",
+  "why": "C1: backup-before-replace - no new version without a good copy of the previous one (.bak)"
+ },
+ {
+  "id": "M48",
+  "file": "core/src/Kit.cpp",
+  "find": "if (! copyFileBytes (src, tmp.getFile()) || tmp.getFile().getSize() != src.getSize() || fileSha256 (tmp.getFile()) != want)",
+  "replace": "if (! copyFileBytes (src, tmp.getFile()) && false)",
+  "filter": "disk_faults",
+  "why": "C1: a copy (backups, collect, .corrupt) is verified (write result, size, SHA-256) before it is published"
+ },
+ {
+  "id": "M49",
+  "file": "core/src/Presets.cpp",
+  "find": "CoreFileOutputStream os (tmp.getFile());\n        if (! os.openedOk())",
+  "replace": "CoreFileOutputStream os (file);\n        if (! os.openedOk())",
+  "filter": "disk_faults",
+  "why": "C1: a portable kit (.dudukitz) is written to a temporary file and only then renamed over the target"
+ },
+ {
+  "id": "M50",
+  "file": "core/src/Presets.cpp",
+  "find": "        if (os.getStatus().failed()) { error = os.getStatus().getErrorMessage(); return false; }\n    }\n    // read back and validate before replacing anything\n    std::vector<MonolithEntry> es; juce::StringArray probs;\n    if (! validateMonolith (tmp.getFile(), es, probs, lim)) { error = \"written monolith failed validation: \" + probs.joinIntoString (\"; \"); return false; }",
+  "replace": "    }",
+  "filter": "disk_faults",
+  "why": "C1: a portable kit that could not be written completely (stream status, read-back validation) never replaces the old one"
+ },
+ {
+  "id": "M51",
+  "file": "core/src/Presets.cpp",
+  "find": "if (err.isNotEmpty()) { errs.add (e->name + \": \" + err + \" - not loaded\"); part.getChildFile (nm).deleteFile(); damaged.insert (e); }",
+  "replace": "if (err.isNotEmpty()) {}",
+  "filter": "disk_faults",
+  "why": "C1: a sample that could not be extracted completely is reported, deleted and never loaded or published in the cache"
+ },
+ {
+  "id": "M52",
+  "file": "core/src/Render.cpp",
+  "find": "if (file.getStatus().failed()) { r.ok = false; r.error = \"write failed (disk full?)\"; return r; }",
+  "replace": "",
+  "filter": "disk_faults",
+  "why": "C1: a render whose last write (the final WAV header) failed is refused, not published"
  }
 ]

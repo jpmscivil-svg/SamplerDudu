@@ -457,7 +457,7 @@ bool writeMonolith (const Kit& kit, const juce::File& file, String& error, Colle
 
     juce::TemporaryFile tmp (file);
     {
-        juce::FileOutputStream os (tmp.getFile());
+        CoreFileOutputStream os (tmp.getFile());
         if (! os.openedOk()) { error = "cannot write " + tmp.getFile().getFullPathName(); return false; }
         struct Cd { String name; juce::uint32 crc = 0, size = 0, offset = 0; };
         std::vector<Cd> cd;
@@ -680,7 +680,7 @@ bool openMonolith (const juce::File& file, const juce::File& cacheRoot, Kit& kit
         {
             String err;
             {
-                juce::FileOutputStream os (part.getChildFile (nm));
+                CoreFileOutputStream os (part.getChildFile (nm));
                 if (! os.openedOk()) err = "cannot write cache";
                 else { err = extract (*e, &os, nullptr); os.flush(); if (err.isEmpty() && os.getStatus().failed()) err = "cannot write cache"; }
             }

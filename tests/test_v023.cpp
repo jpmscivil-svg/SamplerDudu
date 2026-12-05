@@ -108,13 +108,32 @@ TEST (v023, run4_asset_portable_kit_opens)
     CHECK (layers == 8 && ok == 8 && r.padErrors.isEmpty());
 }
 
+// CLAUDE-V021-01 kept honest after GPT-V022-03: reopening the same archive reuses its verified folder WITHOUT extracting
+// anything. C1: proven directly on every platform – the test fault gate counts every byte core writes to a file, and a
+// reopen writes none (the folder-time version below is POSIX only: a folder's modification time is not portable).
+TEST (v023, reopening_the_same_archive_extracts_nothing)
+{
+    const auto src = dir23 ("v023_reuse_src"), cache = dir23 ("v023_reuse_cache");
+    auto kick = wav23 (src, "kick.wav", 321);
+    const auto a = monolith23 (src, { kick }, "Reuse");
+    sd::testfaults::clear();
+    { Kit k; LoadReport r; CHECK (openMonolith (a, cache, k, r) && r.padErrors.isEmpty()); }
+    const auto firstOpen = sd::testfaults::bytesWritten();
+    sd::testfaults::clear();
+    { Kit k; LoadReport r; CHECK (openMonolith (a, cache, k, r) && r.padErrors.isEmpty()); }
+    const auto reopen = sd::testfaults::bytesWritten();
+    sdt::note ("bytes_written_first_open", firstOpen); sdt::note ("bytes_written_reopen", reopen);
+    CHECK (firstOpen > 0);       // the counter sees the extraction
+    CHECK (reopen == 0);         // nothing extracted, nothing written
+}
+
 #if ! JUCE_WINDOWS
 // CLAUDE-V021-01 kept honest after GPT-V022-03: reopening the same archive reuses its verified folder WITHOUT extracting
 // anything (a folder that verifies is now also kept when the stamp differs, so the cache-file time alone no longer shows
 // whether an extraction happened: the cache root's own time does - any temporary folder changes it)
-TEST (v023, reopening_the_same_archive_extracts_nothing)
+TEST (v023, reopening_the_same_archive_extracts_nothing_mtime)   // original version (cache folder time)
 {
-    const auto src = dir23 ("v023_reuse_src"), cache = dir23 ("v023_reuse_cache");
+    const auto src = dir23 ("v023_reuse_src_mt"), cache = dir23 ("v023_reuse_cache_mt");
     auto kick = wav23 (src, "kick.wav", 321);
     const auto a = monolith23 (src, { kick }, "Reuse");
     { Kit k; LoadReport r; CHECK (openMonolith (a, cache, k, r) && r.padErrors.isEmpty()); }

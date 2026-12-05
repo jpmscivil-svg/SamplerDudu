@@ -2,6 +2,7 @@
 // The kit document is shared with Sample Library Dudu. Unknown fields are preserved on save at every level.
 #pragma once
 #include <juce_core/juce_core.h>
+#include "sd/TestFaults.h"   // C1: declares nothing unless SD_TEST_FAULTS (test builds)
 #include <array>
 #include <vector>
 
@@ -170,6 +171,36 @@ juce::String routingManifest (const Kit& kit, const juce::String& instanceId);
 bool macroTargetRange (const Kit& kit, const juce::String& path, double& lo, double& hi);
 // Drops non-finite targets, clamps min/max into each target's range and caps the counts; problems go to `report`.
 void sanitizeMacros (Kit& kit, LoadReport* report);
+
+// C1: every byte core writes to a file goes through a CoreFileOutputStream. In production builds it IS
+// juce::FileOutputStream (an alias: no extra code). In test builds (SD_TEST_FAULTS) each write first asks the fault gate
+// (sd/TestFaults.h); a refused write keeps only the allowed bytes, returns false and makes getStatus() report a failure,
+// exactly like a write that hits a full disk.
+#ifdef SD_TEST_FAULTS
+class CoreFileOutputStream : public juce::FileOutputStream
+{
+public:
+    using juce::FileOutputStream::FileOutputStream;
+    bool write (const void* data, size_t n) override
+    {
+        const auto allowed = testfaults::detail::admit ((juce::int64) n);
+        const bool ok = allowed <= 0 || juce::FileOutputStream::write (data, (size_t) allowed);
+        return accept (ok && allowed == (juce::int64) n);
+    }
+    bool writeRepeatedByte (juce::uint8 byte, size_t n) override
+    {
+        const auto allowed = testfaults::detail::admit ((juce::int64) n);
+        const bool ok = allowed <= 0 || juce::FileOutputStream::writeRepeatedByte (byte, (size_t) allowed);
+        return accept (ok && allowed == (juce::int64) n);
+    }
+    juce::Result getStatus() const { return refused ? juce::Result::fail ("disk full (test fault gate)") : juce::FileOutputStream::getStatus(); }
+private:
+    bool accept (bool ok) { refused = refused || ! ok; return ok; }
+    bool refused = false;
+};
+#else
+using CoreFileOutputStream = juce::FileOutputStream;
+#endif
 
 // Atomic file save with .bak (spec 13 §5.4)
 bool saveKitFile (const Kit& kit, const juce::File& file, juce::String& error);

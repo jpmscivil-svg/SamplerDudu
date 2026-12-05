@@ -337,11 +337,31 @@ TEST (v021, beta10_simultaneous_renders_to_one_name_never_both_succeed)
     CHECK (none == 0);
 }
 
+// CLAUDE-V021-02 (found with GPT's failure-injection advice): a save that hits a full disk must fail and keep the old file.
+// C1: runs on every platform through the test fault gate (the RLIMIT_FSIZE original follows, POSIX only).
+TEST (v021, disk_full_during_a_kit_save_never_replaces_the_kit_with_a_truncated_file)
+{
+    const auto d = freshDir ("v021_full");
+    const auto f = d.getChildFile ("Kit.dudukit");
+    Kit a = Kit::makeDefault(); a.name = "A";
+    juce::String err;
+    CHECK (saveKitFile (a, f, err));
+    const auto before = f.loadFileAsString();
+    Kit b = a; b.name = juce::String::repeatedString ("B", 20000);         // the new version is larger than the space left
+    juce::String err2; bool ok = false;
+    { sdt::DiskFullAfter full ((juce::int64) before.length() + 1024); ok = saveKitFile (b, f, err2); }
+    sdt::note ("save_reported_ok", ok); sdt::note ("error", err2);
+    sdt::note ("file_bytes_after", (int) f.getSize()); sdt::note ("file_bytes_before", (int) before.length());
+    CHECK (! ok);
+    CHECK (f.loadFileAsString() == before);
+    Kit back; LoadReport rep; CHECK (loadKitFile (f, back, rep) && back.name == "A");
+}
+
 #if ! JUCE_WINDOWS
 #include <sys/resource.h>
 #include <csignal>
-// CLAUDE-V021-02 (found with GPT's failure-injection advice): a save that hits a full disk must fail and keep the old file
-TEST (v021, disk_full_during_a_kit_save_never_replaces_the_kit_with_a_truncated_file)
+// The original RLIMIT_FSIZE version (POSIX only): a real file-size limit from the OS, kept as an additional check
+TEST (v021, disk_full_during_a_kit_save_never_replaces_the_kit_with_a_truncated_file_rlimit)
 {
     const auto d = freshDir ("v021_full");
     const auto f = d.getChildFile ("Kit.dudukit");

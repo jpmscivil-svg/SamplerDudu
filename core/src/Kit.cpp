@@ -590,7 +590,7 @@ bool writeTextFileVerified (const juce::File& target, const juce::String& text, 
       for (size_t i = 0; i < raw.size(); ++i) if (! (raw[i] == '\r' && i + 1 < raw.size() && raw[i + 1] == '\n')) bytes.push_back (raw[i]); }
     juce::TemporaryFile tmp (target);
     {
-        juce::FileOutputStream os (tmp.getFile());
+        CoreFileOutputStream os (tmp.getFile());
         if (os.failedToOpen()) { error = "could not write temporary file: " + os.getStatus().getErrorMessage(); return false; }
         os.setPosition (0); os.truncate();
         const bool wrote = bytes.empty() || os.write (bytes.data(), bytes.size());
@@ -611,12 +611,33 @@ bool writeTextFileVerified (const juce::File& target, const juce::String& text, 
 
 namespace
 {
+// C1: the copy is written by core (through CoreFileOutputStream, so the test fault gate sees every byte); it used to be
+// File::copyFileTo. The result is checked by the caller exactly as before (size + SHA-256).
+bool copyFileBytes (const juce::File& src, const juce::File& dst)
+{
+    juce::FileInputStream in (src);
+    if (! in.openedOk()) return false;
+    CoreFileOutputStream os (dst);
+    if (os.failedToOpen()) return false;
+    os.setPosition (0); os.truncate();
+    juce::HeapBlock<char> buf (1 << 16);
+    for (;;)
+    {
+        const int r = in.read (buf, 1 << 16);
+        if (r < 0) return false;
+        if (r == 0) break;
+        if (! os.write (buf, (size_t) r)) return false;
+    }
+    os.flush();
+    return ! os.getStatus().failed();
+}
+
 bool copyToVerifiedTemp (const juce::File& src, juce::TemporaryFile& tmp, juce::String& error)
 {
     if (! src.existsAsFile()) { error = src.getFileName() + " does not exist"; return false; }
     const auto want = fileSha256 (src);
     if (want.isEmpty()) { error = "cannot read " + src.getFileName(); return false; }
-    if (! src.copyFileTo (tmp.getFile()) || tmp.getFile().getSize() != src.getSize() || fileSha256 (tmp.getFile()) != want)
+    if (! copyFileBytes (src, tmp.getFile()) || tmp.getFile().getSize() != src.getSize() || fileSha256 (tmp.getFile()) != want)
     { error = "the copy of " + src.getFileName() + " is incomplete (disk full?)"; return false; }
     return true;
 }

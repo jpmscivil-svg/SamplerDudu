@@ -53,12 +53,28 @@ TEST (v021api, monolith_cache_is_capped_least_recently_used_first)   // GPT deci
     CHECK (! oldPart.exists() && newPart.exists());            // an hour-old leftover goes; a fresh one may be in progress
 }
 
-#if ! JUCE_WINDOWS
 // GPT-BETA-07 (core): a collect whose kit file cannot be written says so – `saved` is false, the old kit file is untouched
 TEST (v021api, collect_reports_a_failed_save_and_leaves_the_existing_kit_alone)
 {
     const auto d = dirFor ("v021_collect");
     auto smp = sdt::writeWav ("v021_collect_src.wav", { sdt::noiseBurst (2400, 7) }, 48000, 16);
+    Kit k = Kit::makeDefault(); k.name = "Kit";
+    Layer l; l.sample.absPath = smp.getFullPathName(); l.sample.fileHash = fileSha256 (smp); k.pads[0].layers = { l };
+    CollectReport r0; CHECK (collectKit (k, d, r0) && r0.saved);          // first collect: samples copied, kit saved
+    const auto kitFile = r0.kitFile; const auto before = kitFile.loadFileAsString();
+    k.pads[1].layers = { l }; k.pads[1].name = juce::String::repeatedString ("x", 4000);   // a bigger kit file now
+    CollectReport r1; bool ok = false;
+    { sdt::DiskFullAfter full ((juce::int64) before.length() + 512); ok = collectKit (k, d, r1); }   // disk "full" for the kit file (C1: every platform)
+    sdt::note ("errors", r1.errors.joinIntoString (" | "));
+    CHECK (! ok && ! r1.saved && ! r1.complete());
+    CHECK (kitFile.loadFileAsString() == before);
+}
+#if ! JUCE_WINDOWS
+// GPT-BETA-07 (core): a collect whose kit file cannot be written says so – `saved` is false, the old kit file is untouched
+TEST (v021api, collect_reports_a_failed_save_and_leaves_the_existing_kit_alone_rlimit)   // original RLIMIT_FSIZE version
+{
+    const auto d = dirFor ("v021_collect_rl");
+    auto smp = sdt::writeWav ("v021_collect_rl_src.wav", { sdt::noiseBurst (2400, 7) }, 48000, 16);
     Kit k = Kit::makeDefault(); k.name = "Kit";
     Layer l; l.sample.absPath = smp.getFullPathName(); l.sample.fileHash = fileSha256 (smp); k.pads[0].layers = { l };
     CollectReport r0; CHECK (collectKit (k, d, r0) && r0.saved);          // first collect: samples copied, kit saved
@@ -97,13 +113,25 @@ TEST (v021api, large_kit_save_is_fast_and_lf_only)
     Kit back; LoadReport rep; CHECK (loadKitFile (f, back, rep) && back.pads[127].layers.size() == 6);
 }
 
-#if ! JUCE_WINDOWS
 // CLAUDE-V021-02 for renders: a render that cannot be written completely is refused and nothing is published
 TEST (v021api, render_on_a_full_disk_publishes_nothing)
 {
     auto k = sdt::kitWithPads (1);
     std::vector<std::vector<std::shared_ptr<const SampleData>>> s { { sdt::makeData (sdt::noiseBurst (48000, 9, 0.5f, 2.0), {}, 48000) } };
     const auto target = dirFor ("v021_render_full").getChildFile ("full.wav");
+    RenderPadResult r;
+    { sdt::DiskFullAfter full (64 * 1024); r = renderPadToNewFile (k, 0, s, target); }   // the render needs ~300 KB (C1: every platform)
+    sdt::note ("error", r.error);
+    CHECK (! r.ok && ! target.exists());
+    CHECK (target.getParentDirectory().findChildFiles (juce::File::findFiles, false).isEmpty());   // no temp file left
+}
+#if ! JUCE_WINDOWS
+// CLAUDE-V021-02 for renders: a render that cannot be written completely is refused and nothing is published
+TEST (v021api, render_on_a_full_disk_publishes_nothing_rlimit)   // original RLIMIT_FSIZE version
+{
+    auto k = sdt::kitWithPads (1);
+    std::vector<std::vector<std::shared_ptr<const SampleData>>> s { { sdt::makeData (sdt::noiseBurst (48000, 9, 0.5f, 2.0), {}, 48000) } };
+    const auto target = dirFor ("v021_render_full_rl").getChildFile ("full.wav");
     struct rlimit old {}; getrlimit (RLIMIT_FSIZE, &old);
     auto oldSig = std::signal (SIGXFSZ, SIG_IGN);
     struct rlimit small = old; small.rlim_cur = 64 * 1024; setrlimit (RLIMIT_FSIZE, &small);   // the render needs ~300 KB

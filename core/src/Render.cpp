@@ -4,6 +4,22 @@
 
 namespace sd
 {
+namespace
+{
+// C1: lends the file stream to the WAV writer (a writer deletes the stream it is given), so the stream outlives the
+// writer and the writer's last write – the final header, written by its destructor – can be checked too
+struct LentStream final : juce::OutputStream
+{
+    explicit LentStream (juce::OutputStream& o) : out (o) {}
+    void flush() override { out.flush(); }
+    bool setPosition (juce::int64 p) override { return out.setPosition (p); }
+    juce::int64 getPosition() override { return out.getPosition(); }
+    bool write (const void* d, size_t n) override { return out.write (d, n); }
+    bool writeRepeatedByte (juce::uint8 b, size_t n) override { return out.writeRepeatedByte (b, n); }
+    juce::OutputStream& out;
+};
+} // namespace
+
 RenderPadResult renderPad (const Kit& kit, int pad, const std::vector<std::vector<std::shared_ptr<const SampleData>>>& samples,
                            const RenderPadOptions& opt, std::vector<float>& left, std::vector<float>& right)
 {
@@ -95,8 +111,9 @@ RenderPadResult renderPadToNewFile (const Kit& kit, int pad, const std::vector<s
     if (! target.getParentDirectory().createDirectory()) { r.ok = false; r.error = "cannot create the folder"; return r; }
     juce::TemporaryFile tmp (target);
     {
-        std::unique_ptr<juce::OutputStream> os (tmp.getFile().createOutputStream().release());
-        if (os == nullptr) { r.ok = false; r.error = "cannot write " + tmp.getFile().getFullPathName(); return r; }
+        CoreFileOutputStream file (tmp.getFile(), (size_t) 0x8000);   // C1: every byte through the fault gate in test builds
+        if (! file.openedOk()) { r.ok = false; r.error = "cannot write " + tmp.getFile().getFullPathName(); return r; }
+        std::unique_ptr<juce::OutputStream> os = std::make_unique<LentStream> (file);
         juce::WavAudioFormat wav;
         auto o = juce::AudioFormatWriterOptions().withSampleRate (opt.sampleRate).withNumChannels (2).withBitsPerSample (opt.bitsPerSample)
                      .withSampleFormat (opt.bitsPerSample == 32 ? juce::AudioFormatWriterOptions::SampleFormat::floatingPoint
@@ -105,6 +122,9 @@ RenderPadResult renderPadToNewFile (const Kit& kit, int pad, const std::vector<s
         if (w == nullptr) { r.ok = false; r.error = "WAV writer refused the format"; return r; }
         const float* ch[2] = { l.data(), rr.data() };
         if (! w->writeFromFloatArrays (ch, 2, (int) l.size())) { r.ok = false; r.error = "write failed (disk full?)"; return r; }
+        w.reset();   // writes the final header
+        file.flush();
+        if (file.getStatus().failed()) { r.ok = false; r.error = "write failed (disk full?)"; return r; }
     }
     {   // CLAUDE-V021-02: buffered writes can fail at the final flush – the file must hold every frame before it is published
         std::unique_ptr<juce::AudioFormatReader> rd (juce::WavAudioFormat().createReaderFor (tmp.getFile().createInputStream().release(), true));

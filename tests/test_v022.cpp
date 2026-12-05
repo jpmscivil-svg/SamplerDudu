@@ -113,12 +113,62 @@ TEST (v022, v021_06_concurrent_kit_saves_leave_one_complete_kit)
     CHECK (bad == 0);
 }
 
-#if ! JUCE_WINDOWS
 // GPT-V021-07: a rolling backup that cannot be written completely is never published, and older good backups are not
 // pruned because of it
 TEST (v022, v021_07_failed_rolling_backup_keeps_the_good_backups)
 {
     const auto d = dir22 ("v022_bak");
+    const auto f = d.getChildFile ("Roll.dudukit");
+    Kit big = sdt::kitWithPads (4); big.name = juce::String::repeatedString ("B", 40000);   // ~40 KB kit file
+    Kit small = sdt::kitWithPads (2); small.name = "small";
+    juce::String e;
+    for (int i = 1; i <= 3; ++i) { big.pads[0].name = "version " + juce::String (i); CHECK (saveKitWithBackups (big, f, e, 2)); }
+    const auto lastGood = f.loadFileAsString();               // version 3
+    auto validBackups = [&] { int n = 0; for (auto& bk : listBackups (f)) { Kit x; LoadReport r; if (loadKitFile (bk, x, r)) ++n; } return n; };
+    const int before = validBackups();
+    bool ok = false; juce::String err;
+    {
+        sdt::DiskFullAfter lim ((juce::int64) f.getSize() / 2);   // a copy of the old kit does not fit (C1: every platform)
+        ok = saveKitWithBackups (small, f, err, 2);
+    }
+    juce::String files; for (auto& bk : listBackups (f)) files << bk.getFileName() << " (" << bk.getSize() << ") ";
+    sdt::note ("save_ok", ok); sdt::note ("message", err); sdt::note ("valid_backups_before", before);
+    sdt::note ("valid_backups_after", validBackups()); sdt::note ("backup_files_after", files);
+    CHECK (validBackups() >= before);                          // nothing good was pruned
+    bool previousSurvives = f.loadFileAsString() == lastGood || f.withFileExtension ("dudukit.bak").loadFileAsString() == lastGood;
+    for (auto& bk : listBackups (f)) previousSurvives = previousSurvives || bk.loadFileAsString() == lastGood;
+    sdt::note ("previous_version_survives_complete", previousSurvives);
+    CHECK (previousSurvives);
+    for (auto& bk : listBackups (f)) { Kit x; LoadReport r; CHECK_MSG (loadKitFile (bk, x, r), bk.getFileName()); }   // no fragment
+    Kit back; LoadReport r; CHECK (loadKitFile (f, back, r));
+}
+
+// GPT-V021-07: a damaged favourites/recent index that cannot be preserved is never overwritten
+TEST (v022, v021_07_damaged_index_is_never_lost)
+{
+    const auto d = dir22 ("v022_idx");
+    const auto f = d.getChildFile ("index.json");
+    juce::String garbage = "{ not json " + juce::String::repeatedString ("\x01 user data ", 6000);   // ~70 KB
+    f.replaceWithText (garbage);
+    bool saved = true;
+    {
+        sdt::DiskFullAfter lim (16 * 1024);                    // a copy of the damaged index cannot be written (C1: every platform)
+        PresetIndex idx (f);
+        idx.load();
+        idx.setFavourite (d.getChildFile ("x.dudukit"), true);
+        saved = idx.save();
+    }
+    const bool kept = f.loadFileAsString() == garbage || d.getChildFile ("index.json.corrupt").loadFileAsString() == garbage;
+    juce::String files; for (auto& x : d.findChildFiles (juce::File::findFiles, false)) files << x.getFileName() << " (" << x.getSize() << ") ";
+    sdt::note ("save_reported_ok", saved); sdt::note ("damaged_index_still_somewhere", kept); sdt::note ("files", files);
+    CHECK (kept);
+}
+#if ! JUCE_WINDOWS
+// GPT-V021-07: a rolling backup that cannot be written completely is never published, and older good backups are not
+// pruned because of it
+TEST (v022, v021_07_failed_rolling_backup_keeps_the_good_backups_rlimit)   // original RLIMIT_FSIZE version
+{
+    const auto d = dir22 ("v022_bak_rl");
     const auto f = d.getChildFile ("Roll.dudukit");
     Kit big = sdt::kitWithPads (4); big.name = juce::String::repeatedString ("B", 40000);   // ~40 KB kit file
     Kit small = sdt::kitWithPads (2); small.name = "small";
@@ -145,9 +195,9 @@ TEST (v022, v021_07_failed_rolling_backup_keeps_the_good_backups)
 }
 
 // GPT-V021-07: a damaged favourites/recent index that cannot be preserved is never overwritten
-TEST (v022, v021_07_damaged_index_is_never_lost)
+TEST (v022, v021_07_damaged_index_is_never_lost_rlimit)   // original RLIMIT_FSIZE version
 {
-    const auto d = dir22 ("v022_idx");
+    const auto d = dir22 ("v022_idx_rl");
     const auto f = d.getChildFile ("index.json");
     juce::String garbage = "{ not json " + juce::String::repeatedString ("\x01 user data ", 6000);   // ~70 KB
     f.replaceWithText (garbage);
