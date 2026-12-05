@@ -69,7 +69,7 @@
   "find": "|| (current->highQualityRender && offline.load (std::memory_order_relaxed));",
   "replace": "|| current->highQualityRender;",
   "filter": "mix.meters",
-  "why": "High-quality-when-rendering applies offline only (13 \u00a74.6)"
+  "why": "High-quality-when-rendering applies offline only (13 §4.6)"
  },
  {
   "id": "M10",
@@ -214,5 +214,37 @@
   "replace": "",
   "filter": "v023",
   "why": "GPT-V022-03: an incomplete extraction never replaces an existing cache folder (the last verified copy survives)"
+ },
+ {
+  "id": "M28",
+  "file": "core/src/DropRules.cpp",
+  "find": "    if (t == 0 || ! isSep (s[t - 1])) return false;   // the token must stand on its own",
+  "replace": "    if (t == 0) return false;",
+  "filter": "v024",
+  "why": "T-03: a velocity token glued to the word before it (\"KickV1\") is not a series"
+ },
+ {
+  "id": "M29",
+  "file": "core/src/DropRules.cpp",
+  "find": "        l.velLo = 1 + (i * 127) / n;",
+  "replace": "        l.velLo = (i * 127) / n;",
+  "filter": "v024",
+  "why": "T-03: the even split has no overlaps (every velocity selects exactly one layer)"
+ },
+ {
+  "id": "M30",
+  "file": "core/src/DropRules.cpp",
+  "find": "        if (nums.size() != c.members.size()) continue;   // duplicate numbers: ambiguous, leave alone",
+  "replace": "",
+  "filter": "v024",
+  "why": "T-03: a series with duplicate velocity numbers is ambiguous and never grouped"
+ },
+ {
+  "id": "M31",
+  "file": "core/src/DropRules.cpp",
+  "find": "        const auto id = juce::File (p).getParentDirectory().getFullPathName().toLowerCase() + \"|\" + key.toLowerCase();",
+  "replace": "        const auto id = key.toLowerCase();",
+  "filter": "v024",
+  "why": "T-03: same-named series in two folders are never merged"
  }
 ]

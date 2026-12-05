@@ -1,8 +1,12 @@
 #include "Processor.h"
+#include "sd/DropRules.h"
 #include <set>
 #include "sd/Presets.h"
 #include "Editor.h"
 #include "sd/RtCheck.h"
+#if JUCE_WINDOWS
+extern "C" __declspec (dllimport) unsigned long __stdcall GetLongPathNameW (const wchar_t*, wchar_t*, unsigned long);
+#endif
 
 namespace sdp
 {
@@ -836,32 +840,132 @@ bool Processor::saveKit (const juce::File& f, juce::String& error)
     return true;
 }
 
-void Processor::assignFiles (const juce::StringArray& files, int pad, bool asLayers)
+juce::String Processor::longPathName (const juce::String& path)
+{
+   #if JUCE_WINDOWS
+    if (! path.containsChar ('~')) return path;
+    wchar_t buf[2048] = {};
+    const auto n = GetLongPathNameW (path.toWideCharPointer(), buf, (unsigned long) (sizeof (buf) / sizeof (buf[0])));
+    if (n > 0 && n < (unsigned long) (sizeof (buf) / sizeof (buf[0]))) return juce::String (buf);
+   #endif
+    return path;
+}
+
+juce::String Processor::assignFiles (const juce::StringArray& files, int pad, bool asLayers)
 {
     juce::StringArray audio;
-    for (auto& f : files)
+    for (auto& raw : files)
     {
-        if (juce::File (f).hasFileExtension ("dudukit;dudukitz")) { juce::String e; loadKit (juce::File (f), e); return; }
-        if (juce::File (f).hasFileExtension ("dudupad")) { juce::String e; loadPadPreset (juce::jmax (0, pad), juce::File (f), false, e); return; }
-        if (juce::File (f).hasFileExtension ("dudufx")) { juce::String e; loadFxPreset (FxTarget::Pad, juce::jmax (0, pad), juce::File (f), e); return; }
-        if (juce::File (f).hasFileExtension ("dudumap")) { juce::String e; loadMidiMap (juce::File (f), e); return; }
+        const auto f = longPathName (raw);
+        if (juce::File (f).hasFileExtension ("dudukit;dudukitz")) { juce::String e; loadKit (juce::File (f), e); return {}; }
+        if (juce::File (f).hasFileExtension ("dudupad")) { juce::String e; loadPadPreset (juce::jmax (0, pad), juce::File (f), false, e); return {}; }
+        if (juce::File (f).hasFileExtension ("dudufx")) { juce::String e; loadFxPreset (FxTarget::Pad, juce::jmax (0, pad), juce::File (f), e); return {}; }
+        if (juce::File (f).hasFileExtension ("dudumap")) { juce::String e; loadMidiMap (juce::File (f), e); return {}; }
         if (juce::File (f).hasFileExtension ("wav;aif;aiff;flac")) audio.add (f);
     }
-    if (audio.isEmpty()) return;
+    if (audio.isEmpty() || pad < 0 || pad >= kMaxPads) return {};
+    juce::String summary;
+    auto freshPad = [] (Pad& pd, int p) { if (! pd.used) { pd = Pad(); pd.used = true; pd.notes = { { juce::jmin (127, 36 + p), 0 } }; } };
     editKit ([&] (Kit& k)
     {
-        for (int i = 0; i < audio.size(); ++i)
+        if (asLayers)
         {
-            const int p = asLayers ? pad : pad + i;
-            if (p < 0 || p >= kMaxPads) break;
-            auto& pd = k.pads[(size_t) p];
-            if (! pd.used) { pd = Pad(); pd.used = true; pd.notes = { { juce::jmin (127, 36 + p), 0 } }; }
-            Layer l; l.sample.absPath = audio[i];
-            if (asLayers) { if ((int) pd.layers.size() < kMaxLayers) pd.layers.push_back (l); }
-            else { pd.layers = { l }; pd.name = juce::File (audio[i]).getFileNameWithoutExtension(); }
+            auto& pd = k.pads[(size_t) pad];
+            freshPad (pd, pad);
+            const bool wasEmpty = pd.layers.empty();
+            int added = 0;
+            for (auto& f : orderForLayers (audio))
+            {
+                if ((int) pd.layers.size() >= kV1Layers) break;
+                Layer l; l.sample.absPath = f; pd.layers.push_back (l); ++added;
+            }
+            if (wasEmpty && pd.layers.size() > 1) { pd.layerMode = LayerMode::Velocity; splitVelocityEvenly (pd.layers); }
+            if (wasEmpty || pd.name.isEmpty() || pd.name.startsWith ("Pad "))
+            {
+                juce::String key; int n = 0;
+                const auto first = juce::File (pd.layers.front().sample.absPath).getFileNameWithoutExtension();
+                pd.name = velocitySeriesKey (first, key, n) && pd.layers.size() > 1 ? key : first;
+            }
+            summary << added << (added == 1 ? " layer" : " layers") << " added to pad " << (pad + 1)
+                    << (wasEmpty && pd.layers.size() > 1 ? " (velocity split evenly)" : (wasEmpty ? "" : " (stacked: set VEL LOW/HIGH or Split velocity to divide)"));
+            if (added < audio.size()) summary << "; " << (audio.size() - added) << " not added (16 layers max)";
+            return;
         }
-        if (asLayers && pad >= 0 && pad < kMaxPads && k.pads[(size_t) pad].name.startsWith ("Pad ")) k.pads[(size_t) pad].name = juce::File (audio[0]).getFileNameWithoutExtension();
+        const auto groups = groupDroppedFiles (audio);
+        int placed = 0, series = 0;
+        for (size_t g = 0; g < groups.size(); ++g)
+        {
+            const int p = pad + (int) g;
+            if (p >= kMaxPads) break;
+            auto& pd = k.pads[(size_t) p];
+            freshPad (pd, p);
+            pd.layers.clear();
+            for (auto& f : groups[g].files) { Layer l; l.sample.absPath = f; pd.layers.push_back (l); }
+            if (groups[g].series) { pd.layerMode = LayerMode::Velocity; splitVelocityEvenly (pd.layers); ++series; }
+            pd.name = groups[g].name;
+            ++placed;
+        }
+        summary << placed << (placed == 1 ? " pad" : " pads") << " filled from pad " << (pad + 1);
+        if (series > 0) summary << "; " << series << " velocity " << (series == 1 ? "set" : "sets") << " grouped onto one pad each";
+        if (placed < (int) groups.size()) summary << "; " << ((int) groups.size() - placed) << " left over (no more pads)";
     });
+    return summary;
+}
+
+bool Processor::copyPadTo (int src, int dst, bool merge)
+{
+    if (src < 0 || src >= kMaxPads || dst < 0 || dst >= kMaxPads || src == dst) return false;
+    bool done = false;
+    editKit ([&] (Kit& k)
+    {
+        const Pad s = k.pads[(size_t) src];
+        if (! s.used || s.layers.empty()) return;
+        auto& d = k.pads[(size_t) dst];
+        if (merge)
+        {
+            if (! d.used) { d = Pad(); d.used = true; d.notes = { { juce::jmin (127, 36 + dst), 0 } }; }
+            if (d.layers.empty()) d.name = s.name;   // an empty pad (e.g. "Pad 13" of the default kit) takes the source's name
+            for (auto& l : s.layers)
+            {
+                if ((int) d.layers.size() >= kV1Layers) break;
+                Layer c = l; c.extra = l.extra.clone(); d.layers.push_back (c); done = true;
+            }
+            return;
+        }
+        auto notes = d.notes;
+        if (! d.used || notes.empty()) notes = { { juce::jmin (127, 36 + dst), 0 } };
+        const bool mute = d.used && d.mute, solo = d.used && d.solo;
+        d = s;
+        d.extra = s.extra.clone();
+        for (auto& l : d.layers) l.extra = l.extra.clone();
+        for (auto& sl : d.fx) sl.extra = sl.extra.clone();
+        d.notes = notes; d.mute = mute; d.solo = solo;
+        done = true;
+    });
+    return done;
+}
+
+void Processor::editPads (const std::vector<int>& pads, const std::function<void (Pad&, int)>& change)
+{
+    editKit ([&] (Kit& k) { for (int p : pads) if (p >= 0 && p < kMaxPads) change (k.pads[(size_t) p], p); });
+}
+
+namespace { juce::File uiSettingsFile() { return Processor::userDataDir().getChildFile ("ui-settings.json"); } }
+
+bool Processor::listenFollowsPreference()
+{
+    const auto v = juce::JSON::parse (uiSettingsFile().loadFileAsString());
+    return v.isObject() && (bool) v.getProperty ("listenFollows", false);
+}
+
+void Processor::setListenFollowsPreference (bool on)
+{
+    auto v = juce::JSON::parse (uiSettingsFile().loadFileAsString());
+    if (! v.isObject()) v = juce::var (new juce::DynamicObject());
+    v.getDynamicObject()->setProperty ("listenFollows", on);
+    juce::String err;
+    uiSettingsFile().getParentDirectory().createDirectory();
+    sd::writeTextFileVerified (uiSettingsFile(), juce::JSON::toString (v), err);   // best effort: a UI preference
 }
 
 void Processor::relinkLayer (int pad, int layer, const juce::File& f)

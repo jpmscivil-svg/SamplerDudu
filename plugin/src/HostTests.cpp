@@ -278,6 +278,7 @@ TEST (ui, listen_and_learn_headless)   // T-M01, M02, M04, M05, M06, M07, M08 (U
     std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
     auto* e = dynamic_cast<sdp::Editor*> (ed.get());
     auto ev = [] (int n, int ch = 1) { ListenEvent x { (std::uint8_t) n, (std::uint8_t) ch, 100, 1 }; return x; };
+    e->setListenFollows (true);                                // v0.2.4 (T-06): following is off by default now
     e->selectPad (10); e->clearPinForTests();
     e->onMidiEvent (ev (40));                                  // pad 5 (note 40)
     CHECK (e->selectedPad == 4);                               // T-M01

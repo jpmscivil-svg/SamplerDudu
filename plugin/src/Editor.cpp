@@ -1,4 +1,5 @@
 #include "Editor.h"
+#include "sd/DropRules.h"
 
 namespace sdp
 {
@@ -142,8 +143,11 @@ void PadGrid::paint (juce::Graphics& g)
         g.setColour (Theme::panel2().interpolatedWith (colour, 0.10f + 0.55f * flash[(size_t) i]));
         g.fillRoundedRectangle (b, 7.0f);
         g.setColour (colour); g.fillRoundedRectangle (b.withHeight (4.0f).reduced (6.0f, 0).translated (0, 3), 2.0f);
-        g.setColour (sel ? Theme::accent() : (i == dropPad ? Theme::accent2() : Theme::line()));
-        g.drawRoundedRectangle (b.reduced (0.5f), 7.0f, sel || i == dropPad ? 2.0f : 1.0f);
+        const bool inMulti = ! sel && ed.isPadInSelection (i);
+        const bool dragTarget = dragPad >= 0 && i == dropPad && i != dragPad;
+        if (inMulti) { g.setColour (Theme::accent().withAlpha (0.10f)); g.fillRoundedRectangle (b, 7.0f); }
+        g.setColour (sel ? Theme::accent() : (i == dropPad || dragTarget ? Theme::accent2() : (inMulti ? Theme::accent().withAlpha (0.75f) : Theme::line())));
+        g.drawRoundedRectangle (b.reduced (0.5f), 7.0f, sel || i == dropPad || inMulti ? 2.0f : 1.0f);
         const bool small = b.getHeight() < 60;
         auto inner = b.reduced (8.0f, small ? 5.0f : 8.0f).withTrimmedTop (4);
         const bool empty = ! p.used || p.layers.empty();
@@ -180,6 +184,18 @@ void PadGrid::paint (juce::Graphics& g)
         if (! small || st == 0) g.drawText (tags, tagRow.toNearestInt(), juce::Justification::centredLeft);
         const auto* pp = ed.proc.params().getRawParameterValue (padParamId (i, "mute"));
         if (i < kV1Pads && pp != nullptr && pp->load() > 0.5f) { g.setColour (Theme::bad().withAlpha (0.8f)); g.fillEllipse (b.getRight() - 12, b.getBottom() - 12, 6, 6); }
+        // v0.2.4: what a drop here will do (T-05 file drops, T-04/T-07 pad drags)
+        juce::String hint;
+        if (dragPad >= 0 && i == dropPad && i != dragPad) hint = juce::ModifierKeys::getCurrentModifiersRealtime().isShiftDown() ? "+ Layers" : "Copy here";
+        else if (dragPad < 0 && i == dropPad && ! empty) hint = dropShift ? "+ Layer" : "Replace  (Shift: + layer)";
+        if (hint.isNotEmpty())
+        {
+            const auto hb = b.reduced (6.0f).withTrimmedTop (b.getHeight() * 0.35f).withHeight (18.0f);
+            g.setColour (Theme::bg().withAlpha (0.85f)); g.fillRoundedRectangle (hb, 4.0f);
+            g.setColour (Theme::accent2()); g.setFont (juce::Font (juce::FontOptions (small ? 9.5f : 11.0f, juce::Font::bold)));
+            g.drawFittedText (hint, hb.toNearestInt(), juce::Justification::centred, 1);
+        }
+        if (i == dragPad) { g.setColour (Theme::bg().withAlpha (0.35f)); g.fillRoundedRectangle (b, 7.0f); }
     }
 }
 
@@ -187,13 +203,39 @@ void PadGrid::mouseDown (const juce::MouseEvent& e)
 {
     const int p = padAt (e.getPosition());
     if (p < 0) return;
-    ed.selectPad (p);
+    dragPad = -1; downAt = e.getPosition();
+    if (e.mods.isPopupMenu()) { ed.showPadMenu (p); return; }   // v0.2.4: right click = pad menu
+    const bool ctrl = e.mods.isCtrlDown() || e.mods.isCommandDown(), shift = e.mods.isShiftDown();
+    ed.clickPad (p, ctrl, shift);
+    if (ctrl || shift) return;                                   // selecting several pads does not play them
     pressedPad = p;
     const int vel = juce::jlimit (1, 127, 40 + juce::roundToInt (87.0f * (1.0f - (float) (e.y - padBounds (p).getY()) / padBounds (p).getHeight())));
     ed.proc.engine().audition (p, vel);   // higher on the pad = louder
 }
 
-void PadGrid::mouseUp (const juce::MouseEvent&) { if (pressedPad >= 0) ed.proc.engine().audition (pressedPad, 0); pressedPad = -1; }
+void PadGrid::mouseDrag (const juce::MouseEvent& e)
+{
+    // v0.2.4 (T-07): a plain click that moves becomes a pad drag; the click's audition is released
+    if (pressedPad < 0 || e.mods.isPopupMenu()) return;
+    if (dragPad < 0 && e.getPosition().getDistanceFrom (downAt) < 6) return;
+    if (dragPad < 0) { dragPad = pressedPad; ed.proc.engine().audition (pressedPad, 0); }
+    dropPad = padAt (e.getPosition());
+    repaint();
+}
+
+void PadGrid::mouseUp (const juce::MouseEvent& e)
+{
+    if (dragPad >= 0)
+    {
+        const int src = dragPad, dst = padAt (e.getPosition());
+        dragPad = -1; dropPad = -1; pressedPad = -1;
+        if (dst >= 0 && dst != src) ed.dropPadOnPad (src, dst, e.mods.isShiftDown());
+        repaint();
+        return;
+    }
+    if (pressedPad >= 0) ed.proc.engine().audition (pressedPad, 0);
+    pressedPad = -1;
+}
 
 void PadGrid::filesDropped (const juce::StringArray& files, int x, int y)
 {
@@ -201,8 +243,9 @@ void PadGrid::filesDropped (const juce::StringArray& files, int x, int y)
     const int p = padAt ({ x, y });
     if (p < 0 && ! files[0].endsWithIgnoreCase (".dudukit")) { repaint(); return; }
     const bool asLayers = juce::ModifierKeys::getCurrentModifiersRealtime().isShiftDown();
-    ed.proc.assignFiles (files, juce::jmax (0, p), asLayers);
+    const auto summary = ed.proc.assignFiles (files, juce::jmax (0, p), asLayers);
     ed.selectPad (juce::jmax (0, p));
+    if (summary.isNotEmpty()) ed.setMessage (summary);
     repaint();
 }
 
@@ -645,7 +688,8 @@ Editor::Editor (Processor& owner) : juce::AudioProcessorEditor (owner), proc (ow
     bMove.onClick = [this] { resolveLearnConflict (true); };
     bShare.onClick = [this] { resolveLearnConflict (false); };
     rootPtr->addMouseListener (this, true);   // any click or drag pins the selection (T-M02)
-    add (tListen); tListen.setToggleState (true, juce::dontSendNotification);
+    add (tListen); tListen.setToggleState (Processor::listenFollowsPreference(), juce::dontSendNotification);   // v0.2.4 (T-06): default off, remembered
+    tListen.onClick = [this] { Processor::setListenFollowsPreference (tListen.getToggleState()); };
     add (midiLog); setupLabel (midiLog, "MIDI: waiting for notes", 11.5f);
     add (message); setupLabel (message, "", 11.5f, Theme::warn()); message.setJustificationType (juce::Justification::centredRight);
 
@@ -853,6 +897,177 @@ bool Editor::pasteToSelectedPad (bool withRouting)
     return ok;
 }
 
+// ---------------------------------------------------------------------------------------------- v0.2.4 pad gestures
+void Editor::clickPad (int p, bool ctrl, bool shift)
+{
+    if (p < 0 || p >= kMaxPads) return;
+    noteUserInteraction();
+    if (! ctrl && ! shift) { selectPad (p); return; }
+    auto keep = multi; const int anchor = anchorPad;
+    if (shift)
+    {
+        keep.clear();
+        for (int i = juce::jmin (anchor, p); i <= juce::jmax (anchor, p); ++i) keep.insert (i);
+    }
+    else if (keep.count (p) && keep.size() > 1)
+    {
+        keep.erase (p);   // Ctrl+click on a selected pad removes it; the panel moves to another selected pad
+        selectPad (*keep.begin()); multi = keep; anchorPad = anchor; grid.repaint(); return;
+    }
+    else keep.insert (p);
+    selectPad (p);
+    multi = keep;
+    anchorPad = shift ? anchor : p;
+    grid.repaint();
+}
+
+bool Editor::padMuted (int p) const
+{
+    // pads with host parameters: the parameter is what plays (and what the grid's mute dot shows)
+    if (p < kV1Pads) if (auto* v = proc.params().getRawParameterValue (padParamId (p, "mute"))) return v->load() > 0.5f;
+    return kit.pads[(size_t) p].mute;
+}
+
+bool Editor::padSoloed (int p) const
+{
+    if (p < kV1Pads) if (auto* v = proc.params().getRawParameterValue (padParamId (p, "solo"))) return v->load() > 0.5f;
+    return kit.pads[(size_t) p].solo;
+}
+
+std::vector<int> Editor::selectedPads() const
+{
+    std::vector<int> v (multi.begin(), multi.end());
+    if (! multi.count (selectedPad)) v.push_back (selectedPad);
+    return v;
+}
+
+std::vector<int> Editor::menuTargets (int clickedPad)
+{
+    if (! isPadInSelection (clickedPad)) selectPad (clickedPad);
+    return selectedPads();
+}
+
+void Editor::dropPadOnPad (int src, int dst, bool merge)
+{
+    const bool ok = proc.copyPadTo (src, dst, merge);
+    selectPad (dst);
+    setMessage (! ok ? "Pad " + juce::String (src + 1) + " is empty – nothing to copy"
+                     : merge ? "Pad " + juce::String (src + 1) + " added to pad " + juce::String (dst + 1) + " as layers"
+                             : "Pad " + juce::String (src + 1) + " copied to pad " + juce::String (dst + 1) + " (its note kept)");
+}
+
+void Editor::runPadMenuAction (int a, const std::vector<int>& targets)
+{
+    if (a <= 0 || targets.empty()) return;
+    const auto label = targets.size() == 1 ? "pad " + juce::String (targets[0] + 1) : juce::String ((int) targets.size()) + " pads";
+    auto isMuted = [this] (int p) { return padMuted (p); };
+    auto isSoloed = [this] (int p) { return padSoloed (p); };
+    if (a == MCopy) { copySelectedPad(); return; }
+    if (a == MPaste)
+    {
+        juce::String err; int ok = 0;
+        const auto text = juce::SystemClipboard::getTextFromClipboard();
+        for (int p : targets) if (proc.pastePadText (p, text, false, err)) ++ok;
+        setMessage (ok > 0 ? "Pasted into " + label + " (note, mute/solo and routing kept)" : err);
+        return;
+    }
+    if (a == MRename) { selectPad (targets[0]); padName.showEditor(); return; }
+    if (a == MMute || a == MSolo)
+    {
+        bool allOn = true;
+        for (int p : targets) allOn = allOn && (a == MMute ? isMuted (p) : isSoloed (p));
+        proc.editPads (targets, [a, allOn] (Pad& pd, int) { if (a == MMute) pd.mute = ! allOn; else pd.solo = ! allOn; });
+        setMessage ((a == MMute ? (allOn ? "Unmuted " : "Muted ") : (allOn ? "Unsoloed " : "Soloed ")) + label);
+        return;
+    }
+    if (a == MSplitVel)
+    {
+        int n = 0;
+        proc.editPads (targets, [&n] (Pad& pd, int) { if (pd.layers.size() > 1) { pd.layerMode = LayerMode::Velocity; splitVelocityEvenly (pd.layers); ++n; } });
+        setMessage (n > 0 ? "Velocity split evenly on " + juce::String (n) + (n == 1 ? " pad" : " pads") : "Needs a pad with 2 or more layers");
+        return;
+    }
+    if (a == MClear)
+    {
+        proc.editPads (targets, [] (Pad& pd, int p) { auto notes = pd.notes; pd = Pad(); pd.notes = notes.empty() ? std::vector<NoteMap> { { juce::jmin (127, 36 + p), 0 } } : notes; });
+        setMessage ("Cleared " + label + " (notes kept; Undo restores)");
+        return;
+    }
+    if (a >= MColour0 && a < MColour0 + 8)
+    {
+        const auto c = kPadColours[a - MColour0];
+        proc.editPads (targets, [c] (Pad& pd, int) { pd.colour = c; });
+        return;
+    }
+    if (a >= MOutput0 && a <= MOutput0 + kNumAux)
+    {
+        const int out = a - MOutput0;
+        proc.editPads (targets, [out] (Pad& pd, int) { pd.output = out; pd.bus = -1; });
+        setMessage (label + " → " + (out == 0 ? juce::String ("Main 1-2") : "Out " + juce::String (out + 1)) + (out > 0 && ! proc.isOutputEnabled (out) ? "  (this output is off in the host: silent)" : ""));
+        return;
+    }
+    if (a >= MBus0 && a < MBus0 + kMaxBuses)
+    {
+        const int b = a - MBus0;
+        proc.editPads (targets, [b] (Pad& pd, int) { pd.bus = b; });
+        return;
+    }
+    if (a >= MChoke0 && a <= MChoke0 + 16)
+    {
+        const int ch = a - MChoke0;
+        proc.editPads (targets, [ch] (Pad& pd, int) { pd.chokeGroup = ch; });
+        return;
+    }
+}
+
+void Editor::showPadMenu (int clickedPad)
+{
+    const auto targets = menuTargets (clickedPad);
+    const bool single = targets.size() == 1;
+    bool anyUsed = false, anyMulti = false, allMuted = true, allSoloed = true;
+    for (int p : targets)
+    {
+        const auto& pd = kit.pads[(size_t) p];
+        anyUsed = anyUsed || pd.used; anyMulti = anyMulti || pd.layers.size() > 1;
+        allMuted = allMuted && padMuted (p); allSoloed = allSoloed && padSoloed (p);
+    }
+    juce::PopupMenu m, colours, outs, chokes;
+    const char* colourNames[] = { "Grey", "Red", "Amber", "Green", "Blue", "Purple", "Teal", "Pink" };
+    for (int i = 0; i < 8; ++i)
+    {
+        juce::PopupMenu::Item it (colourNames[i]); it.itemID = MColour0 + i; it.colour = juce::Colour (kPadColours[i]);
+        colours.addItem (it);
+    }
+    outs.addItem (MOutput0, "Main 1-2");
+    for (int i = 1; i <= kNumAux; ++i) outs.addItem (MOutput0 + i, "Out " + juce::String (i + 1) + (proc.isOutputEnabled (i) ? "" : "  - off"));
+    bool anyBus = false;
+    for (int b = 0; b < kMaxBuses; ++b)
+        if (kit.buses[(size_t) b].used)
+        {
+            if (! anyBus) { outs.addSeparator(); anyBus = true; }
+            outs.addItem (MBus0 + b, "Bus: " + (kit.buses[(size_t) b].name.isNotEmpty() ? kit.buses[(size_t) b].name : "Bus " + juce::String (b + 1)));
+        }
+    chokes.addItem (MChoke0, "None");
+    for (int i = 1; i <= 16; ++i) chokes.addItem (MChoke0 + i, "Group " + juce::String (i));
+    const auto title = single ? "Pad " + juce::String (targets[0] + 1) : juce::String ((int) targets.size()) + " pads selected";
+    m.addSectionHeader (title);
+    m.addItem (MCopy, "Copy pad", single && kit.pads[(size_t) targets[0]].used);
+    m.addItem (MPaste, single ? "Paste pad" : "Paste pad into all");
+    m.addItem (MRename, "Rename...", single && kit.pads[(size_t) targets[0]].used);
+    m.addSeparator();
+    m.addSubMenu ("Colour", colours);
+    m.addItem (MMute, "Mute", true, allMuted);
+    m.addItem (MSolo, "Solo", true, allSoloed);
+    m.addSubMenu ("Output", outs);
+    m.addSubMenu ("Choke group", chokes);
+    m.addItem (MSplitVel, "Split velocity evenly", anyMulti);
+    m.addSeparator();
+    m.addItem (MClear, single ? "Clear pad" : "Clear pads", anyUsed);
+    juce::Component::SafePointer<Editor> safe (this);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&grid).withMousePosition(),
+                     [safe, targets] (int r) { if (safe != nullptr) safe->runPadMenuAction (r, targets); });
+}
+
 void Editor::attachPadParams()
 {
     levelAtt.reset(); panAtt.reset(); tuneAtt.reset(); muteAtt.reset(); soloAtt.reset();
@@ -924,6 +1139,7 @@ void Editor::selectPad (int p)
     if (p < 0 || p >= kMaxPads) return;
     const bool changed = p != selectedPad;
     selectedPad = p;
+    multi = { p }; anchorPad = p;
     if (changed) { selectedLayer = 0; attachPadParams(); }
     else if (levelAtt == nullptr) attachPadParams();
     refreshPadControls();

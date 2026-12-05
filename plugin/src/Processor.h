@@ -77,7 +77,18 @@ public:
     void newKit();
     bool loadKit (const juce::File& f, juce::String& error);            // async sample load
     bool saveKit (const juce::File& f, juce::String& error);
-    void assignFiles (const juce::StringArray& files, int pad, bool asLayers);
+    // v0.2.4: plain drop = one pad per file or per velocity series (V1…Vn grouped, velocity split evenly);
+    // asLayers (Shift) = added to `pad` as layers, split evenly when the pad had none. Returns a short summary.
+    juce::String assignFiles (const juce::StringArray& files, int pad, bool asLayers);
+    // v0.2.4 (T-04/T-07): pad drag. Copy: the target gets everything of the source except its own MIDI note(s) and its
+    // mute/solo state. Merge: the source's layers are appended to the target (up to 16). Returns false if nothing to do.
+    bool copyPadTo (int src, int dst, bool mergeAsLayers);
+    // v0.2.4 (T-08): one undoable edit applied to several pads
+    void editPads (const std::vector<int>& pads, const std::function<void (sd::Pad&, int)>& change);
+    // v0.2.4 (T-06): whether MIDI Listen makes the editor follow struck pads – remembered for all instances, default off
+    static bool listenFollowsPreference();
+    static void setListenFollowsPreference (bool on);
+    static juce::String longPathName (const juce::String& path);   // Windows 8.3 short name -> real name (T-02)
     void relinkLayer (int pad, int layer, const juce::File& f);
     juce::File browseSample (int pad, int layer, int direction);         // -1 previous, +1 next, 0 random file in the same folder
     void acceptChangedAudio (int pad, int layer);

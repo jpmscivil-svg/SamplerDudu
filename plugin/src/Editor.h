@@ -2,6 +2,7 @@
 #pragma once
 #include "Processor.h"
 #include "Views.h"
+#include <set>
 
 namespace sdp
 {
@@ -42,9 +43,10 @@ public:
     explicit PadGrid (Editor& e) : ed (e) {}
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
     bool isInterestedInFileDrag (const juce::StringArray&) override { return true; }
-    void fileDragMove (const juce::StringArray&, int x, int y) override { dropPad = padAt ({ x, y }); repaint(); }
+    void fileDragMove (const juce::StringArray&, int x, int y) override { dropPad = padAt ({ x, y }); dropShift = juce::ModifierKeys::getCurrentModifiersRealtime().isShiftDown(); repaint(); }
     void fileDragExit (const juce::StringArray&) override { dropPad = -1; repaint(); }
     void filesDropped (const juce::StringArray& files, int x, int y) override;
     int padAt (juce::Point<int>) const;
@@ -53,8 +55,11 @@ public:
     int rows() const;
     std::array<float, sd::kMaxPads> flash {};
     int dropPad = -1, pressedPad = -1;
+    bool dropShift = false;
+    int dragPad = -1;       // v0.2.4 (T-07): pad being dragged onto another
 private:
     Editor& ed;
+    juce::Point<int> downAt;
 };
 
 // ---------------------------------------------------------------------------------------------- waveform
@@ -135,6 +140,21 @@ public:
     Waveform& waveform() { return wave; }
     void copySelectedPad();
     bool pasteToSelectedPad (bool withRouting);
+    // v0.2.4 (T-07/T-08 and the right-click menu). Public so the headless UI tests can drive them.
+    void clickPad (int p, bool ctrl, bool shift);              // plain click selects one; Ctrl toggles; Shift selects a range
+    std::vector<int> selectedPads() const;                     // the multi-selection (always contains selectedPad)
+    bool isPadInSelection (int p) const { return multi.count (p) > 0; }
+    std::vector<int> menuTargets (int clickedPad);             // the selection if the pad is in it, else just that pad
+    enum MenuAction { MCopy = 1, MPaste, MRename, MMute, MSolo, MSplitVel, MClear, MColour0 = 100, MOutput0 = 200, MBus0 = 300, MChoke0 = 400 };
+    void runPadMenuAction (int action, const std::vector<int>& targets);
+    void showPadMenu (int clickedPad);
+    void dropPadOnPad (int src, int dst, bool merge);
+    void setMessage (const juce::String& m) { message.setText (m, juce::dontSendNotification); }
+    juce::String messageText() const { return message.getText(); }
+    bool listenFollows() const { return tListen.getToggleState(); }
+    void setListenFollows (bool on) { tListen.setToggleState (on, juce::dontSendNotification); }   // tests: not remembered
+    bool padMuted (int p) const;
+    bool padSoloed (int p) const;
 
 private:
     std::unique_ptr<juce::Component> root;         // owns the scaled layout; declared first so it is destroyed last
@@ -205,6 +225,8 @@ private:
     std::unique_ptr<MixerView> mixer;
     std::unique_ptr<PresetView> presets;
     int view = 0;
+    std::set<int> multi { 0 };
+    int anchorPad = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Editor)
 };
