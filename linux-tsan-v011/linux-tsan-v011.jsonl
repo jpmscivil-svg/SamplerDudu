@@ -1,0 +1,10 @@
+{"id": "v011.m1_01_channel_mode_messages_are_channel_specific", "ok": true, "ms": 72.530999999988126, "values": {}, "failures": []}
+{"id": "v011.m1_02_overlapping_mappings_trigger_a_pad_once", "ok": true, "ms": 5.372999999992317, "values": {}, "failures": []}
+{"id": "v011.m1_03_layered_hits_respect_the_pad_limit_after_the_first_layer_ends", "ok": true, "ms": 9.119999999995343, "values": {}, "failures": []}
+{"id": "v011.m1_04_missing_or_unplayable_hits_do_not_interrupt_valid_audio", "ok": true, "ms": 12.488000000012107, "values": {}, "failures": []}
+{"id": "v011.m1_05_stale_snapshot_is_not_published_after_a_newer_one", "ok": true, "ms": 4.964999999996508, "values": {}, "failures": []}
+{"id": "v011.m1_09_disabled_output_is_silent_and_recovers_when_enabled", "ok": true, "ms": 9.955000000016298, "values": {}, "failures": []}
+{"id": "v011.m1_14_no_repeat_holds_whenever_two_layers_are_eligible", "ok": true, "ms": 84.353999999992084, "values": {}, "failures": []}
+{"id": "v011.m1_08_every_loop_wrap_is_identified_jump_or_reset", "ok": true, "ms": 9094.99199999999837, "values": {}, "failures": []}
+{"id": "v011.m1_07_host_reset_discards_old_audio", "ok": true, "ms": 10.239000000001397, "values": {}, "failures": []}
+{"id": "v012.v011_04_transport_recorder_saturation_is_counted_and_safe", "ok": true, "ms": 233.171999999991385, "values": {"dropped": 488, "kept": 1023}, "failures": []}

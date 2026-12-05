@@ -1,0 +1,19 @@
+[ RUN  ] v024.velocity_series_names_are_recognised
+[  OK  ] v024.velocity_series_names_are_recognised (0 ms)
+[ RUN  ] v024.names_that_are_not_velocity_series_are_left_alone
+[  OK  ] v024.names_that_are_not_velocity_series_are_left_alone (0 ms)
+[ RUN  ] v024.a_series_becomes_one_group_in_velocity_order
+[  OK  ] v024.a_series_becomes_one_group_in_velocity_order (3 ms)
+[ RUN  ] v024.two_series_and_singles_keep_their_natural_places
+    groups = "ClosedHH GarageX 1*9 | ClosedHH Garage 1*15 | Clap Spark-[4] | bell01 | amb19"
+[  OK  ] v024.two_series_and_singles_keep_their_natural_places (6 ms)
+[ RUN  ] v024.ambiguous_series_are_not_grouped
+[  OK  ] v024.ambiguous_series_are_not_grouped (3 ms)
+[ RUN  ] v024.every_dropped_file_is_used_exactly_once
+[  OK  ] v024.every_dropped_file_is_used_exactly_once (6 ms)
+[ RUN  ] v024.shift_drop_order_is_natural_or_by_velocity
+[  OK  ] v024.shift_drop_order_is_natural_or_by_velocity (1 ms)
+[ RUN  ] v024.even_split_covers_1_to_127_without_gaps_or_overlaps
+[  OK  ] v024.even_split_covers_1_to_127_without_gaps_or_overlaps (0 ms)
+
+8 cases, 0 failed (0.0 s)

@@ -1,0 +1,26 @@
+[ RUN  ] binary.bundle_loads_with_frozen_identity_and_outputs
+    name = "Sampler Dudu"
+    manufacturer = "Dudu"
+    version = "0.2.4"
+[  OK  ] binary.bundle_loads_with_frozen_identity_and_outputs (64 ms)
+[ RUN  ] binary.parameters_seen_by_a_host_match_the_frozen_list
+    hostedParams = 393
+    bypassParams = 1
+[  OK  ] binary.parameters_seen_by_a_host_match_the_frozen_list (58 ms)
+[ RUN  ] binary.state_round_trip_renders_bit_identically_and_block_size_does_not_matter
+    mainPeak = 0.100475393235683
+    aux2Peak = 0.369781494140625
+[  OK  ] binary.state_round_trip_renders_bit_identically_and_block_size_does_not_matter (96 ms)
+[ RUN  ] binary.host_automation_of_level_and_cutoff_reaches_the_sound
+    levelText = "-12.0 dB"
+    levelChangeDb = -12.0
+[  OK  ] binary.host_automation_of_level_and_cutoff_reaches_the_sound (63 ms)
+[ RUN  ] binary.multiple_instances_on_separate_threads_do_not_interfere
+    identicalToSolo = 6
+[  OK  ] binary.multiple_instances_on_separate_threads_do_not_interfere (141 ms)
+[ RUN  ] binary.editor_open_close_and_instance_churn
+[  OK  ] binary.editor_open_close_and_instance_churn (330 ms)
+[ RUN  ] binary.zz_shutdown
+[  OK  ] binary.zz_shutdown (2 ms)
+
+7 cases, 0 failed (0.8 s)

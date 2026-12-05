@@ -1,0 +1,1 @@
+{"id": "soak.random_edits_notes_transport_two_threads", "ok": true, "ms": 6072.668999999994412, "values": {"seconds": 6.0, "renderedSeconds": 18.020958333333333, "snapshotsPublished": 1300, "peak": 1.221720814704895, "rtAllocations": 0.0, "rtLocks": 0.0}, "failures": []}
