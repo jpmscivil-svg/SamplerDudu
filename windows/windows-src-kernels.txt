@@ -1,0 +1,126 @@
+== SAMPLERDUDU_SIMD=scalar
+[ RUN  ] audio.fingerprint_golden_vectors_match_python_reference
+    empty.wav -> empty audio (no audio frames)
+    garbage.wav -> unreadable (not a readable WAV/AIFF/FLAC file)
+    hdronly.wav -> unreadable (not a readable WAV/AIFF/FLAC file)
+    trunc.aiff -> truncated file (the header declares more audio than the file contains)
+    trunc.flac -> damaged audio (checksum mismatch) (FLAC audio checksum mismatch (truncated or damaged file))
+    trunc.wav -> truncated file (the header declares more audio than the file contains)
+    matched = 12
+    rejected = 6
+[  OK  ] audio.fingerprint_golden_vectors_match_python_reference (6 ms)
+[ RUN  ] selection.hash_golden_vectors
+    vectors = "2130748aaac80268 9c87cd3ef4099e40 9107c42d8071925d f8c377921f9d04a6 99c2d008a5330223 "
+[  OK  ] selection.hash_golden_vectors (0 ms)
+[ RUN  ] golden.renders_match_references
+    scenario0_bitExact = true
+    scenario0_diffDb = -600.0
+    scenario0_peak = 0.809472799301147
+    scenario0_vs_golden_v010_outside_ramp_diffDb = -140.466777535785383
+    scenario0_vs_golden_v010_inside_ramp_diffDb = -25.012262838405242
+    scenario0_vs_golden_v020_outside_ramp_diffDb = -600.0
+    scenario0_vs_golden_v020_inside_ramp_diffDb = -25.012264323512827
+    scenario1_bitExact = true
+    scenario1_diffDb = -600.0
+    scenario1_peak = 0.856833636760712
+    scenario1_vs_golden_v010_outside_ramp_diffDb = -600.0
+    scenario1_vs_golden_v010_inside_ramp_diffDb = -25.328988013027669
+    scenario1_vs_golden_v020_outside_ramp_diffDb = -600.0
+    scenario1_vs_golden_v020_inside_ramp_diffDb = -25.328988013027669
+    scenario2_bitExact = true
+    scenario2_diffDb = -600.0
+    scenario2_peak = 0.870830416679382
+    scenario2_vs_golden_v010_outside_ramp_diffDb = -137.976887191476465
+    scenario2_vs_golden_v010_inside_ramp_diffDb = -20.141045186399651
+    scenario2_vs_golden_v020_outside_ramp_diffDb = -600.0
+    scenario2_vs_golden_v020_inside_ramp_diffDb = -20.141045200956338
+    srcKernel = "scalar"
+[  OK  ] golden.renders_match_references (62 ms)
+[ RUN  ] golden.render_is_deterministic_within_a_build
+[  OK  ] golden.render_is_deterministic_within_a_build (23 ms)
+
+4 cases, 0 failed (0.1 s)
+== SAMPLERDUDU_SIMD=sse
+[ RUN  ] audio.fingerprint_golden_vectors_match_python_reference
+    empty.wav -> empty audio (no audio frames)
+    garbage.wav -> unreadable (not a readable WAV/AIFF/FLAC file)
+    hdronly.wav -> unreadable (not a readable WAV/AIFF/FLAC file)
+    trunc.aiff -> truncated file (the header declares more audio than the file contains)
+    trunc.flac -> damaged audio (checksum mismatch) (FLAC audio checksum mismatch (truncated or damaged file))
+    trunc.wav -> truncated file (the header declares more audio than the file contains)
+    matched = 12
+    rejected = 6
+[  OK  ] audio.fingerprint_golden_vectors_match_python_reference (6 ms)
+[ RUN  ] selection.hash_golden_vectors
+    vectors = "2130748aaac80268 9c87cd3ef4099e40 9107c42d8071925d f8c377921f9d04a6 99c2d008a5330223 "
+[  OK  ] selection.hash_golden_vectors (0 ms)
+[ RUN  ] golden.renders_match_references
+    scenario0_bitExact = true
+    scenario0_diffDb = -600.0
+    scenario0_peak = 0.809472799301147
+    scenario0_vs_golden_v010_outside_ramp_diffDb = -140.466777535785383
+    scenario0_vs_golden_v010_inside_ramp_diffDb = -25.012262838405242
+    scenario0_vs_golden_v020_outside_ramp_diffDb = -600.0
+    scenario0_vs_golden_v020_inside_ramp_diffDb = -25.012264323512827
+    scenario1_bitExact = true
+    scenario1_diffDb = -600.0
+    scenario1_peak = 0.856833636760712
+    scenario1_vs_golden_v010_outside_ramp_diffDb = -600.0
+    scenario1_vs_golden_v010_inside_ramp_diffDb = -25.328988013027669
+    scenario1_vs_golden_v020_outside_ramp_diffDb = -600.0
+    scenario1_vs_golden_v020_inside_ramp_diffDb = -25.328988013027669
+    scenario2_bitExact = true
+    scenario2_diffDb = -600.0
+    scenario2_peak = 0.870830416679382
+    scenario2_vs_golden_v010_outside_ramp_diffDb = -137.976887191476465
+    scenario2_vs_golden_v010_inside_ramp_diffDb = -20.141045186399651
+    scenario2_vs_golden_v020_outside_ramp_diffDb = -600.0
+    scenario2_vs_golden_v020_inside_ramp_diffDb = -20.141045200956338
+    srcKernel = "sse2"
+[  OK  ] golden.renders_match_references (51 ms)
+[ RUN  ] golden.render_is_deterministic_within_a_build
+[  OK  ] golden.render_is_deterministic_within_a_build (16 ms)
+
+4 cases, 0 failed (0.1 s)
+== SAMPLERDUDU_SIMD=avx
+[ RUN  ] audio.fingerprint_golden_vectors_match_python_reference
+    empty.wav -> empty audio (no audio frames)
+    garbage.wav -> unreadable (not a readable WAV/AIFF/FLAC file)
+    hdronly.wav -> unreadable (not a readable WAV/AIFF/FLAC file)
+    trunc.aiff -> truncated file (the header declares more audio than the file contains)
+    trunc.flac -> damaged audio (checksum mismatch) (FLAC audio checksum mismatch (truncated or damaged file))
+    trunc.wav -> truncated file (the header declares more audio than the file contains)
+    matched = 12
+    rejected = 6
+[  OK  ] audio.fingerprint_golden_vectors_match_python_reference (6 ms)
+[ RUN  ] selection.hash_golden_vectors
+    vectors = "2130748aaac80268 9c87cd3ef4099e40 9107c42d8071925d f8c377921f9d04a6 99c2d008a5330223 "
+[  OK  ] selection.hash_golden_vectors (0 ms)
+[ RUN  ] golden.renders_match_references
+    scenario0_bitExact = true
+    scenario0_diffDb = -600.0
+    scenario0_peak = 0.809472799301147
+    scenario0_vs_golden_v010_outside_ramp_diffDb = -140.466777535785383
+    scenario0_vs_golden_v010_inside_ramp_diffDb = -25.012262838405242
+    scenario0_vs_golden_v020_outside_ramp_diffDb = -600.0
+    scenario0_vs_golden_v020_inside_ramp_diffDb = -25.012264323512827
+    scenario1_bitExact = true
+    scenario1_diffDb = -600.0
+    scenario1_peak = 0.856833636760712
+    scenario1_vs_golden_v010_outside_ramp_diffDb = -600.0
+    scenario1_vs_golden_v010_inside_ramp_diffDb = -25.328988013027669
+    scenario1_vs_golden_v020_outside_ramp_diffDb = -600.0
+    scenario1_vs_golden_v020_inside_ramp_diffDb = -25.328988013027669
+    scenario2_bitExact = true
+    scenario2_diffDb = -600.0
+    scenario2_peak = 0.870830416679382
+    scenario2_vs_golden_v010_outside_ramp_diffDb = -137.976887191476465
+    scenario2_vs_golden_v010_inside_ramp_diffDb = -20.141045186399651
+    scenario2_vs_golden_v020_outside_ramp_diffDb = -600.0
+    scenario2_vs_golden_v020_inside_ramp_diffDb = -20.141045200956338
+    srcKernel = "avx"
+[  OK  ] golden.renders_match_references (50 ms)
+[ RUN  ] golden.render_is_deterministic_within_a_build
+[  OK  ] golden.render_is_deterministic_within_a_build (16 ms)
+
+4 cases, 0 failed (0.1 s)

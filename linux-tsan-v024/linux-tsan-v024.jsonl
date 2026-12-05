@@ -1,0 +1,7 @@
+{"id": "v024.velocity_series_names_are_recognised", "ok": true, "ms": 0.475999999995111, "values": {}, "failures": []}
+{"id": "v024.names_that_are_not_velocity_series_are_left_alone", "ok": true, "ms": 0.131999999983236, "values": {}, "failures": []}
+{"id": "v024.a_series_becomes_one_group_in_velocity_order", "ok": true, "ms": 2.771000000007916, "values": {}, "failures": []}
+{"id": "v024.two_series_and_singles_keep_their_natural_places", "ok": true, "ms": 7.165000000008149, "values": {"groups": "ClosedHH GarageX 1*9 | ClosedHH Garage 1*15 | Clap Spark-[4] | bell01 | amb19"}, "failures": []}
+{"id": "v024.ambiguous_series_are_not_grouped", "ok": true, "ms": 4.429000000003725, "values": {}, "failures": []}
+{"id": "v024.every_dropped_file_is_used_exactly_once", "ok": true, "ms": 8.138999999995576, "values": {}, "failures": []}
+{"id": "v024.even_split_covers_1_to_127_without_gaps_or_overlaps", "ok": true, "ms": 0.37599999998929, "values": {}, "failures": []}

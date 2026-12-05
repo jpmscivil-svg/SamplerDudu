@@ -1,0 +1,36 @@
+[ RUN  ] v022.v021_05_concurrent_collect_never_swaps_a_sample
+    rounds = 150
+    kits_with_the_wrong_audio = 0
+    collect_failures = 0
+[  OK  ] v022.v021_05_concurrent_collect_never_swaps_a_sample (8694 ms)
+[ RUN  ] v022.v021_05_collect_never_overwrites_or_adopts_a_different_existing_file
+    referenced = "/tmp/sd_tests_1796513603372_702440996/v022_col1_dst/Samples/snare (2).wav"
+[  OK  ] v022.v021_05_collect_never_overwrites_or_adopts_a_different_existing_file (44 ms)
+[ RUN  ] v022.v021_06_concurrent_kit_saves_leave_one_complete_kit
+    damaged_kit_or_backup_files = 0
+[  OK  ] v022.v021_06_concurrent_kit_saves_leave_one_complete_kit (3949 ms)
+[ RUN  ] v022.v021_07_failed_rolling_backup_keeps_the_good_backups
+    save_ok = false
+    message = "the previous version could not be backed up (the copy of Roll.dudukit is incomplete (disk full?)) - nothing was changed"
+    valid_backups_before = 2
+    valid_backups_after = 2
+    backup_files_after = "Roll 20261205-233336-131-0000.dudukit (44629) Roll 20261205-233336-094-0000.dudukit (44629) "
+    previous_version_survives_complete = true
+[  OK  ] v022.v021_07_failed_rolling_backup_keeps_the_good_backups (177 ms)
+[ RUN  ] v022.v021_07_damaged_index_is_never_lost
+    save_reported_ok = false
+    damaged_index_still_somewhere = true
+    files = "index.json (72011) "
+[  OK  ] v022.v021_07_damaged_index_is_never_lost (7 ms)
+[ RUN  ] v023.v022_03_damaged_copy_never_replaces_the_healthy_shared_cache
+    same_cache_folder = true
+    damaged_copy_report = "samples/snare.wav: CRC mismatch (damaged data) - not loaded | pad 2 layer 1: \"samples/snare.wav\" is damaged inside the portable kit - not loaded (silent)"
+    healthy_cache_still_complete = true
+    kick_cached_file_still_there = true
+[  OK  ] v023.v022_03_damaged_copy_never_replaces_the_healthy_shared_cache (101 ms)
+[ RUN  ] v023.v022_03_incomplete_extraction_never_replaces_an_existing_folder
+    report = "samples/snare.wav: CRC mismatch (damaged data) - not loaded | pad 2 layer 1: \"samples/snare.wav\" is damaged inside the portable kit - not loaded (silent)"
+    intact_snare_copy_still_there = true
+[  OK  ] v023.v022_03_incomplete_extraction_never_replaces_an_existing_folder (100 ms)
+
+7 cases, 0 failed (13.1 s)

@@ -1,0 +1,10 @@
+{"id": "host25.n24_1_ordinary_shift_drop_keeps_full_ranges_input_order_and_layer_mode", "ok": true, "ms": 105.040999999968335, "values": {}, "failures": []}
+{"id": "host25.n24_1_shift_dropped_pair_in_round_robin_alternates", "ok": true, "ms": 84.915000000037253, "values": {"peaks": "0.239 0.023 0.239 0.023 0.239 0.023"}, "failures": []}
+{"id": "host25.n24_1_random_and_probability_keep_every_layer_eligible", "ok": true, "ms": 303.540999999968335, "values": {"random": "QLQQLLLQQQLLLQQLLQLLQLLL", "probability": "QLLLLLLQLLLLLLQQLQLLQLQQ"}, "failures": []}
+{"id": "host25.n24_1_only_one_complete_series_is_split", "ok": true, "ms": 179.131000000052154, "values": {}, "failures": []}
+{"id": "host25.n24_1_occupied_pad_appends_in_input_order_without_split", "ok": true, "ms": 82.808000000019092, "values": {}, "failures": []}
+{"id": "host25.n24_1_review_full_pad_drop_adds_nothing_and_renames_nothing", "ok": true, "ms": 103.421000000031199, "values": {}, "failures": []}
+{"id": "host25.n24_1_review_series_into_named_round_robin_pad_reports_mode_change_and_undoes", "ok": true, "ms": 69.687999999965541, "values": {}, "failures": []}
+{"id": "host25.n24_1_review_non_velocity_message_and_add_layer_chooser_reports", "ok": true, "ms": 147.700000000011642, "values": {}, "failures": []}
+{"id": "host25.v024_01_an_empty_mapping_survives_copy_clear_drop_save_and_load", "ok": true, "ms": 312.722000000008848, "values": {}, "failures": []}
+{"id": "host25.v024_01_controls_learned_unused_merge_and_preset", "ok": true, "ms": 264.517999999981839, "values": {}, "failures": []}

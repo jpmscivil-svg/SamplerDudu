@@ -1,0 +1,682 @@
+[ RUN  ] kit.roundtrip_is_stable
+[  OK  ] kit.roundtrip_is_stable (19 ms)
+[ RUN  ] kit.unknown_fields_and_library_namespace_survive
+[  OK  ] kit.unknown_fields_and_library_namespace_survive (9 ms)
+[ RUN  ] kit.corruption_is_reported_per_pad
+    errors = "pad 1: duplicate entry ignored | pad entry with invalid index 999 skipped | pad 3: invalid note map entry ignored | pad 3 layer 1: no sample path – skipped | pad 3 layer 2: end <= start – reset to full sample"
+[  OK  ] kit.corruption_is_reported_per_pad (1 ms)
+[ RUN  ] kit.newer_schema_opens_read_only
+[  OK  ] kit.newer_schema_opens_read_only (0 ms)
+[ RUN  ] kit.migration_v0_fixture
+[  OK  ] kit.migration_v0_fixture (2 ms)
+[ RUN  ] kit.host_state_roundtrip_and_manifest
+    stateBytes = 1359
+[  OK  ] kit.host_state_roundtrip_and_manifest (18 ms)
+[ RUN  ] kit.file_save_is_atomic_with_backup
+[  OK  ] kit.file_save_is_atomic_with_backup (16 ms)
+[ RUN  ] kit.reaper_script_fixtures_are_real_plugin_state
+[  OK  ] kit.reaper_script_fixtures_are_real_plugin_state (20 ms)
+[ RUN  ] kit.v2_fields_round_trip_completely
+[  OK  ] kit.v2_fields_round_trip_completely (17 ms)
+[ RUN  ] audio.fingerprint_golden_vectors_match_python_reference
+    empty.wav -> empty audio (no audio frames)
+    garbage.wav -> unreadable (not a readable WAV/AIFF/FLAC file)
+    hdronly.wav -> unreadable (not a readable WAV/AIFF/FLAC file)
+    trunc.aiff -> truncated file (the header declares more audio than the file contains)
+    trunc.flac -> damaged audio (checksum mismatch) (FLAC audio checksum mismatch (truncated or damaged file))
+    trunc.wav -> truncated file (the header declares more audio than the file contains)
+    matched = 12
+    rejected = 6
+[  OK  ] audio.fingerprint_golden_vectors_match_python_reference (8 ms)
+[ RUN  ] audio.truncation_and_malformed_files_are_rejected_explicitly
+    wavCuts = 15
+    wavCutsRejected = 15
+    flacCuts = 7
+    flacCutsRejected = 7
+[  OK  ] audio.truncation_and_malformed_files_are_rejected_explicitly (19 ms)
+[ RUN  ] audio.decoded_playback_copy_matches_file
+[  OK  ] audio.decoded_playback_copy_matches_file (1 ms)
+[ RUN  ] audio.changed_audio_with_same_size_and_mtime_is_not_substituted
+[  OK  ] audio.changed_audio_with_same_size_and_mtime_is_not_substituted (2 ms)
+[ RUN  ] audio.resolution_order_and_search_folders
+[  OK  ] audio.resolution_order_and_search_folders (1 ms)
+[ RUN  ] audio.sample_store_shares_identical_audio
+[  OK  ] audio.sample_store_shares_identical_audio (1 ms)
+[ RUN  ] audio.metadata_only_change_keeps_identity
+[  OK  ] audio.metadata_only_change_keeps_identity (1 ms)
+[ RUN  ] selection.hash_golden_vectors
+    vectors = "2130748aaac80268 9c87cd3ef4099e40 9107c42d8071925d f8c377921f9d04a6 99c2d008a5330223 "
+[  OK  ] selection.hash_golden_vectors (0 ms)
+[ RUN  ] selection.reproducible_random_same_live_after_seek_loop_and_blocksize
+    hits = 80
+[  OK  ] selection.reproducible_random_same_live_after_seek_loop_and_blocksize (884 ms)
+[ RUN  ] selection.reproducible_across_sample_rates_on_ms_grid
+    sameAcrossRates = 96
+    of = 96
+[  OK  ] selection.reproducible_across_sample_rates_on_ms_grid (914 ms)
+[ RUN  ] selection.no_repeat_never_repeats_and_free_varies
+[  OK  ] selection.no_repeat_never_repeats_and_free_varies (129 ms)
+[ RUN  ] selection.round_robin_resets_on_start_seek_loop_and_reset_note
+[  OK  ] selection.round_robin_resets_on_start_seek_loop_and_reset_note (3 ms)
+[ RUN  ] src.quality_sweep_and_gates
+    
+ratio  nuSrc  nuOut | High: amp dB  spur dBc | Draft: amp  spur | M0-8tap: amp  spur
+0.5000 0.01  0.005 |   -0.000   -116.6 |   -0.00 -116.6 |    0.01 -116.6
+0.5000 0.10  0.050 |   -0.000   -109.4 |   -0.02 -109.5 |   -0.02 -109.5
+0.5000 0.20  0.100 |   -0.000   -104.8 |   -0.23  -33.0 |    0.02  -53.1
+0.5000 0.30  0.150 |   -0.000   -104.8 |   -1.01  -19.7 |   -0.03  -48.9
+0.5000 0.35  0.175 |   -0.000   -100.1 |   -1.75  -14.9 |   -0.44  -26.2
+0.5000 0.40  0.200 |    0.000    -92.7 |   -2.80  -11.3 |   -1.41  -16.6
+0.5000 0.45  0.225 |   -1.378    -92.0 |   -4.20   -8.8 |   -3.18  -10.8
+0.7500 0.01  0.007 |   -0.000   -107.8 |   -0.00 -113.9 |    0.01  -62.7
+0.7500 0.10  0.075 |   -0.000   -109.5 |   -0.02  -51.0 |   -0.02  -56.7
+0.7500 0.20  0.150 |   -0.000   -104.8 |   -0.24  -31.8 |    0.02  -53.2
+0.7500 0.30  0.225 |   -0.000   -104.8 |   -1.06  -47.4 |   -0.03  -82.2
+0.7500 0.35  0.262 |   -0.000   -109.5 |   -1.82  -44.1 |   -0.44  -79.2
+0.7500 0.40  0.300 |    0.000   -109.5 |   -2.89  -42.5 |   -1.41  -79.0
+0.7500 0.45  0.338 |   -1.378   -106.2 |   -4.32  -42.6 |   -3.18  -89.9
+0.9187 0.01  0.009 |   -0.000   -104.0 |   -0.00 -104.0 |    0.01  -63.0
+0.9187 0.10  0.092 |   -0.000   -106.9 |   -0.02  -51.5 |   -0.02  -57.4
+0.9187 0.20  0.184 |   -0.000   -104.5 |   -0.24  -30.7 |    0.02  -52.2
+0.9187 0.30  0.276 |   -0.000   -109.8 |   -1.06  -18.9 |   -0.03  -48.2
+0.9187 0.35  0.322 |   -0.000   -104.2 |   -1.83  -52.0 |   -0.44  -64.4
+0.9187 0.40  0.367 |    0.000   -111.4 |   -2.90  -56.6 |   -1.41  -63.6
+0.9187 0.45  0.413 |   -1.378   -110.4 |   -4.32  -49.9 |   -3.18  -64.5
+1.0006 0.01  0.010 |   -0.000   -118.8 |   -0.00 -118.8 |    0.01  -93.0
+1.0006 0.10  0.100 |   -0.000   -105.6 |   -0.02  -71.4 |   -0.02  -74.2
+1.0006 0.20  0.200 |   -0.000   -106.4 |   -0.25  -53.5 |    0.02  -68.2
+1.0006 0.30  0.300 |   -0.000   -117.5 |   -1.09  -45.0 |   -0.03  -65.3
+1.0006 0.35  0.350 |   -0.000   -106.9 |   -1.89  -43.0 |   -0.46  -63.8
+1.0006 0.40  0.400 |    0.000   -107.0 |   -3.01  -42.6 |   -1.46  -63.6
+1.0006 0.45  0.450 |   -1.368   -111.7 |   -4.50 -146.2 |   -3.31  -64.6
+1.0884 0.01  0.011 |   -0.000   -105.7 |   -0.00 -105.7 |    0.01  -62.9
+1.0884 0.10  0.109 |   -0.000   -106.6 |   -0.02  -51.2 |   -0.02  -57.1
+1.0884 0.20  0.218 |   -0.000   -104.7 |   -0.24  -30.9 |    0.02  -52.5
+1.0884 0.30  0.327 |   -0.000   -109.5 |   -1.06  -18.9 |   -0.03  -48.3
+1.0884 0.35  0.381 |   -0.000   -101.1 |   -1.83  -15.2 |   -0.44  -26.6
+1.0884 0.40  0.435 |    0.000    -93.0 |   -2.90  -11.4 |   -1.41  -16.7
+1.0884 0.45  0.490 |   -1.368   -111.5 |   -4.32  -42.3 |   -3.18  -63.9
+1.5000 0.01  0.015 |    0.000   -107.9 |   -0.00 -107.9 |    0.01 -107.9
+1.5000 0.10  0.150 |    0.000   -104.8 |   -0.02  -55.6 |   -0.02  -55.5
+1.5000 0.20  0.300 |    0.000    -97.9 |   -0.23  -32.0 |    0.02  -52.0
+1.5000 0.30  0.450 |   -0.107    -97.6 |   -1.01  -19.3 |   -0.03  -48.5
+1.5000 0.35  0.525 |    0.000   -115.2 |    0.00  -15.3 |    0.00  -26.6
+1.5000 0.40  0.600 |    0.000    -93.6 |    0.00   -4.0 |    0.00   -2.6
+1.5000 0.45  0.675 |    0.000    -99.6 |    0.00   -4.3 |    0.00   -3.3
+2.0000 0.01  0.020 |    0.000   -106.0 |    0.00 -106.0 |    0.00 -106.0
+2.0000 0.10  0.200 |    0.000   -109.5 |    0.00 -109.5 |    0.00 -109.5
+2.0000 0.20  0.400 |    0.000   -104.8 |    0.00 -104.8 |    0.00 -104.8
+2.0000 0.30  0.600 |    0.000    -93.0 |    0.00   -1.2 |    0.00   -1.2
+2.0000 0.35  0.700 |    0.000    -93.0 |    0.00   -0.1 |    0.00   -0.1
+2.0000 0.40  0.800 |    0.000    -96.7 |    0.00   -0.1 |    0.00   -0.1
+2.0000 0.45  0.900 |    0.000   -104.2 |    0.00   -0.5 |    0.00   -0.5
+2.1769 0.01  0.022 |   -0.000   -105.6 |   -0.00 -105.6 |    0.01  -62.9
+2.1769 0.10  0.218 |   -0.000   -104.7 |   -0.02  -51.0 |   -0.02  -56.9
+2.1769 0.20  0.435 |    0.000   -124.1 |   -0.24  -30.9 |    0.02  -52.5
+2.1769 0.30  0.653 |    0.000    -93.9 |    0.00   -1.3 |    0.00   -0.2
+2.1769 0.35  0.762 |    0.000   -117.9 |    0.00   -1.8 |    0.00   -0.5
+2.1769 0.40  0.871 |    0.000   -114.5 |    0.00   -3.3 |    0.00   -1.8
+2.1769 0.45  0.980 |    0.000   -113.3 |    0.00   -4.8 |    0.00   -3.6
+3.0000 0.01  0.030 |    0.000   -104.2 |    0.00 -104.2 |    0.00 -104.2
+3.0000 0.10  0.300 |    0.000   -109.5 |    0.00 -109.5 |    0.00 -109.5
+3.0000 0.20  0.600 |    0.000    -93.6 |    0.00   -1.2 |    0.00   -1.2
+3.0000 0.30  0.900 |    0.000   -116.9 |    0.00   -0.5 |    0.00   -0.5
+3.0000 0.35  1.050 |    0.000   -103.7 |    0.00   -0.1 |    0.00   -0.1
+3.0000 0.40  1.200 |    0.000   -104.5 |    0.00   -0.1 |    0.00   -0.1
+3.0000 0.45  1.350 |    0.000   -114.4 |    0.00   -0.5 |    0.00   -0.5
+4.0000 0.01  0.040 |    0.000   -105.3 |    0.00 -105.3 |    0.00 -105.3
+4.0000 0.10  0.400 |    0.000   -104.8 |    0.00 -104.8 |    0.00 -104.8
+4.0000 0.20  0.800 |    0.000    -99.9 |    0.00   -0.1 |    0.00   -0.1
+4.0000 0.30  1.200 |    0.000   -106.8 |    0.00   -0.1 |    0.00   -0.1
+4.0000 0.35  1.400 |    0.000   -132.4 |    0.00   -1.2 |    0.00   -1.2
+4.0000 0.40  1.600 |    0.000   -111.7 |    0.00   -1.2 |    0.00   -1.2
+4.0000 0.45  1.800 |    0.000   -106.0 |    0.00   -0.1 |    0.00   -0.1
+6.0000 0.01  0.060 |    0.000   -123.0 |    0.00 -123.0 |    0.00 -123.0
+6.0000 0.10  0.600 |    0.000     -1.2 |    0.00   -1.2 |    0.00   -1.2
+6.0000 0.20  1.200 |    0.000    -99.9 |    0.00   -0.1 |    0.00   -0.1
+6.0000 0.30  1.800 |    0.000   -106.8 |    0.00   -0.1 |    0.00   -0.1
+6.0000 0.35  2.100 |    0.000   -131.7 |    0.00   -0.5 |    0.00   -0.5
+6.0000 0.40  2.400 |    0.000   -111.7 |    0.00   -1.2 |    0.00   -1.2
+6.0000 0.45  2.700 |    0.000   -106.0 |    0.00   -0.1 |    0.00   -0.1
+
+    gatedChecks = 129
+    failedChecks = 0
+    high_worstPassbandErrDb = 0.00027062702418
+    high_worstSpurDbc = -91.976132587757292
+    high_worstStopbandDb = -88.766442695000563
+    draft_worstSpurDbc = -0.131634736735284
+    m0sinc8_worstSpurDbc = -0.131634736735284
+    m0sinc8_worstPassErrDb_to0.35 = 0.459530447636805
+[  OK  ] src.quality_sweep_and_gates (1731 ms)
+[ RUN  ] src.unity_ratio_is_bit_transparent
+    maxErr = 0.0
+[  OK  ] src.unity_ratio_is_bit_transparent (2 ms)
+[ RUN  ] src.kernel_table_report
+    band 0: r 0.000..1.000 taps 40 pass 0.400 stop 0.550
+band 1: r 1.000..1.091 taps 40 pass 0.400 stop 0.550
+band 2: r 1.091..1.189 taps 48 pass 0.367 stop 0.505
+band 3: r 1.189..1.297 taps 48 pass 0.336 stop 0.463
+band 4: r 1.297..1.414 taps 56 pass 0.308 stop 0.424
+band 5: r 1.414..1.542 taps 56 pass 0.283 stop 0.389
+band 6: r 1.542..1.682 taps 64 pass 0.259 stop 0.357
+band 7: r 1.682..1.834 taps 72 pass 0.238 stop 0.327
+band 8: r 1.834..2.000 taps 72 pass 0.218 stop 0.300
+band 9: r 2.000..2.181 taps 80 pass 0.200 stop 0.275
+band 10: r 2.181..2.378 taps 88 pass 0.183 stop 0.252
+band 11: r 2.378..2.594 taps 96 pass 0.168 stop 0.231
+band 12: r 2.594..2.828 taps 104 pass 0.154 stop 0.212
+band 13: r 2.828..3.084 taps 112 pass 0.141 stop 0.195
+band 14: r 3.084..3.364 taps 120 pass 0.130 stop 0.178
+band 15: r 3.364..3.668 taps 136 pass 0.119 stop 0.164
+band 16: r 3.668..4.000 taps 144 pass 0.109 stop 0.150
+
+[  OK  ] src.kernel_table_report (0 ms)
+[ RUN  ] engine.one_shot_plays_to_the_end_and_ignores_note_off
+[  OK  ] engine.one_shot_plays_to_the_end_and_ignores_note_off (3 ms)
+[ RUN  ] engine.gate_mode_releases_on_note_off_with_envelope
+[  OK  ] engine.gate_mode_releases_on_note_off_with_envelope (2 ms)
+[ RUN  ] engine.ahdsr_shape
+[  OK  ] engine.ahdsr_shape (1 ms)
+[ RUN  ] engine.velocity_layers_and_velocity_sensitivity
+[  OK  ] engine.velocity_layers_and_velocity_sensitivity (1 ms)
+[ RUN  ] engine.choke_group_fades_other_pads_in_5ms
+[  OK  ] engine.choke_group_fades_other_pads_in_5ms (2 ms)
+[ RUN  ] engine.poly_limit_and_steal_order
+[  OK  ] engine.poly_limit_and_steal_order (2 ms)
+[ RUN  ] engine.outputs_route_and_disabled_output_is_silent
+[  OK  ] engine.outputs_route_and_disabled_output_is_silent (1 ms)
+[ RUN  ] engine.mute_solo_level_pan_params
+[  OK  ] engine.mute_solo_level_pan_params (2 ms)
+[ RUN  ] engine.start_end_reverse_and_region_fades
+[  OK  ] engine.start_end_reverse_and_region_fades (1 ms)
+[ RUN  ] engine.tune_param_changes_pitch
+[  OK  ] engine.tune_param_changes_pitch (1 ms)
+[ RUN  ] engine.missing_sample_is_silent_and_counted
+[  OK  ] engine.missing_sample_is_silent_and_counted (3 ms)
+[ RUN  ] engine.midi_channel_filter_and_shared_notes
+[  OK  ] engine.midi_channel_filter_and_shared_notes (1 ms)
+[ RUN  ] engine.listen_fifo_only_while_listening
+[  OK  ] engine.listen_fifo_only_while_listening (1 ms)
+[ RUN  ] engine.no_allocation_or_lock_on_the_audio_thread
+    hooks disabled in this (sanitizer) build â covered by the plain build
+[  OK  ] engine.no_allocation_or_lock_on_the_audio_thread (0 ms)
+[ RUN  ] engine.sub_block_event_range_matches_small_blocks
+[  OK  ] engine.sub_block_event_range_matches_small_blocks (7 ms)
+[ RUN  ] engine.e01_sample_accurate_trigger_every_block_size
+    blockSizesChecked = 67
+[  OK  ] engine.e01_sample_accurate_trigger_every_block_size (89 ms)
+[ RUN  ] engine.e03_steal_and_choke_steps_bounded_by_the_fade
+    maxStep_budget64 = 0.002083725994453
+    maxStep_budget0 = 0.016753535717726
+[  OK  ] engine.e03_steal_and_choke_steps_bounded_by_the_fade (3 ms)
+[ RUN  ] engine.e04_global_and_per_pad_limits_under_burst
+    maxVoices = 64
+    steals = 320
+[  OK  ] engine.e04_global_and_per_pad_limits_under_burst (20 ms)
+[ RUN  ] engine.e10_pitch_within_one_cent_across_rates
+    worstCents = 0.000041256003789
+[  OK  ] engine.e10_pitch_within_one_cent_across_rates (1354 ms)
+[ RUN  ] v011.m1_01_channel_mode_messages_are_channel_specific
+[  OK  ] v011.m1_01_channel_mode_messages_are_channel_specific (6 ms)
+[ RUN  ] v011.m1_02_overlapping_mappings_trigger_a_pad_once
+[  OK  ] v011.m1_02_overlapping_mappings_trigger_a_pad_once (5 ms)
+[ RUN  ] v011.m1_03_layered_hits_respect_the_pad_limit_after_the_first_layer_ends
+[  OK  ] v011.m1_03_layered_hits_respect_the_pad_limit_after_the_first_layer_ends (1 ms)
+[ RUN  ] v011.m1_04_missing_or_unplayable_hits_do_not_interrupt_valid_audio
+[  OK  ] v011.m1_04_missing_or_unplayable_hits_do_not_interrupt_valid_audio (2 ms)
+[ RUN  ] v011.m1_05_stale_snapshot_is_not_published_after_a_newer_one
+[  OK  ] v011.m1_05_stale_snapshot_is_not_published_after_a_newer_one (1 ms)
+[ RUN  ] v011.m1_09_disabled_output_is_silent_and_recovers_when_enabled
+[  OK  ] v011.m1_09_disabled_output_is_silent_and_recovers_when_enabled (2 ms)
+[ RUN  ] v011.m1_14_no_repeat_holds_whenever_two_layers_are_eligible
+[  OK  ] v011.m1_14_no_repeat_holds_whenever_two_layers_are_eligible (12 ms)
+[ RUN  ] v011.m1_08_every_loop_wrap_is_identified_jump_or_reset
+[  OK  ] v011.m1_08_every_loop_wrap_is_identified_jump_or_reset (660 ms)
+[ RUN  ] v011.m1_07_host_reset_discards_old_audio
+[  OK  ] v011.m1_07_host_reset_discards_old_audio (2 ms)
+[ RUN  ] v012.v011_04_transport_recorder_saturation_is_counted_and_safe
+    dropped = 488
+    kept = 1023
+[  OK  ] v012.v011_04_transport_recorder_saturation_is_counted_and_safe (19 ms)
+[ RUN  ] v012.renderer_is_block_size_invariant_at_chunk_boundaries
+    high_hash = "ffb9277464b203fa"
+    draft_hash = "81df63933686b399"
+    srcKernel = "avx"
+[  OK  ] v012.renderer_is_block_size_invariant_at_chunk_boundaries (904 ms)
+[ RUN  ] layers.t_l_sel_1_stack_plays_every_layer_regardless_of_velocity
+[  OK  ] layers.t_l_sel_1_stack_plays_every_layer_regardless_of_velocity (1 ms)
+[ RUN  ] layers.t_l_sel_2_velocity_crossfade_is_linear_inside_the_range_edges
+[  OK  ] layers.t_l_sel_2_velocity_crossfade_is_linear_inside_the_range_edges (2 ms)
+[ RUN  ] layers.t_l_sel_3_probability_weights_and_zero_weight_never_plays
+    share0 = 0.7007
+    share1 = 0.2006
+    share2 = 0.0987
+    share3 = 0.0
+[  OK  ] layers.t_l_sel_3_probability_weights_and_zero_weight_never_plays (247 ms)
+[ RUN  ] layers.t_l_sel_4_reproducible_probability_is_identical_on_every_pass
+[  OK  ] layers.t_l_sel_4_reproducible_probability_is_identical_on_every_pass (159 ms)
+[ RUN  ] dsp.eq3_matches_rbj_analytic_response_and_measured_sines
+[  OK  ] dsp.eq3_matches_rbj_analytic_response_and_measured_sines (7 ms)
+[ RUN  ] dsp.compressor_static_curve_hard_knee
+[  OK  ] dsp.compressor_static_curve_hard_knee (10 ms)
+[ RUN  ] dsp.limiter_never_exceeds_the_ceiling_and_is_transparent_below_it
+    worstPeakOverCeiling = 0.999999046325684
+[  OK  ] dsp.limiter_never_exceeds_the_ceiling_and_is_transparent_below_it (4 ms)
+[ RUN  ] dsp.clip_bounds_and_knee
+[  OK  ] dsp.clip_bounds_and_knee (0 ms)
+[ RUN  ] dsp.saturation_small_signal_gain_and_bound
+    softSatMaxErrVsTanh = 0.023520350456238
+[  OK  ] dsp.saturation_small_signal_gain_and_bound (0 ms)
+[ RUN  ] dsp.transient_shaper_boosts_attacks_and_cuts_sustain
+[  OK  ] dsp.transient_shaper_boosts_attacks_and_cuts_sustain (6 ms)
+[ RUN  ] dsp.blocks_sleep_on_silence_and_wake
+[  OK  ] dsp.blocks_sleep_on_silence_and_wake (0 ms)
+[ RUN  ] dsp.voice_filter_svf_cutoff_response
+[  OK  ] dsp.voice_filter_svf_cutoff_response (3 ms)
+[ RUN  ] mix.pad_to_bus_to_aux_output_with_levels
+[  OK  ] mix.pad_to_bus_to_aux_output_with_levels (1 ms)
+[ RUN  ] mix.unused_bus_index_falls_back_to_the_pad_output
+[  OK  ] mix.unused_bus_index_falls_back_to_the_pad_output (1 ms)
+[ RUN  ] mix.bus_mute_and_solo
+[  OK  ] mix.bus_mute_and_solo (3 ms)
+[ RUN  ] mix.pad_chain_runs_before_level_and_pan
+[  OK  ] mix.pad_chain_runs_before_level_and_pan (1 ms)
+[ RUN  ] mix.disabled_or_unknown_slots_cost_nothing_t_e19
+[  OK  ] mix.disabled_or_unknown_slots_cost_nothing_t_e19 (7 ms)
+[ RUN  ] mix.master_limiter_holds_the_ceiling
+[  OK  ] mix.master_limiter_holds_the_ceiling (13 ms)
+[ RUN  ] mix.voice_filter_low_pass_and_cutoff_parameter
+    attenuationDb = -41.679552954861101
+[  OK  ] mix.voice_filter_low_pass_and_cutoff_parameter (13 ms)
+[ RUN  ] mix.pitch_envelope_starts_high_and_settles
+    earlyCrossings = 19
+    lateCrossings = 10
+[  OK  ] mix.pitch_envelope_starts_high_and_settles (11 ms)
+[ RUN  ] mix.macros_drive_pad_level_and_slot_parameters
+[  OK  ] mix.macros_drive_pad_level_and_slot_parameters (2 ms)
+[ RUN  ] mix.no_allocation_or_lock_with_buses_chains_and_macros
+[  OK  ] mix.no_allocation_or_lock_with_buses_chains_and_macros (0 ms)
+[ RUN  ] mix.block_size_invariance_with_buses_and_chains
+[  OK  ] mix.block_size_invariance_with_buses_and_chains (349 ms)
+[ RUN  ] mix.e_disabled_or_idle_processing_does_no_work
+    slotRunsDisabled = 0.0
+    slotRunsEnabledPlaying = 44260.0
+    slotRunsEnabledIdle = 0.0
+[  OK  ] mix.e_disabled_or_idle_processing_does_no_work (147 ms)
+[ RUN  ] mix.meters_only_while_listening_and_hq_render_switch_engine_level
+[  OK  ] mix.meters_only_while_listening_and_hq_render_switch_engine_level (15 ms)
+[ RUN  ] presets.pad_preset_round_trip_keeps_instrument_and_excludes_routing_by_default
+[  OK  ] presets.pad_preset_round_trip_keeps_instrument_and_excludes_routing_by_default (7 ms)
+[ RUN  ] presets.applying_a_pad_preset_keeps_notes_mute_solo_and_routing_unless_asked
+[  OK  ] presets.applying_a_pad_preset_keeps_notes_mute_solo_and_routing_unless_asked (23 ms)
+[ RUN  ] presets.clipboard_rejects_foreign_or_damaged_text
+[  OK  ] presets.clipboard_rejects_foreign_or_damaged_text (0 ms)
+[ RUN  ] presets.fx_preset_changes_processing_only
+[  OK  ] presets.fx_preset_changes_processing_only (2 ms)
+[ RUN  ] presets.builtin_midi_maps_from_verified_tables
+    builtinMaps = 12
+[  OK  ] presets.builtin_midi_maps_from_verified_tables (1 ms)
+[ RUN  ] presets.midi_map_presets_never_touch_sounds
+[  OK  ] presets.midi_map_presets_never_touch_sounds (22 ms)
+[ RUN  ] presets.collect_copies_verified_samples_and_never_touches_originals
+    copied = 3
+    shared = 1
+[  OK  ] presets.collect_copies_verified_samples_and_never_touches_originals (21 ms)
+[ RUN  ] presets.monolith_write_validate_open_and_cache
+    error = ""
+    damagedReport = "samples/kick.wav: CRC mismatch (damaged data) - not loaded | pad 1 layer 1: \"samples/kick.wav\" is damaged inside the portable kit - not loaded (silent)"
+    truncated = "rejected monolith: not a ZIP archive (no end record)"
+[  OK  ] presets.monolith_write_validate_open_and_cache (27 ms)
+[ RUN  ] presets.z02_hostile_monoliths_are_rejected_with_a_reason
+    traversal: "samples/../../evil.wav": path traversal (..)
+    absolute: "/etc/evil.wav": absolute path
+    drive: "C:/evil.wav": drive-letter path
+    backslash: "samples\..\evil.wav": backslash in name
+    reserved: "samples/CON.wav": reserved Windows name
+    reserved2: "samples/com1.wav": reserved Windows name
+    dotend: "samples/a.wav.": component ending in dot or space | "samples/a.wav.": file type not allowed
+    case: "samples/a.WAV": name collides with another entry (case-insensitive)
+    encrypted: "samples/x.wav": encrypted entry
+    symlink: "samples/x.wav": symbolic link
+    exe: "samples/run.exe": file type not allowed
+    nokit: no kit.json
+    twokits: "kit.json": name collides with another entry (case-insensitive) | more than one kit.json
+    ratio: "samples/bomb.wav": compression ratio above 200:1
+    entries: more than 5 entries
+    entrySize: "samples/big.wav": larger than 1 GB
+    total: contents larger than 4 GB
+    lyingStored: valid structure; extraction: samples/x.wav: CRC mismatch (damaged data) - not loaded
+    pastEnd: "samples/x.wav": data runs past the archive contents
+    overlap: "samples/y.wav": local header does not match the directory | "samples/y.wav": data runs past the archive contents | overlapping entries
+    bzip2: "samples/x.wav": unsupported compression method 12
+    rejected = 20
+    cases = 21
+[  OK  ] presets.z02_hostile_monoliths_are_rejected_with_a_reason (78 ms)
+[ RUN  ] presets.z01_fuzzed_monoliths_never_crash_or_escape
+    fuzzRuns = 6793
+    structurallyValid = 1442
+    opened = 231
+[  OK  ] presets.z01_fuzzed_monoliths_never_crash_or_escape (4009 ms)
+[ RUN  ] presets.rolling_backups_keep_ten_and_orphan_temps_are_cleaned
+    backups = 10
+[  OK  ] presets.rolling_backups_keep_ten_and_orphan_temps_are_cleaned (124 ms)
+[ RUN  ] presets.backups_keep_save_order_within_the_same_millisecond
+[  OK  ] presets.backups_keep_save_order_within_the_same_millisecond (177 ms)
+[ RUN  ] presets.damaged_kit_recovers_from_backups_without_touching_it
+[  OK  ] presets.damaged_kit_recovers_from_backups_without_touching_it (27 ms)
+[ RUN  ] presets.preset_index_favourites_recent_tags_search
+[  OK  ] presets.preset_index_favourites_recent_tags_search (6 ms)
+[ RUN  ] render.pad_render_equals_live_playback_of_the_pad_alone
+[  OK  ] render.pad_render_equals_live_playback_of_the_pad_alone (17 ms)
+[ RUN  ] render.writes_a_new_wav_and_never_overwrites
+[  OK  ] render.writes_a_new_wav_and_never_overwrites (21 ms)
+[ RUN  ] render.gate_pads_release_after_the_longest_layer_and_one_shots_ring_out
+[  OK  ] render.gate_pads_release_after_the_longest_layer_and_one_shots_ring_out (15 ms)
+[ RUN  ] render.refuses_pads_without_playable_audio
+[  OK  ] render.refuses_pads_without_playable_audio (3 ms)
+[ RUN  ] matrix.large_kit_every_rate_and_block_size
+    combos = 24
+    worst_block_diff_db = -600.0
+    worst_peak = 0.775152742862701
+    rt_hooks = "inactive"
+[  OK  ] matrix.large_kit_every_rate_and_block_size (11906 ms)
+[ RUN  ] v021.beta01_eq_band_at_zero_gain_never_resurrects_old_audio
+    combos = 90
+    worst_resurrected_dbfs = -600.0
+    failures = 0
+[  OK  ] v021.beta01_eq_band_at_zero_gain_never_resurrects_old_audio (438 ms)
+[ RUN  ] v021.beta01_macro_through_zero_gain_after_a_hit_stays_silent
+    output_after_reenable_dbfs = -600.0
+[  OK  ] v021.beta01_macro_through_zero_gain_after_a_hit_stays_silent (22 ms)
+[ RUN  ] v021.beta11_hostile_macro_targets_are_bounded_finite_and_cheap
+    peak_with_hostile_ranges = 1.95247745513916
+    targets_after_load = 256
+[  OK  ] v021.beta11_hostile_macro_targets_are_bounded_finite_and_cheap (2727 ms)
+[ RUN  ] v021.beta12_dynamic_parameter_changes_are_block_size_invariant
+    worst_diff_db_vs_block16 = -600.0
+[  OK  ] v021.beta12_dynamic_parameter_changes_are_block_size_invariant (34 ms)
+[ RUN  ] v021.beta08_damaged_cache_files_are_detected_and_extracted_again
+    cache_reused = true
+    reopen_notes = "the extracted copy of this monolith was damaged or changed - extracted again"
+[  OK  ] v021.beta08_damaged_cache_files_are_detected_and_extracted_again (29 ms)
+[ RUN  ] v021.beta08_same_size_same_time_archive_changes_never_reuse_the_wrong_cache
+    damaged_archive_notes = "samples/snare.wav: CRC mismatch (damaged data) - not loaded | pad 1 layer 1: \"samples/snare.wav\" is damaged inside the portable kit - not loaded (silent)"
+[  OK  ] v021.beta08_same_size_same_time_archive_changes_never_reuse_the_wrong_cache (27 ms)
+[ RUN  ] v021.beta08_concurrent_opens_share_one_verified_cache
+    failed_opens_of_50 = 0
+[  OK  ] v021.beta08_concurrent_opens_share_one_verified_cache (496 ms)
+[ RUN  ] v021.beta09_oversized_central_directory_and_kit_json_are_rejected_before_allocation
+    bigdir_problems = "central directory larger than 8 MB"
+    bigdir_ms = 0.075000000011642
+    fat_problems = "\"kit.json\": kit.json larger than 16 MB"
+[  OK  ] v021.beta09_oversized_central_directory_and_kit_json_are_rejected_before_allocation (9805 ms)
+[ RUN  ] v021.beta10_simultaneous_renders_to_one_name_never_both_succeed
+    iterations_where_both_reported_success = 0
+    iterations_where_none_succeeded = 0
+[  OK  ] v021.beta10_simultaneous_renders_to_one_name_never_both_succeed (515 ms)
+[ RUN  ] v021.disk_full_during_a_kit_save_never_replaces_the_kit_with_a_truncated_file
+    save_reported_ok = false
+    error = "could not write Kit.dudukit:  (disk full?)"
+    file_bytes_after = 21564
+    file_bytes_before = 21564
+[  OK  ] v021.disk_full_during_a_kit_save_never_replaces_the_kit_with_a_truncated_file (19 ms)
+[ RUN  ] v021api.move_file_no_replace_never_replaces
+[  OK  ] v021api.move_file_no_replace_never_replaces (1 ms)
+[ RUN  ] v021api.monolith_cache_is_capped_least_recently_used_first
+    removed = 3
+[  OK  ] v021api.monolith_cache_is_capped_least_recently_used_first (6 ms)
+[ RUN  ] v021api.collect_reports_a_failed_save_and_leaves_the_existing_kit_alone
+    errors = "kit file not saved: could not write Kit.dudukit:  (disk full?)"
+[  OK  ] v021api.collect_reports_a_failed_save_and_leaves_the_existing_kit_alone (13 ms)
+[ RUN  ] v021api.large_kit_save_is_fast_and_lf_only
+    ms = 110.144000000000233
+    bytes = 503748
+[  OK  ] v021api.large_kit_save_is_fast_and_lf_only (192 ms)
+[ RUN  ] v021api.render_on_a_full_disk_publishes_nothing
+    error = "write failed (disk full?)"
+[  OK  ] v021api.render_on_a_full_disk_publishes_nothing (6 ms)
+[ RUN  ] v022.v021_05_concurrent_collect_never_swaps_a_sample
+    rounds = 150
+    kits_with_the_wrong_audio = 0
+    collect_failures = 0
+[  OK  ] v022.v021_05_concurrent_collect_never_swaps_a_sample (4388 ms)
+[ RUN  ] v022.v021_05_collect_never_overwrites_or_adopts_a_different_existing_file
+    referenced = "/tmp/sd_tests_1796513590535_851267872/v022_col1_dst/Samples/snare (2).wav"
+[  OK  ] v022.v021_05_collect_never_overwrites_or_adopts_a_different_existing_file (15 ms)
+[ RUN  ] v022.v021_06_concurrent_kit_saves_leave_one_complete_kit
+    damaged_kit_or_backup_files = 0
+[  OK  ] v022.v021_06_concurrent_kit_saves_leave_one_complete_kit (1973 ms)
+[ RUN  ] v022.v021_07_failed_rolling_backup_keeps_the_good_backups
+    save_ok = false
+    message = "the previous version could not be backed up (the copy of Roll.dudukit is incomplete (disk full?)) - nothing was changed"
+    valid_backups_before = 2
+    valid_backups_after = 2
+    backup_files_after = "Roll 20261205-233355-618-0000.dudukit (44629) Roll 20261205-233355-604-0000.dudukit (44629) "
+    previous_version_survives_complete = true
+[  OK  ] v022.v021_07_failed_rolling_backup_keeps_the_good_backups (66 ms)
+[ RUN  ] v022.v021_07_damaged_index_is_never_lost
+    save_reported_ok = false
+    damaged_index_still_somewhere = true
+    files = "index.json (72011) "
+[  OK  ] v022.v021_07_damaged_index_is_never_lost (1 ms)
+[ RUN  ] v023.v022_03_damaged_copy_never_replaces_the_healthy_shared_cache
+    same_cache_folder = true
+    damaged_copy_report = "samples/snare.wav: CRC mismatch (damaged data) - not loaded | pad 2 layer 1: \"samples/snare.wav\" is damaged inside the portable kit - not loaded (silent)"
+    healthy_cache_still_complete = true
+    kick_cached_file_still_there = true
+[  OK  ] v023.v022_03_damaged_copy_never_replaces_the_healthy_shared_cache (42 ms)
+[ RUN  ] v023.v022_03_incomplete_extraction_never_replaces_an_existing_folder
+    report = "samples/snare.wav: CRC mismatch (damaged data) - not loaded | pad 2 layer 1: \"samples/snare.wav\" is damaged inside the portable kit - not loaded (silent)"
+    intact_snare_copy_still_there = true
+[  OK  ] v023.v022_03_incomplete_extraction_never_replaces_an_existing_folder (34 ms)
+[ RUN  ] v023.run4_asset_portable_kit_opens
+    skipped = "SD_RUN4_KITZ not set"
+[  OK  ] v023.run4_asset_portable_kit_opens (0 ms)
+[ RUN  ] v023.reopening_the_same_archive_extracts_nothing
+    cache_root_untouched = true
+[  OK  ] v023.reopening_the_same_archive_extracts_nothing (16 ms)
+[ RUN  ] v024.velocity_series_names_are_recognised
+[  OK  ] v024.velocity_series_names_are_recognised (0 ms)
+[ RUN  ] v024.names_that_are_not_velocity_series_are_left_alone
+[  OK  ] v024.names_that_are_not_velocity_series_are_left_alone (0 ms)
+[ RUN  ] v024.a_series_becomes_one_group_in_velocity_order
+[  OK  ] v024.a_series_becomes_one_group_in_velocity_order (1 ms)
+[ RUN  ] v024.two_series_and_singles_keep_their_natural_places
+    groups = "ClosedHH GarageX 1*9 | ClosedHH Garage 1*15 | Clap Spark-[4] | bell01 | amb19"
+[  OK  ] v024.two_series_and_singles_keep_their_natural_places (4 ms)
+[ RUN  ] v024.ambiguous_series_are_not_grouped
+[  OK  ] v024.ambiguous_series_are_not_grouped (2 ms)
+[ RUN  ] v024.every_dropped_file_is_used_exactly_once
+[  OK  ] v024.every_dropped_file_is_used_exactly_once (5 ms)
+[ RUN  ] v024.even_split_covers_1_to_127_without_gaps_or_overlaps
+[  OK  ] v024.even_split_covers_1_to_127_without_gaps_or_overlaps (0 ms)
+[ RUN  ] soak.random_edits_notes_transport_two_threads
+    seconds = 6.0
+    renderedSeconds = 182.833770833333347
+    snapshotsPublished = 1538
+    peak = 1.90370237827301
+    rtAllocations = 0.0
+    rtLocks = 0.0
+[  OK  ] soak.random_edits_notes_transport_two_threads (6023 ms)
+[ RUN  ] perf.timing_reference_workloads
+    idle_kit_medianPctOfPeriod = 0.675
+    idle_kit_p99PctOfPeriod = 2.775
+    idle_kit_voices = 0
+    voices64_medianPctOfPeriod = 11.775
+    voices64_p99PctOfPeriod = 17.324999999999999
+    voices64_voices = 64
+    voices64_fx_medianPctOfPeriod = 17.699999999999999
+    voices64_fx_p99PctOfPeriod = 21.300000000000001
+    voices64_fx_voices = 64
+[  OK  ] perf.timing_reference_workloads (1830 ms)
+[ RUN  ] perf.workload_fixed_for_instruction_counting
+    idle_kit_energy = 0.0
+    voices64_energy = 4430.970304244032377
+    voices64_fx_energy = 2867.568820194766886
+[  OK  ] perf.workload_fixed_for_instruction_counting (702 ms)
+[ RUN  ] fade.tracker_fade_is_an_exact_5ms_linear_ramp
+    maxErrVsAnalyticRamp = 4.172325134277344e-7
+[  OK  ] fade.tracker_fade_is_an_exact_5ms_linear_ramp (2 ms)
+[ RUN  ] fade.simultaneous_steals_match_ideal_up_to_64
+    44.1k b32 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 104.257 us [CLOUD]
+44.1k b32 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 70.727 us [CLOUD]
+44.1k b32 n128: diff -8.0 dB, shortened 128, hardCuts 0, worst block 106.791 us [CLOUD]
+44.1k b64 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 67.802 us [CLOUD]
+44.1k b64 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 103.906 us [CLOUD]
+44.1k b64 n128: diff -10.7 dB, shortened 98, hardCuts 0, worst block 135.845 us [CLOUD]
+44.1k b128 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 100.291 us [CLOUD]
+44.1k b128 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 154.864 us [CLOUD]
+44.1k b128 n128: diff -14.4 dB, shortened 78, hardCuts 0, worst block 190.066 us [CLOUD]
+44.1k b512 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 203.707 us [CLOUD]
+44.1k b512 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 431.832 us [CLOUD]
+44.1k b512 n128: diff -600.0 dB, shortened 0, hardCuts 0, worst block 451.881 us [CLOUD]
+48.0k b32 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 73.742 us [CLOUD]
+48.0k b32 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 117.006 us [CLOUD]
+48.0k b32 n128: diff -7.7 dB, shortened 128, hardCuts 0, worst block 200.623 us [CLOUD]
+48.0k b64 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 112.71 us [CLOUD]
+48.0k b64 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 191.529 us [CLOUD]
+48.0k b64 n128: diff -10.1 dB, shortened 103, hardCuts 0, worst block 335.116 us [CLOUD]
+48.0k b128 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 195.114 us [CLOUD]
+48.0k b128 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 349.037 us [CLOUD]
+48.0k b128 n128: diff -15.0 dB, shortened 79, hardCuts 0, worst block 457.34 us [CLOUD]
+48.0k b512 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 401.596 us [CLOUD]
+48.0k b512 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 3645.01 us [CLOUD]
+48.0k b512 n128: diff -600.0 dB, shortened 0, hardCuts 0, worst block 1252.21 us [CLOUD]
+96.0k b32 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 74.613 us [CLOUD]
+96.0k b32 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 113.161 us [CLOUD]
+96.0k b32 n128: diff -4.9 dB, shortened 128, hardCuts 0, worst block 206.291 us [CLOUD]
+96.0k b64 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 163.207 us [CLOUD]
+96.0k b64 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 195.716 us [CLOUD]
+96.0k b64 n128: diff -7.7 dB, shortened 128, hardCuts 0, worst block 327.464 us [CLOUD]
+96.0k b128 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 194.032 us [CLOUD]
+96.0k b128 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 339.792 us [CLOUD]
+96.0k b128 n128: diff -10.1 dB, shortened 103, hardCuts 0, worst block 411.12 us [CLOUD]
+96.0k b512 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 680.577 us [CLOUD]
+96.0k b512 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 1438.47 us [CLOUD]
+96.0k b512 n128: diff -17.6 dB, shortened 67, hardCuts 0, worst block 1322.26 us [CLOUD]
+
+    report = "44.1k b32 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 104.257 us [CLOUD]\n44.1k b32 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 70.727 us [CLOUD]\n44.1k b32 n128: diff -8.0 dB, shortened 128, hardCuts 0, worst block 106.791 us [CLOUD]\n44.1k b64 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 67.802 us [CLOUD]\n44.1k b64 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 103.906 us [CLOUD]\n44.1k b64 n128: diff -10.7 dB, shortened 98, hardCuts 0, worst block 135.845 us [CLOUD]\n44.1k b128 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 100.291 us [CLOUD]\n44.1k b128 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 154.864 us [CLOUD]\n44.1k b128 n128: diff -14.4 dB, shortened 78, hardCuts 0, worst block 190.066 us [CLOUD]\n44.1k b512 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 203.707 us [CLOUD]\n44.1k b512 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 431.832 us [CLOUD]\n44.1k b512 n128: diff -600.0 dB, shortened 0, hardCuts 0, worst block 451.881 us [CLOUD]\n48.0k b32 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 73.742 us [CLOUD]\n48.0k b32 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 117.006 us [CLOUD]\n48.0k b32 n128: diff -7.7 dB, shortened 128, hardCuts 0, worst block 200.623 us [CLOUD]\n48.0k b64 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 112.71 us [CLOUD]\n48.0k b64 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 191.529 us [CLOUD]\n48.0k b64 n128: diff -10.1 dB, shortened 103, hardCuts 0, worst block 335.116 us [CLOUD]\n48.0k b128 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 195.114 us [CLOUD]\n48.0k b128 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 349.037 us [CLOUD]\n48.0k b128 n128: diff -15.0 dB, shortened 79, hardCuts 0, worst block 457.34 us [CLOUD]\n48.0k b512 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 401.596 us [CLOUD]\n48.0k b512 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 3645.01 us [CLOUD]\n48.0k b512 n128: diff -600.0 dB, shortened 0, hardCuts 0, worst block 1252.21 us [CLOUD]\n96.0k b32 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 74.613 us [CLOUD]\n96.0k b32 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 113.161 us [CLOUD]\n96.0k b32 n128: diff -4.9 dB, shortened 128, hardCuts 0, worst block 206.291 us [CLOUD]\n96.0k b64 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 163.207 us [CLOUD]\n96.0k b64 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 195.716 us [CLOUD]\n96.0k b64 n128: diff -7.7 dB, shortened 128, hardCuts 0, worst block 327.464 us [CLOUD]\n96.0k b128 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 194.032 us [CLOUD]\n96.0k b128 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 339.792 us [CLOUD]\n96.0k b128 n128: diff -10.1 dB, shortened 103, hardCuts 0, worst block 411.12 us [CLOUD]\n96.0k b512 n32: diff -600.0 dB, shortened 0, hardCuts 0, worst block 680.577 us [CLOUD]\n96.0k b512 n64: diff -600.0 dB, shortened 0, hardCuts 0, worst block 1438.47 us [CLOUD]\n96.0k b512 n128: diff -17.6 dB, shortened 67, hardCuts 0, worst block 1322.26 us [CLOUD]\n"
+[  OK  ] fade.simultaneous_steals_match_ideal_up_to_64 (17021 ms)
+[ RUN  ] fade.repeated_steal_bursts_stay_bounded
+    steals = 239936
+    shortened = 239896
+    overflowed = 0
+    hardCuts = 0
+    maxActiveTrackers = 128
+    meanBlockUs_CLOUD = 396.882013066667696
+    worstBlockUs_CLOUD = 11864.734000000000378
+[  OK  ] fade.repeated_steal_bursts_stay_bounded (3162 ms)
+[ RUN  ] fade.exhaustion_uses_overflow_ramps_then_counts_hard_cuts
+    trackers = 16
+    overflow = 32
+    hardCuts = 16
+    bigShortened = 2032
+    bigMaxTrackers = 25
+[  OK  ] fade.exhaustion_uses_overflow_ramps_then_counts_hard_cuts (496 ms)
+[ RUN  ] fade.automation_during_fades_matches_ideal
+    diffDb = -600.0
+[  OK  ] fade.automation_during_fades_matches_ideal (164 ms)
+[ RUN  ] bench.voice_render_cost
+    high_r1.000_median_us = 64.998000000000005
+    high_r1.000_nsPerVoiceSample = 15.868652343750002
+    draft_r1.000_median_us = 62.183999999999997
+    draft_r1.000_nsPerVoiceSample = 15.181640625
+    high_r0.919_median_us = 164.74799999999999
+    high_r0.919_nsPerVoiceSample = 40.2216796875
+    draft_r0.919_median_us = 81.412999999999997
+    draft_r0.919_nsPerVoiceSample = 19.876220703125
+    high_r1.500_median_us = 198.830000000000013
+    high_r1.500_nsPerVoiceSample = 48.54248046875
+    draft_r1.500_median_us = 68.774000000000001
+    draft_r1.500_nsPerVoiceSample = 16.79052734375
+[  OK  ] bench.voice_render_cost (3087 ms)
+[ RUN  ] bench.b05_memory_per_instance
+    engineBytes = 364768
+    snapshotBytes64pads = 30704
+    sincTablesBytesSharedPerProcess = 1414528
+    sampleStorage = "float32 planar + 2x128 frames padding per channel (int16 option not implemented in M1)"
+[  OK  ] bench.b05_memory_per_instance (1 ms)
+[ RUN  ] bench.fade_burst_like_reaper_t_fade
+    sr48000_meanUs = 187.722015500000282
+    sr48000_p99pct = 31.259850000000004
+    sr48000_p999pct = 86.238074999999995
+    sr48000_maxPct = 699.313200000000052
+    sr96000_meanUs = 187.660445249999697
+    sr96000_p99pct = 62.552699999999994
+    sr96000_p999pct = 173.242350000000016
+    sr96000_maxPct = 915.034500000000094
+[  OK  ] bench.fade_burst_like_reaper_t_fade (1792 ms)
+[ RUN  ] disc.ordinary_playback_never_fades
+[  OK  ] disc.ordinary_playback_never_fades (99 ms)
+[ RUN  ] disc.seek_fades_all_and_resets
+[  OK  ] disc.seek_fades_all_and_resets (7 ms)
+[ RUN  ] disc.loop_wrap_keeps_voices_ringing
+[  OK  ] disc.loop_wrap_keeps_voices_ringing (8 ms)
+[ RUN  ] disc.stop_start_keeps_one_shots_and_releases_gates
+[  OK  ] disc.stop_start_keeps_one_shots_and_releases_gates (11 ms)
+[ RUN  ] disc.stopped_wall_clock_gap_over_250ms_fades_stale_voices
+[  OK  ] disc.stopped_wall_clock_gap_over_250ms_fades_stale_voices (14 ms)
+[ RUN  ] disc.lifecycle_and_bypass_clear
+[  OK  ] disc.lifecycle_and_bypass_clear (11 ms)
+[ RUN  ] lifetime.old_buffers_live_until_the_last_voice_and_are_then_freed
+[  OK  ] lifetime.old_buffers_live_until_the_last_voice_and_are_then_freed (3 ms)
+[ RUN  ] lifetime.untaken_pending_snapshot_is_dropped_safely
+[  OK  ] lifetime.untaken_pending_snapshot_is_dropped_safely (3 ms)
+[ RUN  ] lifetime.many_replacements_while_voices_hold_old_snapshots
+    deferred = 0
+    aliveBuffers = 8
+[  OK  ] lifetime.many_replacements_while_voices_hold_old_snapshots (292 ms)
+[ RUN  ] lifetime.concurrent_audio_and_message_threads
+[  OK  ] lifetime.concurrent_audio_and_message_threads (588 ms)
+[ RUN  ] golden.renders_match_references
+    scenario0_bitExact = true
+    scenario0_diffDb = -600.0
+    scenario0_peak = 0.809472799301147
+    scenario0_vs_golden_v010_outside_ramp_diffDb = -140.466777535785383
+    scenario0_vs_golden_v010_inside_ramp_diffDb = -25.012262838405242
+    scenario0_vs_golden_v020_outside_ramp_diffDb = -600.0
+    scenario0_vs_golden_v020_inside_ramp_diffDb = -25.012264323512827
+    scenario1_bitExact = true
+    scenario1_diffDb = -600.0
+    scenario1_peak = 0.856833636760712
+    scenario1_vs_golden_v010_outside_ramp_diffDb = -600.0
+    scenario1_vs_golden_v010_inside_ramp_diffDb = -25.328988013027669
+    scenario1_vs_golden_v020_outside_ramp_diffDb = -600.0
+    scenario1_vs_golden_v020_inside_ramp_diffDb = -25.328988013027669
+    scenario2_bitExact = true
+    scenario2_diffDb = -600.0
+    scenario2_peak = 0.870830416679382
+    scenario2_vs_golden_v010_outside_ramp_diffDb = -137.976887191476465
+    scenario2_vs_golden_v010_inside_ramp_diffDb = -20.141045186399651
+    scenario2_vs_golden_v020_outside_ramp_diffDb = -600.0
+    scenario2_vs_golden_v020_inside_ramp_diffDb = -20.141045200956338
+    srcKernel = "avx"
+[  OK  ] golden.renders_match_references (50 ms)
+[ RUN  ] golden.render_is_deterministic_within_a_build
+[  OK  ] golden.render_is_deterministic_within_a_build (25 ms)
+[ RUN  ] compat_releases.manifest_lists_every_file_with_matching_hashes
+[  OK  ] compat_releases.manifest_lists_every_file_with_matching_hashes (7 ms)
+[ RUN  ] compat_releases.expect_json_names_its_release
+[  OK  ] compat_releases.expect_json_names_its_release (2 ms)
+[ RUN  ] compat_releases.fixtures_cover_every_serialised_field
+[  OK  ] compat_releases.fixtures_cover_every_serialised_field (22 ms)
+[ RUN  ] compat_releases.samples_keep_their_identity
+[  OK  ] compat_releases.samples_keep_their_identity (5 ms)
+[ RUN  ] compat_releases.kit_file_loads_with_every_value
+[  OK  ] compat_releases.kit_file_loads_with_every_value (29 ms)
+[ RUN  ] compat_releases.kit_file_writes_back_losslessly
+[  OK  ] compat_releases.kit_file_writes_back_losslessly (545 ms)
+[ RUN  ] compat_releases.host_state_decodes_with_every_value
+[  OK  ] compat_releases.host_state_decodes_with_every_value (29 ms)
+[ RUN  ] compat_releases.host_state_writes_back_losslessly
+[  OK  ] compat_releases.host_state_writes_back_losslessly (50 ms)
+[ RUN  ] compat_releases.pad_preset_loads_and_writes_back
+[  OK  ] compat_releases.pad_preset_loads_and_writes_back (43 ms)
+[ RUN  ] compat_releases.fx_preset_loads_and_writes_back
+[  OK  ] compat_releases.fx_preset_loads_and_writes_back (8 ms)
+[ RUN  ] compat_releases.midi_map_loads_and_writes_back
+[  OK  ] compat_releases.midi_map_loads_and_writes_back (12 ms)
+[ RUN  ] compat_releases.portable_kit_opens_with_every_value
+[  OK  ] compat_releases.portable_kit_opens_with_every_value (39 ms)
+
+164 cases, 0 failed (81.5 s)

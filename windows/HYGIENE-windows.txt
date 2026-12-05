@@ -1,0 +1,1 @@
+product binary: no test-hook strings (autoload.dudukit, m1_test_, bench.txt)
