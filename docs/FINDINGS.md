@@ -193,3 +193,12 @@ compromise normal use are corrected (`docs/TRIAL.md` §6).
 | GPT-V023-04 | Laptop run 4: REAPER main thread stalled ≈ 3 min between beta_chains and bursts64; cause unknown, no log entry; every measured scenario played clean | Unexplained observation | Open, not a blocker | Trial category "Hangs"; RME 512 pass on the studio PC | Release assessment |
 | GPT-V023-05 | Consolidate the trial deployment configuration | Packaging | **Resolved** by `docs/TRIAL.md` + bundle `SamplerDudu-v0.2.3-trial` (pinned commit, checksums, install, rollback) | – | – |
 
+## v0.2.4 release review (5 Dec 2026)
+
+| ID | Finding | Kind | Status | Evidence |
+|---|---|---|---|---|
+| R24-1…R24-7 | Adversarial self-review of 8a69e02 | 4 defects, 1 design risk, 1 minor, test gaps | Fixed in 0e591f4 | `docs/review-v024/10`, `02`, `03` |
+| W24-1 | 8.3 expansion rewrote folder spelling: relative paths broke (Windows) | Defect (unreleased) | Fixed in 6a9a8ff | `docs/review-v024/02`, `03` |
+| W24-2 | Clipboard-dependent test on headless Linux | Test environment | Fixed in 6a9a8ff | same |
+| **N24-1** | Shift+drop on an empty pad splits velocity, so a later switch to Round robin / Random never alternates (v0.2.3 stacked 1–127 and alternated) | **Confirmed behaviour regression vs v0.2.3** (no data loss) | **Open: for GPT / owner decision**; recommended: split only for velocity series | `docs/review-v024/09` §A, probe `docs/review-v024/probes/HostTestsRR.cpp` |
+
