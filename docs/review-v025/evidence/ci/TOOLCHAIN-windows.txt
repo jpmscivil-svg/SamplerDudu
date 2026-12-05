@@ -1,0 +1,5 @@
+JUCE: 9.0.6 654bdbc7a9db0dae90849b44abe91f339e9f0768
+Visual Studio: Visual Studio Enterprise 2022 17.14.45
+CMake: cmake version 3.31.6
+Runner image: win22 20261129.381.1
+pluginval source: https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip

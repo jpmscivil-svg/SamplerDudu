@@ -1,0 +1,14 @@
+[ RUN  ] host25.n24_1_review_full_pad_drop_adds_nothing_and_renames_nothing
+    FAIL HostTestsV025.cpp:189 CHECK failed: p->getKit().pads[2].name == "Pad 3" – x
+    FAIL HostTestsV025.cpp:191 CHECK failed: p->undo() && p->getKit().pads[2].layers.empty()
+[ FAIL ] host25.n24_1_review_full_pad_drop_adds_nothing_and_renames_nothing (32 ms)
+[ RUN  ] host25.n24_1_review_series_into_named_round_robin_pad_reports_mode_change_and_undoes
+    FAIL HostTestsV025.cpp:203 CHECK failed: msg.contains ("layer mode set to Velocity") – 3 layers added to pad 6 – velocity set "Hat" (3) split evenly; Undo if these were not velocity layers
+[ FAIL ] host25.n24_1_review_series_into_named_round_robin_pad_reports_mode_change_and_undoes (7 ms)
+[ RUN  ] host25.n24_1_review_non_velocity_message_and_add_layer_chooser_reports
+    FAIL HostTestsV025.cpp:215 CHECK failed: msg.contains ("Round robin") && ! msg.contains ("Split velocity") – 2 layers added to pad 1 (stacked at full velocity 1â127: use Split velocity or VEL LOW/HIGH to divide)
+    FAIL HostTestsV025.cpp:223 CHECK failed: e->messageText().contains ("split evenly") – 
+    FAIL HostTestsV025.cpp:227 CHECK failed: e->messageText().contains ("4 not added") – 
+[ FAIL ] host25.n24_1_review_non_velocity_message_and_add_layer_chooser_reports (34 ms)
+
+3 cases, 3 failed (0.1 s)

@@ -1,0 +1,44 @@
+[ RUN  ] host25.n24_1_ordinary_shift_drop_keeps_full_ranges_input_order_and_layer_mode
+    FAIL HostTestsV025.cpp:79 CHECK failed: k.pads[0].layers.size() == 3 && fullRanges (k.pads[0])
+    FAIL HostTestsV025.cpp:80 CHECK failed: stem25 (k.pads[0].layers[0]) == "snare top" && stem25 (k.pads[0].layers[1]) == "snare bottom" && stem25 (k.pads[0].layers[2]) == "snare room" – input order kept
+    FAIL HostTestsV025.cpp:81 CHECK failed: k.pads[0].layerMode == LayerMode::RoundRobin
+    FAIL HostTestsV025.cpp:82 CHECK failed: ! msg.contains ("split") – 3 layers added to pad 1 (velocity split evenly)
+    FAIL HostTestsV025.cpp:86 CHECK failed: fullRanges (k2.pads[5]) && stem25 (k2.pads[5].layers[0]) == "b" && k2.pads[5].layerMode == Pad().layerMode
+    FAIL HostTestsV025.cpp:87 CHECK failed: k2.pads[5].name == "b"
+[ FAIL ] host25.n24_1_ordinary_shift_drop_keeps_full_ranges_input_order_and_layer_mode (30 ms)
+[ RUN  ] host25.n24_1_shift_dropped_pair_in_round_robin_alternates
+    FAIL HostTestsV025.cpp:98 CHECK failed: fullRanges (k.pads[0])
+    peaks = "0.023 0.023 0.023 0.023 0.023 0.023"
+    FAIL HostTestsV025.cpp:101 CHECK failed: identities (peaks) == "LQLQLQ" – round robin at velocity 100: QQQQQQ
+[ FAIL ] host25.n24_1_shift_dropped_pair_in_round_robin_alternates (8 ms)
+[ RUN  ] host25.n24_1_random_and_probability_keep_every_layer_eligible
+    FAIL HostTestsV025.cpp:119 CHECK failed: narrow.isEmpty() – 127 velocities with fewer than 2 eligible layers, e.g. 1:1 2:1 3:1 4:1 5:1 6:1 7:1 8:1 9:1 10:1 11:1 12:1 13:1 14:1
+    random = "QQQQQQQQQQQQQQQQQQQQQQQQ"
+    FAIL HostTestsV025.cpp:126 CHECK failed: ids.containsChar ('L') && ids.containsChar ('Q') – both samples are heard: QQQQQQQQQQQQQQQQQQQQQQQQ
+    probability = "QQQQQQQQQQQQQQQQQQQQQQQQ"
+    FAIL HostTestsV025.cpp:126 CHECK failed: ids.containsChar ('L') && ids.containsChar ('Q') – both samples are heard: QQQQQQQQQQQQQQQQQQQQQQQQ
+[ FAIL ] host25.n24_1_random_and_probability_keep_every_layer_eligible (18 ms)
+[ RUN  ] host25.n24_1_only_one_complete_series_is_split
+    FAIL HostTestsV025.cpp:141 CHECK failed: m1.contains ("Hat") – 3 layers added to pad 1 (velocity split evenly)
+    FAIL HostTestsV025.cpp:146 CHECK failed: fullRanges (k.pads[1]) && stem25 (k.pads[1].layers[0]) == "Hat V3" && stem25 (k.pads[1].layers[3]) == "clap"
+    FAIL HostTestsV025.cpp:149 CHECK failed: fullRanges (p->getKit().pads[2])
+    FAIL HostTestsV025.cpp:152 CHECK failed: fullRanges (p->getKit().pads[3])
+    FAIL HostTestsV025.cpp:156 CHECK failed: p->getKit().pads[4].layers.size() == (size_t) kV1Layers && fullRanges (p->getKit().pads[4]) && m2.contains ("not added")
+[ FAIL ] host25.n24_1_only_one_complete_series_is_split (20 ms)
+[ RUN  ] host25.n24_1_occupied_pad_appends_in_input_order_without_split
+    FAIL HostTestsV025.cpp:173 CHECK failed: stem25 (k.pads[0].layers[1]) == "Sub V2" && k.pads[0].layers[1].velLo == 1 && k.pads[0].layers[2].velHi == 127
+[ FAIL ] host25.n24_1_occupied_pad_appends_in_input_order_without_split (9 ms)
+[ RUN  ] host25.v024_01_an_empty_mapping_survives_copy_clear_drop_save_and_load
+    FAIL HostTestsV025.cpp:193 CHECK failed: p->getKit().pads[4].notes.empty() – copy assigned note 40
+    FAIL HostTestsV025.cpp:197 CHECK failed: silent[0] < 1.0e-6f – note 40 triggered the unmapped pad: 0.268
+    FAIL HostTestsV025.cpp:206 CHECK failed: p->getKit().pads[4].used && p->getKit().pads[4].layers.empty() && p->getKit().pads[4].notes.empty() – after Clear
+    FAIL HostTestsV025.cpp:209 CHECK failed: p->getKit().pads[4].notes.empty() – after drop
+    FAIL HostTestsV025.cpp:211 CHECK failed: p->getKit().pads[4].notes.empty() – after Shift+drop
+    FAIL HostTestsV025.cpp:217 CHECK failed: q->getKit().pads[4].used && q->getKit().pads[4].notes.empty() && q->getKit().pads[4].layers.size() == 2 – kit file
+    FAIL HostTestsV025.cpp:220 CHECK failed: r->getKit().pads[4].used && r->getKit().pads[4].notes.empty() – host state
+    FAIL HostTestsV025.cpp:221 CHECK failed: hitPeaks (*r, 40, 100, 1)[0] < 1.0e-6f
+[ FAIL ] host25.v024_01_an_empty_mapping_survives_copy_clear_drop_save_and_load (56 ms)
+[ RUN  ] host25.v024_01_controls_learned_unused_merge_and_preset
+[  OK  ] host25.v024_01_controls_learned_unused_merge_and_preset (61 ms)
+
+7 cases, 6 failed (0.2 s)

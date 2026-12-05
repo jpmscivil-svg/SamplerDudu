@@ -1,0 +1,15 @@
+run https://github.com/jpmscivil-svg/SamplerDudu/actions/runs/47582833335
+headSha 28ec5af19366cf6625608dc650765e4a25e5d9a2
+success	145871007953	Linux plugin (host harness, pluginval, screenshots)
+success	145871008144	Linux host harness (thread sanitizer, state transactions)
+success	145871008162	Windows VST3 (JUCE 9 + MSVC, static CRT), tests, pluginval 10
+success	145871008174	Mutation testing (core suite; scratch copy, never the branch)
+success	145871008188	Linux core tests (Release) + Python reference
+success	145871008239	Linux thread
+success	145871008255	Linux thread
+success	145871008305	Linux thread
+success	145871008312	Linux address;undefined
+success	145871008334	Linux thread
+success	145871008365	Linux thread
+success	145871008402	Linux thread
+success	145876239472	Publish results (m1-binaries from m1-dev, binaries-<branch> otherwise)

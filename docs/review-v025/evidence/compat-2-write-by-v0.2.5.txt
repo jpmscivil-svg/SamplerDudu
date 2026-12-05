@@ -1,0 +1,6 @@
+[ RUN  ] compat.write_or_read
+    version = "0.2.5"
+    wrote = "/home/claude/compatdata25f/w025"
+[  OK  ] compat.write_or_read (59 ms)
+
+1 cases, 0 failed (0.1 s)

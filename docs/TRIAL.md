@@ -130,3 +130,17 @@ Joao approved workflow updates (T-02…T-08 plus a right-click pad menu) during 
 **Rollback:** do the same with `Documents\SamplerDudu-M0\v0.2.3-rollback\Sampler Dudu.vst3`. That is the v0.2.3 DLL `1af10288…`, the build pinned in §1.
 - Projects reload with either version: same plugin identity, and the kit format is unchanged.
 - The routing script is unchanged (1.3.2).
+
+## 10. v0.2.5: corrective release candidate (GPT review 61), awaiting GPT's decision
+
+v0.2.4 is **superseded and must not be installed**. v0.2.5 changes only N24-1 and GPT-V024-01 (`docs/review-v025/62`).
+
+| Item | Value |
+|---|---|
+| Source | `28ec5af19366cf6625608dc650765e4a25e5d9a2`, branch `trial-v0.2.5` |
+| Build | CI run 47582833335, all jobs green; binaries pinned on `trial-v0.2.5-binaries` (`5c59f5b`) |
+| `SamplerDudu-v0.2.5-VST3-Windows.zip` | SHA-256 `2059d11361b3655a8a0af1445c178f3521b03234071fbe0e97a71917a979c6ee` |
+| `Sampler Dudu.vst3` (DLL) | SHA-256 `441ac3143ccdec20ed6f1ab93456e48b781a3d29b8ab8d7799347775834457b2`, 10,378,752 bytes |
+| Rollback | v0.2.3 DLL `1af10288…` (§1), unchanged |
+
+**Install** only after GPT accepts and the owner approves. Follow `docs/review-v025/62` §8: REAPER closed, hash check, copy, project recall check, gesture check, and the RME 512 test, all in the same session.

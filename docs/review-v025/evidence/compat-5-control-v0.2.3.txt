@@ -1,0 +1,6 @@
+[ RUN  ] compat.write_or_read
+    version = "0.2.3"
+    writer = "written by 0.2.3"
+[  OK  ] compat.write_or_read (49 ms)
+
+1 cases, 0 failed (0.0 s)

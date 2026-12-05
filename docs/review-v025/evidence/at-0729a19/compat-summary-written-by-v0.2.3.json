@@ -1,0 +1,173 @@
+{
+  "layout": 32,
+  "pads": [
+    {
+      "pad": 0,
+      "used": true,
+      "name": "Hat V1",
+      "notes": [
+        "60/10"
+      ],
+      "layerMode": 0,
+      "output": 0,
+      "bus": -1,
+      "choke": 0,
+      "colour": "ff6e7f8d",
+      "mute": false,
+      "solo": false,
+      "levelDb": "0.00",
+      "tune": "0.00",
+      "layers": [
+        "Hat V1.wav vel 1-40 ok",
+        "Hat V2.wav vel 41-90 ok",
+        "Hat V3.wav vel 91-127 ok"
+      ]
+    },
+    {
+      "pad": 1,
+      "used": true,
+      "name": "Pad 2",
+      "notes": [
+        "70/0"
+      ],
+      "layerMode": 0,
+      "output": 0,
+      "bus": -1,
+      "choke": 0,
+      "colour": "ff6e7f8d",
+      "mute": false,
+      "solo": false,
+      "levelDb": "0.00",
+      "tune": "0.00",
+      "layers": []
+    },
+    {
+      "pad": 2,
+      "used": true,
+      "name": "rr a",
+      "notes": [
+        "38/0"
+      ],
+      "layerMode": 1,
+      "output": 3,
+      "bus": -1,
+      "choke": 2,
+      "colour": "ff29a3d1",
+      "mute": true,
+      "solo": false,
+      "levelDb": "0.00",
+      "tune": "0.00",
+      "layers": [
+        "rr a.wav vel 1-127 ok",
+        "rr b.wav vel 1-127 ok"
+      ]
+    },
+    {
+      "pad": 3,
+      "used": true,
+      "name": "kick",
+      "notes": [
+        "38/0",
+        "40/0"
+      ],
+      "layerMode": 0,
+      "output": 0,
+      "bus": -1,
+      "choke": 0,
+      "colour": "ff6e7f8d",
+      "mute": false,
+      "solo": false,
+      "levelDb": "-6.00",
+      "tune": "2.50",
+      "layers": [
+        "kick.wav vel 1-127 ok"
+      ]
+    },
+    {
+      "pad": 4,
+      "used": true,
+      "name": "Pad 5",
+      "notes": [
+        "40/0"
+      ],
+      "layerMode": 0,
+      "output": 0,
+      "bus": -1,
+      "choke": 0,
+      "colour": "ff6e7f8d",
+      "mute": false,
+      "solo": false,
+      "levelDb": "0.00",
+      "tune": "0.00",
+      "layers": []
+    },
+    {
+      "pad": 5,
+      "used": true,
+      "name": "Pad 6",
+      "notes": [
+        "41/0"
+      ],
+      "layerMode": 0,
+      "output": 0,
+      "bus": -1,
+      "choke": 0,
+      "colour": "ff6e7f8d",
+      "mute": false,
+      "solo": false,
+      "levelDb": "0.00",
+      "tune": "0.00",
+      "layers": []
+    },
+    {
+      "pad": 6,
+      "used": true,
+      "name": "Pad 7",
+      "notes": [
+        "42/0"
+      ],
+      "layerMode": 0,
+      "output": 0,
+      "bus": -1,
+      "choke": 0,
+      "colour": "ff6e7f8d",
+      "mute": false,
+      "solo": false,
+      "levelDb": "0.00",
+      "tune": "0.00",
+      "layers": []
+    },
+    {
+      "pad": 7,
+      "used": true,
+      "name": "Pad 8",
+      "notes": [
+        "43/0"
+      ],
+      "layerMode": 0,
+      "output": 0,
+      "bus": -1,
+      "choke": 0,
+      "colour": "ff6e7f8d",
+      "mute": false,
+      "solo": false,
+      "levelDb": "0.00",
+      "tune": "0.00",
+      "layers": []
+    }
+  ],
+  "params": [
+    "0.mute=0.000",
+    "0.solo=0.000",
+    "0.level=0.000",
+    "1.mute=0.000",
+    "1.solo=0.000",
+    "1.level=0.000",
+    "2.mute=1.000",
+    "2.solo=0.000",
+    "2.level=0.000",
+    "3.mute=0.000",
+    "3.solo=0.000",
+    "3.level=-6.000"
+  ]
+}

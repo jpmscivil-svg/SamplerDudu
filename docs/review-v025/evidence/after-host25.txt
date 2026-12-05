@@ -1,0 +1,25 @@
+[ RUN  ] host25.n24_1_ordinary_shift_drop_keeps_full_ranges_input_order_and_layer_mode
+[  OK  ] host25.n24_1_ordinary_shift_drop_keeps_full_ranges_input_order_and_layer_mode (29 ms)
+[ RUN  ] host25.n24_1_shift_dropped_pair_in_round_robin_alternates
+    peaks = "0.239 0.023 0.239 0.023 0.239 0.023"
+[  OK  ] host25.n24_1_shift_dropped_pair_in_round_robin_alternates (8 ms)
+[ RUN  ] host25.n24_1_random_and_probability_keep_every_layer_eligible
+    random = "QLQQLLLQQQLLLQQLLQLLQLLL"
+    probability = "QLLLLLLQLLLLLLQQLQLLQLQQ"
+[  OK  ] host25.n24_1_random_and_probability_keep_every_layer_eligible (18 ms)
+[ RUN  ] host25.n24_1_only_one_complete_series_is_split
+[  OK  ] host25.n24_1_only_one_complete_series_is_split (20 ms)
+[ RUN  ] host25.n24_1_occupied_pad_appends_in_input_order_without_split
+[  OK  ] host25.n24_1_occupied_pad_appends_in_input_order_without_split (9 ms)
+[ RUN  ] host25.n24_1_review_full_pad_drop_adds_nothing_and_renames_nothing
+[  OK  ] host25.n24_1_review_full_pad_drop_adds_nothing_and_renames_nothing (14 ms)
+[ RUN  ] host25.n24_1_review_series_into_named_round_robin_pad_reports_mode_change_and_undoes
+[  OK  ] host25.n24_1_review_series_into_named_round_robin_pad_reports_mode_change_and_undoes (8 ms)
+[ RUN  ] host25.n24_1_review_non_velocity_message_and_add_layer_chooser_reports
+[  OK  ] host25.n24_1_review_non_velocity_message_and_add_layer_chooser_reports (32 ms)
+[ RUN  ] host25.v024_01_an_empty_mapping_survives_copy_clear_drop_save_and_load
+[  OK  ] host25.v024_01_an_empty_mapping_survives_copy_clear_drop_save_and_load (61 ms)
+[ RUN  ] host25.v024_01_controls_learned_unused_merge_and_preset
+[  OK  ] host25.v024_01_controls_learned_unused_merge_and_preset (53 ms)
+
+10 cases, 0 failed (0.3 s)
