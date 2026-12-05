@@ -1,0 +1,93 @@
+{
+ "format": "dudu.compat-releases.manifest",
+ "releases": {
+  "v0.1.1": {
+   "commit": "05dfa4507ff7c9de25922f0b523b8afe065cfa60",
+   "files": {
+    "expect.json": "0d876cbcaec5a38b7881cc0560a9b56f544738c0f9d2b3f5ac808562ecf9baab",
+    "kit.dudukit": "4b8b3e19f0d09e9009cd898c18be15783772f751c37078edfe23c1fd0ca5f6f7",
+    "samples/hat.wav": "7a336c716f8e0cad746408f925a7b646cbdf973854e345ca88b25d8083d58d28",
+    "samples/kick.wav": "d23cbe3ce166379ec3cab34ef0443893f1c58a7e801c1aa119d370f908fa0902",
+    "samples/snare.wav": "c5762f658e34dfbb0dae6c55c0eff274010b4a7c0b53dd95c1f5888f75dd0511",
+    "samples/tom.wav": "fc69c1d5d81e6c0c995413dc5410f282ed382aef1d1b6aebcc1b91288677fd67",
+    "state.bin": "3654bbaa0de3572c59ab76cb89edc380c9bd198c71d033a72304d3c9e8bddb7a"
+   }
+  },
+  "v0.1.2": {
+   "commit": "33a732531ae744ae11eb7ee91380002ce811e7d9",
+   "files": {
+    "expect.json": "eb767d39c6c30e3917184624d2b528a4433003fdab64bb9e7b7d764a6e2dc777",
+    "kit.dudukit": "572bd23c8548b4972082c39db315918e3fc42d773ec6f5ad77ae0a97912cd715",
+    "samples/hat.wav": "7a336c716f8e0cad746408f925a7b646cbdf973854e345ca88b25d8083d58d28",
+    "samples/kick.wav": "d23cbe3ce166379ec3cab34ef0443893f1c58a7e801c1aa119d370f908fa0902",
+    "samples/snare.wav": "c5762f658e34dfbb0dae6c55c0eff274010b4a7c0b53dd95c1f5888f75dd0511",
+    "samples/tom.wav": "fc69c1d5d81e6c0c995413dc5410f282ed382aef1d1b6aebcc1b91288677fd67",
+    "state.bin": "f009e5ac769c22d943fdda50360c7a1245d33b2f91b44c866f74b9a5d9c9e8d7"
+   }
+  },
+  "v0.2.0": {
+   "commit": "4101f668064f0e9adb675f9dd088620d063e5e0b",
+   "files": {
+    "chain.dudufx": "34a28e0ec75fa5308d951580b286971db6ab82dc1ff4d389ec3a8f424bdaa7ae",
+    "expect.json": "4fbaa63651a44938102a0958a795ff387897ec9222072a6b5e035e4a9e05a71b",
+    "kit.dudukit": "a2dc562a7cc31cbe947651c58823439ce8fe32b34a5dba75dc6a65012b8836fb",
+    "kit.dudukitz": "c6e210dc137aa60827d4a7cf1d6a9b539e60a2bc3a1068960d0a3ac0bf1f3ee2",
+    "map.dudumap": "b65b4cdc4ec283bf1c4e450895b912523267a79c088b50c11a7e7830a13330af",
+    "pad.dudupad": "06e4138467cec2e07b60d9be66251dd13b359bd23346a1c6c758ea47a29ad568",
+    "samples/hat.wav": "7a336c716f8e0cad746408f925a7b646cbdf973854e345ca88b25d8083d58d28",
+    "samples/kick.wav": "d23cbe3ce166379ec3cab34ef0443893f1c58a7e801c1aa119d370f908fa0902",
+    "samples/snare.wav": "c5762f658e34dfbb0dae6c55c0eff274010b4a7c0b53dd95c1f5888f75dd0511",
+    "samples/tom.wav": "fc69c1d5d81e6c0c995413dc5410f282ed382aef1d1b6aebcc1b91288677fd67",
+    "state.bin": "cd657fbe8d2f061d72adbdf343facc1d87cdd004c233fd32ab55289400609ca5"
+   }
+  },
+  "v0.2.1": {
+   "commit": "e78b88cdedb50194ceac4fbc9b6d439cce50a2b0",
+   "files": {
+    "chain.dudufx": "34a28e0ec75fa5308d951580b286971db6ab82dc1ff4d389ec3a8f424bdaa7ae",
+    "expect.json": "2fdbaeb681886314167a09dc16bf1b1370e0bb510f6f19271d9d66d5cb02248a",
+    "kit.dudukit": "fb5183d2cfed174d4bf3432d703f843f4b82b07d576eaae626fa67af5e7d2b45",
+    "kit.dudukitz": "552aac23f5c817738dcb69841c32b31eff0891409001287d513fdb5c4febacb2",
+    "map.dudumap": "e0e81567fb87a45cf10d52e1d7d25fc4d82ed3a911c7390aa369c0d1d3f11c59",
+    "pad.dudupad": "06e4138467cec2e07b60d9be66251dd13b359bd23346a1c6c758ea47a29ad568",
+    "samples/hat.wav": "7a336c716f8e0cad746408f925a7b646cbdf973854e345ca88b25d8083d58d28",
+    "samples/kick.wav": "d23cbe3ce166379ec3cab34ef0443893f1c58a7e801c1aa119d370f908fa0902",
+    "samples/snare.wav": "c5762f658e34dfbb0dae6c55c0eff274010b4a7c0b53dd95c1f5888f75dd0511",
+    "samples/tom.wav": "fc69c1d5d81e6c0c995413dc5410f282ed382aef1d1b6aebcc1b91288677fd67",
+    "state.bin": "bac660354a486941a95936a745f115ba7ddb3eb14259ae34142e83aee0dc6cd4"
+   }
+  },
+  "v0.2.2": {
+   "commit": "c5b73472bcfc16f0be97b9a3474f39f616efc35f",
+   "files": {
+    "chain.dudufx": "34a28e0ec75fa5308d951580b286971db6ab82dc1ff4d389ec3a8f424bdaa7ae",
+    "expect.json": "4222b0874b34986b54b7b89c9e47104acc29381adffbbfcbeb9dd4b73703dc99",
+    "kit.dudukit": "ea868b9a2432d3dd4f2853fb1c2da198fc78d87f2a1e7fed5b4ce2231b3ba934",
+    "kit.dudukitz": "80c601dbbf3ae10f0eabfb3abf7d34cae402b2e979d4120fbb5155043d8a468e",
+    "map.dudumap": "c1f5e57732f643f655a2f61f0da4654df117a6e750be6633695b10dac7cb59ed",
+    "pad.dudupad": "06e4138467cec2e07b60d9be66251dd13b359bd23346a1c6c758ea47a29ad568",
+    "samples/hat.wav": "7a336c716f8e0cad746408f925a7b646cbdf973854e345ca88b25d8083d58d28",
+    "samples/kick.wav": "d23cbe3ce166379ec3cab34ef0443893f1c58a7e801c1aa119d370f908fa0902",
+    "samples/snare.wav": "c5762f658e34dfbb0dae6c55c0eff274010b4a7c0b53dd95c1f5888f75dd0511",
+    "samples/tom.wav": "fc69c1d5d81e6c0c995413dc5410f282ed382aef1d1b6aebcc1b91288677fd67",
+    "state.bin": "b25314682f9fd5c2495017e08949b6e9104b17147cf2d031c50802cf224b7b7d"
+   }
+  },
+  "v0.2.3": {
+   "commit": "e9c86a32fe0b9ef4edaa6174dea13d482ae868ac",
+   "files": {
+    "chain.dudufx": "34a28e0ec75fa5308d951580b286971db6ab82dc1ff4d389ec3a8f424bdaa7ae",
+    "expect.json": "0e9a717f29a8082e52e840db84cf7cd0a4356277d3c92f5ec5127aadbd0ff199",
+    "kit.dudukit": "92542b21f4000a9ecb5f7b09193a6ca0418719b7697f913b4791fdea550b6f5d",
+    "kit.dudukitz": "dc773dcc41dfba84b30035bf6bd28ca9350518478d683017c3c80d9bc3f77dbf",
+    "map.dudumap": "baabcd6c5ec5dd8cbd62ca137a0706e36666476e8f7bc8481bd5a78edcbdcc8a",
+    "pad.dudupad": "06e4138467cec2e07b60d9be66251dd13b359bd23346a1c6c758ea47a29ad568",
+    "samples/hat.wav": "7a336c716f8e0cad746408f925a7b646cbdf973854e345ca88b25d8083d58d28",
+    "samples/kick.wav": "d23cbe3ce166379ec3cab34ef0443893f1c58a7e801c1aa119d370f908fa0902",
+    "samples/snare.wav": "c5762f658e34dfbb0dae6c55c0eff274010b4a7c0b53dd95c1f5888f75dd0511",
+    "samples/tom.wav": "fc69c1d5d81e6c0c995413dc5410f282ed382aef1d1b6aebcc1b91288677fd67",
+    "state.bin": "50a115a72ea9c7afd138e2118753299664186be998c0011cd4da716051607910"
+   }
+  }
+ }
+}

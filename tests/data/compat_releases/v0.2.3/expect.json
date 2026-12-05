@@ -1,0 +1,50 @@
+{
+  "format": "dudu.compat-releases.expect",
+  "release": "v0.2.3",
+  "commit": "e9c86a32fe0b9ef4edaa6174dea13d482ae868ac",
+  "instanceId": "compat-instance-v0.2.3-été",
+  "extraState": {
+    "editor": {
+      "width": 1180,
+      "height": 740,
+      "tab": "mixer"
+    },
+    "selectedPad": 127,
+    "recent": [
+      "kick.wav",
+      "snare.wav"
+    ],
+    "x_futurePlugin": {
+      "nested": [
+        1,
+        2.5,
+        true,
+        null
+      ],
+      "text": "ünïcödé ✓"
+    },
+    "release": "v0.2.3"
+  },
+  "samples": [
+    {
+      "file": "samples/kick.wav",
+      "fileHash": "d23cbe3ce166379ec3cab34ef0443893f1c58a7e801c1aa119d370f908fa0902",
+      "pcm": "bdaed3e9de118b1c174efbbe76e9850612f9f5dfa280ad90888b68788d7a0f32"
+    },
+    {
+      "file": "samples/snare.wav",
+      "fileHash": "c5762f658e34dfbb0dae6c55c0eff274010b4a7c0b53dd95c1f5888f75dd0511",
+      "pcm": "39c6a2e09997f2081e2c29eb4b4fa9c6bf33971bb632a1b0d3240d40108ffcda"
+    },
+    {
+      "file": "samples/hat.wav",
+      "fileHash": "7a336c716f8e0cad746408f925a7b646cbdf973854e345ca88b25d8083d58d28",
+      "pcm": "1b1a9b5a9227985512f1f3cacb394fa70148708b5af9140b9325a6735ce5667c"
+    },
+    {
+      "file": "samples/tom.wav",
+      "fileHash": "fc69c1d5d81e6c0c995413dc5410f282ed382aef1d1b6aebcc1b91288677fd67",
+      "pcm": "1ae8fa63e253c9009fb554b4ab6001083aa59ed9d01de8e8f485b9d7204c78ff"
+    }
+  ]
+}

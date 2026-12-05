@@ -246,5 +246,109 @@
   "replace": "        const auto id = key.toLowerCase();",
   "filter": "v024",
   "why": "T-03: same-named series in two folders are never merged"
+ },
+ {
+  "id": "M32",
+  "file": "core/src/Kit.cpp",
+  "find": "s.identityPending = s.pcmDigest.isEmpty() && r.str (\"identity\") == \"pending\";",
+  "replace": "s.identityPending = false;",
+  "filter": "compat_releases",
+  "why": "C2 (v0.1.2+ files): a reference saved before its identity was known stays \"identity pending\""
+ },
+ {
+  "id": "M33",
+  "file": "core/src/Kit.cpp",
+  "find": "const std::initializer_list<const char*> kLayerModes { \"velocity\", \"roundRobin\", \"random\", \"stack\", \"probability\" };",
+  "replace": "const std::initializer_list<const char*> kLayerModes { \"velocity\", \"random\", \"roundRobin\", \"stack\", \"probability\" };",
+  "filter": "compat_releases",
+  "why": "C2 (all releases): the layer selection mode names written since v0.1.1 keep their meaning"
+ },
+ {
+  "id": "M34",
+  "file": "core/src/Kit.cpp",
+  "find": "p.env.releaseMs = juce::jlimit (0.0, 30000.0, er.num (\"releaseMs\", 30));",
+  "replace": "p.env.releaseMs = 30;",
+  "filter": "compat_releases",
+  "why": "C2 (all releases): the pad envelope release written since v0.1.1 is read"
+ },
+ {
+  "id": "M35",
+  "file": "core/src/Kit.cpp",
+  "find": "l.velFadeLo = juce::jlimit (0, 126, lr.integer (\"velFadeLo\", 0)); l.velFadeHi = juce::jlimit (0, 126, lr.integer (\"velFadeHi\", 0));",
+  "replace": "",
+  "filter": "compat_releases",
+  "why": "C2 (v0.2.0+ files): velocity crossfades are read into the layer, not kept as unknown fields"
+ },
+ {
+  "id": "M36",
+  "file": "core/src/Kit.cpp",
+  "find": "l.probability = juce::jlimit (0.0, 1.0, lr.num (\"probability\", 1.0));",
+  "replace": "",
+  "filter": "compat_releases",
+  "why": "C2 (v0.2.0+ files): layer probability weights are read"
+ },
+ {
+  "id": "M37",
+  "file": "core/src/Kit.cpp",
+  "find": "mc.value = juce::jlimit (0.0, 1.0, (double) mv.getProperty (\"value\", 0.0));",
+  "replace": "",
+  "filter": "compat_releases",
+  "why": "C2 (v0.2.0+ files): macro values are read"
+ },
+ {
+  "id": "M38",
+  "file": "core/src/Kit.cpp",
+  "find": "bu.extra = br.extra();",
+  "replace": "",
+  "filter": "compat_releases",
+  "why": "C2 (v0.2.0+ files): unknown fields of a bus are preserved"
+ },
+ {
+  "id": "M39",
+  "file": "core/src/Kit.cpp",
+  "find": "if (og.isObject()) { s.originArchive = og.getProperty (\"archive\", \"\").toString(); s.originEntry = og.getProperty (\"entry\", \"\").toString(); }",
+  "replace": "",
+  "filter": "compat_releases",
+  "why": "C2 (v0.2.2+ files): the portable-kit provenance of a sample is read"
+ },
+ {
+  "id": "M40",
+  "file": "core/src/Kit.cpp",
+  "find": "extraState = v.getProperty (\"plugin\", {});",
+  "replace": "",
+  "filter": "compat_releases",
+  "why": "C2 (all releases): the plugin part of a saved host state is returned"
+ },
+ {
+  "id": "M41",
+  "file": "core/src/Presets.cpp",
+  "find": "o->setProperty (\"chokeGroup\", r.getProperty (\"chokeGroup\", 0));",
+  "replace": "",
+  "filter": "compat_releases",
+  "why": "C2 (v0.2.0+ pad presets): the routing saved with a pad preset includes its choke group"
+ },
+ {
+  "id": "M42",
+  "file": "core/src/Presets.cpp",
+  "find": "out = {}; out.name = doc.getProperty (\"name\", \"\").toString();",
+  "replace": "out = {};",
+  "filter": "compat_releases",
+  "why": "C2 (v0.2.0+ MIDI maps): the map name is read"
+ },
+ {
+  "id": "M43",
+  "file": "core/src/Presets.cpp",
+  "find": "out.hasFilter = doc.getProperty (\"filter\", {}).isObject();",
+  "replace": "out.hasFilter = false;",
+  "filter": "compat_releases",
+  "why": "C2 (v0.2.0+ processing presets): a saved voice filter is applied"
+ },
+ {
+  "id": "M44",
+  "file": "core/src/Presets.cpp",
+  "find": "s.originArchive = file.getFullPathName(); s.originEntry = s.relPath;   // GPT-V021-03: provenance",
+  "replace": "",
+  "filter": "compat_releases",
+  "why": "C2 (v0.2.0+ portable kits): an opened portable kit records where each sample came from"
  }
 ]

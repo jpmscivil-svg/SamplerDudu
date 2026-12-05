@@ -1,0 +1,55 @@
+{
+  "format": "dudu.map",
+  "schemaVersion": 2,
+  "name": "Compat map Ü v0.2.2",
+  "pads": [
+    {
+      "index": 0,
+      "notes": [
+        {
+          "note": 36,
+          "channel": 0
+        },
+        {
+          "note": 35,
+          "channel": 10
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "notes": [
+        {
+          "note": 38,
+          "channel": 1
+        },
+        {
+          "note": 40,
+          "channel": 16
+        }
+      ]
+    },
+    {
+      "index": 64,
+      "notes": [
+        {
+          "note": 42,
+          "channel": 0
+        }
+      ]
+    },
+    {
+      "index": 127,
+      "notes": [
+        {
+          "note": 127,
+          "channel": 0
+        },
+        {
+          "note": 0,
+          "channel": 2
+        }
+      ]
+    }
+  ]
+}

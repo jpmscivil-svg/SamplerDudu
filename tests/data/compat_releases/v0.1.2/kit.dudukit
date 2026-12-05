@@ -1,0 +1,350 @@
+{
+  "format": "dudu.kit",
+  "schemaVersion": 1,
+  "name": "Compat kit Ñandú ドラム v0.1.2",
+  "layout": 64,
+  "masterDb": -2.5,
+  "maxVoices": 96,
+  "quality": "draft",
+  "rrResetNote": 12,
+  "pads": [
+    {
+      "index": 0,
+      "name": "Kick — Ärger",
+      "colour": "ffaa5500",
+      "playMode": "gate",
+      "layerMode": "roundRobin",
+      "randomMode": "reproducibleNoRepeat",
+      "levelDb": -3.0,
+      "pan": -0.25,
+      "tuneSemis": 2.0,
+      "tuneCents": -12.5,
+      "velSens": 0.75,
+      "env": {
+        "attackMs": 1.5,
+        "holdMs": 2.0,
+        "decayMs": 150.0,
+        "sustain": 0.5,
+        "releaseMs": 250.0
+      },
+      "chokeGroup": 3,
+      "polyLimit": 8,
+      "output": 2,
+      "mute": true,
+      "solo": false,
+      "notes": [
+        {
+          "note": 36,
+          "channel": 0
+        },
+        {
+          "note": 35,
+          "channel": 10
+        }
+      ],
+      "layers": [
+        {
+          "sample": {
+            "path": "/compat-fixture/missing/kick.wav",
+            "rel": "samples/kick.wav",
+            "fileHash": "d23cbe3ce166379ec3cab34ef0443893f1c58a7e801c1aa119d370f908fa0902",
+            "pcm": "bdaed3e9de118b1c174efbbe76e9850612f9f5dfa280ad90888b68788d7a0f32",
+            "frames": 96,
+            "rate": 44100.0,
+            "channels": 1
+          },
+          "start": 8,
+          "end": 64,
+          "fadeInMs": 0.5,
+          "fadeOutMs": 1.25,
+          "reverse": true,
+          "gainDb": -6.0,
+          "tuneSemis": -1.5,
+          "velLo": 10,
+          "velHi": 100
+        },
+        {
+          "sample": {
+            "path": "/compat-fixture/missing/kick.wav",
+            "rel": "samples/kick.wav",
+            "fileHash": "d23cbe3ce166379ec3cab34ef0443893f1c58a7e801c1aa119d370f908fa0902",
+            "pcm": "bdaed3e9de118b1c174efbbe76e9850612f9f5dfa280ad90888b68788d7a0f32",
+            "frames": 96,
+            "rate": 44100.0,
+            "channels": 1
+          },
+          "start": 0,
+          "end": -1,
+          "fadeInMs": 0.0,
+          "fadeOutMs": 0.0,
+          "reverse": false,
+          "gainDb": 0.0,
+          "tuneSemis": 0.0,
+          "velLo": 101,
+          "velHi": 127,
+          "x_futureLayer": 42
+        },
+        {
+          "sample": {
+            "path": "/compat-fixture/missing/snare.wav",
+            "rel": "samples/snare.wav",
+            "fileHash": "c5762f658e34dfbb0dae6c55c0eff274010b4a7c0b53dd95c1f5888f75dd0511",
+            "pcm": "39c6a2e09997f2081e2c29eb4b4fa9c6bf33971bb632a1b0d3240d40108ffcda",
+            "frames": 80,
+            "rate": 48000.0,
+            "channels": 2
+          },
+          "start": 4,
+          "end": 40,
+          "fadeInMs": 0.25,
+          "fadeOutMs": 0.0,
+          "reverse": false,
+          "gainDb": 3.0,
+          "tuneSemis": 12.0,
+          "velLo": 1,
+          "velHi": 127
+        }
+      ],
+      "x_futurePad": {
+        "k": "v",
+        "n": [
+          1,
+          2
+        ]
+      },
+      "x_futurePadFlag": true
+    },
+    {
+      "index": 5,
+      "name": "Snare",
+      "colour": "ff3366cc",
+      "playMode": "oneShot",
+      "layerMode": "random",
+      "randomMode": "free",
+      "levelDb": 1.5,
+      "pan": 0.5,
+      "tuneSemis": 0.0,
+      "tuneCents": 0.0,
+      "velSens": 0.0,
+      "env": {
+        "attackMs": 0.0,
+        "holdMs": 0.0,
+        "decayMs": 0.0,
+        "sustain": 1.0,
+        "releaseMs": 30.0
+      },
+      "chokeGroup": 16,
+      "polyLimit": 1,
+      "output": 16,
+      "mute": false,
+      "solo": true,
+      "notes": [
+        {
+          "note": 38,
+          "channel": 1
+        },
+        {
+          "note": 40,
+          "channel": 16
+        }
+      ],
+      "layers": [
+        {
+          "sample": {
+            "path": "/compat-fixture/missing/snare.wav",
+            "rel": "samples/snare.wav",
+            "fileHash": "c5762f658e34dfbb0dae6c55c0eff274010b4a7c0b53dd95c1f5888f75dd0511",
+            "pcm": "",
+            "identity": "pending",
+            "frames": 80,
+            "rate": 48000.0,
+            "channels": 2
+          },
+          "start": 0,
+          "end": -1,
+          "fadeInMs": 0.0,
+          "fadeOutMs": 2.0,
+          "reverse": false,
+          "gainDb": -1.0,
+          "tuneSemis": 0.0,
+          "velLo": 1,
+          "velHi": 127
+        }
+      ]
+    },
+    {
+      "index": 64,
+      "name": "Hat ø αβ",
+      "colour": "ff00ff7f",
+      "playMode": "oneShot",
+      "layerMode": "velocity",
+      "randomMode": "reproducible",
+      "levelDb": 0.0,
+      "pan": 0.0,
+      "tuneSemis": 0.0,
+      "tuneCents": 0.0,
+      "velSens": 1.0,
+      "env": {
+        "attackMs": 0.0,
+        "holdMs": 0.0,
+        "decayMs": 30.0,
+        "sustain": 0.0,
+        "releaseMs": 30.0
+      },
+      "chokeGroup": 0,
+      "polyLimit": 4,
+      "output": 0,
+      "mute": false,
+      "solo": false,
+      "notes": [
+        {
+          "note": 42,
+          "channel": 0
+        }
+      ],
+      "layers": [
+        {
+          "sample": {
+            "path": "/compat-fixture/missing/hat.wav",
+            "rel": "samples/hat.wav",
+            "fileHash": "7a336c716f8e0cad746408f925a7b646cbdf973854e345ca88b25d8083d58d28",
+            "pcm": "1b1a9b5a9227985512f1f3cacb394fa70148708b5af9140b9325a6735ce5667c",
+            "frames": 64,
+            "rate": 96000.0,
+            "channels": 1
+          },
+          "start": 0,
+          "end": 32,
+          "fadeInMs": 0.0,
+          "fadeOutMs": 0.0,
+          "reverse": false,
+          "gainDb": 0.0,
+          "tuneSemis": 7.0,
+          "velLo": 1,
+          "velHi": 63
+        },
+        {
+          "sample": {
+            "path": "/compat-fixture/missing/hat.wav",
+            "rel": "samples/hat.wav",
+            "fileHash": "7a336c716f8e0cad746408f925a7b646cbdf973854e345ca88b25d8083d58d28",
+            "pcm": "1b1a9b5a9227985512f1f3cacb394fa70148708b5af9140b9325a6735ce5667c",
+            "frames": 64,
+            "rate": 96000.0,
+            "channels": 1
+          },
+          "start": 32,
+          "end": -1,
+          "fadeInMs": 0.0,
+          "fadeOutMs": 0.0,
+          "reverse": true,
+          "gainDb": -2.0,
+          "tuneSemis": 7.0,
+          "velLo": 64,
+          "velHi": 127
+        }
+      ]
+    },
+    {
+      "index": 127,
+      "name": "タム 高",
+      "colour": "ff102030",
+      "playMode": "oneShot",
+      "layerMode": "velocity",
+      "randomMode": "reproducible",
+      "levelDb": 12.0,
+      "pan": 1.0,
+      "tuneSemis": -48.0,
+      "tuneCents": 100.0,
+      "velSens": 1.0,
+      "env": {
+        "attackMs": 0.0,
+        "holdMs": 0.0,
+        "decayMs": 0.0,
+        "sustain": 1.0,
+        "releaseMs": 30.0
+      },
+      "chokeGroup": 0,
+      "polyLimit": 4,
+      "output": 0,
+      "mute": false,
+      "solo": false,
+      "notes": [
+        {
+          "note": 127,
+          "channel": 0
+        },
+        {
+          "note": 0,
+          "channel": 2
+        }
+      ],
+      "layers": [
+        {
+          "sample": {
+            "path": "/compat-fixture/missing/tom.wav",
+            "rel": "samples/tom.wav",
+            "fileHash": "fc69c1d5d81e6c0c995413dc5410f282ed382aef1d1b6aebcc1b91288677fd67",
+            "pcm": "1ae8fa63e253c9009fb554b4ab6001083aa59ed9d01de8e8f485b9d7204c78ff",
+            "frames": 72,
+            "rate": 44100.0,
+            "channels": 2
+          },
+          "start": 2,
+          "end": 70,
+          "fadeInMs": 0.0,
+          "fadeOutMs": 0.0,
+          "reverse": false,
+          "gainDb": 24.0,
+          "tuneSemis": 48.0,
+          "velLo": 1,
+          "velHi": 90
+        },
+        {
+          "sample": {
+            "path": "/compat-fixture/missing/tom.wav",
+            "rel": "samples/tom.wav",
+            "fileHash": "fc69c1d5d81e6c0c995413dc5410f282ed382aef1d1b6aebcc1b91288677fd67",
+            "pcm": "1ae8fa63e253c9009fb554b4ab6001083aa59ed9d01de8e8f485b9d7204c78ff",
+            "frames": 72,
+            "rate": 44100.0,
+            "channels": 2
+          },
+          "start": 0,
+          "end": -1,
+          "fadeInMs": 0.0,
+          "fadeOutMs": 0.0,
+          "reverse": false,
+          "gainDb": -96.0,
+          "tuneSemis": -48.0,
+          "velLo": 80,
+          "velHi": 127
+        }
+      ]
+    }
+  ],
+  "library": {
+    "collection": "compat-c2",
+    "ids": [
+      3,
+      1,
+      2
+    ],
+    "note": "Bibliothèque ü",
+    "tags": {
+      "genre": "test"
+    }
+  },
+  "x_futureRoot": {
+    "nested": [
+      1,
+      "two",
+      true,
+      {
+        "deep": -0.5
+      }
+    ]
+  },
+  "x_futureRootNumber": 7,
+  "x_futureRootText": "∂ future æ"
+}

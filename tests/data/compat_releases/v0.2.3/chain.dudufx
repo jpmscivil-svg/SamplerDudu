@@ -1,0 +1,29 @@
+{
+  "format": "dudu.fx",
+  "schemaVersion": 2,
+  "fx": [
+    {
+      "type": "eq3",
+      "enabled": true,
+      "params": {
+        "lowGain": 3.0,
+        "midFreq": 1500.0,
+        "highGain": -2.5
+      },
+      "x_futureSlot": "eq"
+    },
+    {
+      "type": "transient",
+      "enabled": false,
+      "params": {
+        "attack": 25.0,
+        "sustain": -10.0
+      }
+    }
+  ],
+  "filter": {
+    "type": "lp",
+    "cutoffHz": 8000.0,
+    "resonance": 0.25
+  }
+}
