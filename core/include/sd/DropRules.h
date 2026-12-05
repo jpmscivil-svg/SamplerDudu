@@ -24,9 +24,6 @@ struct DropGroup
 // is reordered or merged.
 std::vector<DropGroup> groupDroppedFiles (const juce::StringArray& paths);
 
-// Natural order of the file names; for a complete series, by velocity number (used for Shift+drop).
-juce::StringArray orderForLayers (const juce::StringArray& paths);
-
 // n layers share 1..127 without gaps or overlaps: layer i gets [1 + floor(i*127/n), floor((i+1)*127/n)]
 // (the first starts at 1, the last ends at 127; with n <= 127 every range is non-empty). Crossfade widths reset to 0.
 void splitVelocityEvenly (std::vector<Layer>& layers);

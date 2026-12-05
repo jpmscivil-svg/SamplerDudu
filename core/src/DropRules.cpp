@@ -86,15 +86,6 @@ std::vector<DropGroup> groupDroppedFiles (const juce::StringArray& paths)
     return out;
 }
 
-juce::StringArray orderForLayers (const juce::StringArray& paths)
-{
-    const auto groups = groupDroppedFiles (paths);
-    if (groups.size() == 1 && groups[0].series) return groups[0].files;
-    juce::StringArray sorted (paths);
-    std::sort (sorted.begin(), sorted.end(), naturalLess);
-    return sorted;
-}
-
 void splitVelocityEvenly (std::vector<Layer>& layers)
 {
     const int n = (int) layers.size();

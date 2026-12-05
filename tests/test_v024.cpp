@@ -85,13 +85,9 @@ TEST (v024, every_dropped_file_is_used_exactly_once)
     CHECK (a == b);
 }
 
-TEST (v024, shift_drop_order_is_natural_or_by_velocity)
-{
-    const auto s = orderForLayers ({ p24 ("h", "Hat V10.wav"), p24 ("h", "Hat V2.wav"), p24 ("h", "Hat V1.wav") });
-    CHECK (juce::File (s[0]).getFileName() == "Hat V1.wav" && juce::File (s[1]).getFileName() == "Hat V2.wav" && juce::File (s[2]).getFileName() == "Hat V10.wav");
-    const auto n = orderForLayers ({ p24 ("h", "kick 10.wav"), p24 ("h", "kick 9.wav") });
-    CHECK (juce::File (n[0]).getFileName() == "kick 9.wav");
-}
+// v0.2.5 (N24-1, GPT review 61): `orderForLayers` was removed. Shift+drop now keeps the drop's own order unless the whole drop
+// is one velocity series (whose member order is covered by a_series_becomes_one_group_in_velocity_order); the host tests
+// host25.n24_1_* cover the Shift+drop order and ranges.
 
 TEST (v024, even_split_covers_1_to_127_without_gaps_or_overlaps)
 {

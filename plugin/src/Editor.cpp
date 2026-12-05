@@ -1017,9 +1017,10 @@ void Editor::runPadMenuAction (int a, const std::vector<int>& targets)
         // R24-1: the pad stays (used, no layers – the state Learn creates), so its note is saved, matched and kept by later drops
         proc.editPads (targets, [] (Pad& pd, int p)
         {
-            auto notes = pd.notes;
+            // GPT-V024-01: a used pad keeps its mapping exactly (including an empty one); only an unused pad gets the default
+            const auto notes = pd.notes; const bool wasUsed = pd.used;
             pd = Pad(); pd.used = true; pd.name = "Pad " + juce::String (p + 1);
-            pd.notes = notes.empty() ? std::vector<NoteMap> { { juce::jmin (127, 36 + p), 0 } } : notes;
+            pd.notes = (! wasUsed && notes.empty()) ? std::vector<NoteMap> { { juce::jmin (127, 36 + p), 0 } } : notes;
         });
         setMessage ("Cleared " + label + " (notes kept; Undo restores)");
         return;

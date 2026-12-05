@@ -877,24 +877,28 @@ juce::String Processor::assignFiles (const juce::StringArray& files, int pad, bo
     {
         if (asLayers)
         {
+            // N24-1 (GPT review 61): the velocity range is split automatically only when the pad had no layers AND the whole
+            // drop is exactly one recognised velocity series. Anything else is the v0.2.3 behaviour: layers appended in the
+            // order dropped, at full velocity 1–127, with the pad's layer mode untouched (Round robin / Random / Probability
+            // keep every layer eligible). Engine semantics and authored ranges are never changed.
             auto& pd = k.pads[(size_t) pad];
             freshPad (pd, pad);
             const bool wasEmpty = pd.layers.empty();
+            const auto groups = groupDroppedFiles (audio);
+            const bool oneSeries = groups.size() == 1 && groups[0].series && groups[0].files.size() == audio.size();
+            const bool split = wasEmpty && oneSeries;
             int added = 0;
-            for (auto& f : orderForLayers (audio))
+            for (auto& f : split ? groups[0].files : audio)
             {
                 if ((int) pd.layers.size() >= kV1Layers) break;
                 Layer l; l.sample.absPath = f; pd.layers.push_back (l); ++added;
             }
-            if (wasEmpty && pd.layers.size() > 1) { pd.layerMode = LayerMode::Velocity; splitVelocityEvenly (pd.layers); }
-            if (wasEmpty || pd.name.isEmpty() || pd.name.startsWith ("Pad "))
-            {
-                juce::String key; int n = 0;
-                const auto first = juce::File (pd.layers.front().sample.absPath).getFileNameWithoutExtension();
-                pd.name = velocitySeriesKey (first, key, n) && pd.layers.size() > 1 ? key : first;
-            }
-            summary << added << (added == 1 ? " layer" : " layers") << " added to pad " << (pad + 1)
-                    << (wasEmpty && pd.layers.size() > 1 ? " (velocity split evenly)" : (wasEmpty ? "" : " (stacked: set VEL LOW/HIGH or Split velocity to divide)"));
+            if (split) { pd.layerMode = LayerMode::Velocity; splitVelocityEvenly (pd.layers); }
+            if (pd.name.isEmpty() || pd.name.startsWith ("Pad "))
+                pd.name = split ? groups[0].name : juce::File (audio[0]).getFileNameWithoutExtension();
+            summary << added << (added == 1 ? " layer" : " layers") << " added to pad " << (pad + 1);
+            if (split) summary << " – velocity set \"" << groups[0].name << "\" (" << added << ") split evenly; Undo if these were not velocity layers";
+            else if (added > 0) summary << (wasEmpty && added == 1 ? juce::String() : juce::String (" (stacked at full velocity 1–127: use Split velocity or VEL LOW/HIGH to divide)"));
             if (added < audio.size()) summary << "; " << (audio.size() - added) << " not added (16 layers max)";
             return;
         }
@@ -945,8 +949,10 @@ bool Processor::copyPadTo (int src, int dst, bool merge, int* addedOut, int* ava
             }
             return;
         }
+        // GPT-V024-01: a used target keeps its mapping exactly – an empty one too (a .dudumap or kit can unmap a used pad on
+        // purpose; the engine then never triggers it from MIDI). Only a genuinely unused target gets the default note.
         auto notes = d.notes;
-        if (! d.used || notes.empty()) notes = { { juce::jmin (127, 36 + dst), 0 } };
+        if (! d.used) notes = { { juce::jmin (127, 36 + dst), 0 } };
         const bool mute = d.used && d.mute, solo = d.used && d.solo;
         d = s;
         d.extra = s.extra.clone();
