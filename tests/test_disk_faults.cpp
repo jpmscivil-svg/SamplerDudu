@@ -118,6 +118,47 @@ TEST (disk_faults, gate_keeps_only_the_allowed_bytes_of_the_crossing_write_then_
     }
 }
 
+// Codex review (PR #3): repeated-byte writes are charged to the gate once, also when they do not fit the stream buffer
+TEST (disk_faults, gate_charges_repeated_byte_writes_once)
+{
+    const auto d = dirDf ("gate_repeat");
+    {   // unbuffered: an allowance of exactly 4 bytes is enough for 4 repeated bytes
+        sdt::DiskFullAfter full (4);
+        {
+            CoreFileOutputStream os (d.getChildFile ("four.bin"), 0);
+            CHECK (os.openedOk());
+            CHECK (os.writeRepeatedByte ('r', 4));
+            CHECK (! os.getStatus().failed());
+            CHECK (tf::bytesWritten() == 4);
+            CHECK (! os.writeRepeatedByte ('r', 1));       // the allowance is used up
+        }
+        CHECK (d.getChildFile ("four.bin").loadFileAsString() == "rrrr");
+    }
+    {   // more than the stream buffer, no limit: counted once, every byte in the file
+        tf::clear();
+        constexpr size_t n = 100000;
+        {
+            CoreFileOutputStream os (d.getChildFile ("big.bin"));
+            CHECK (os.writeRepeatedByte ('b', n));
+            CHECK (! os.getStatus().failed());
+        }
+        CHECK (tf::bytesWritten() == (juce::int64) n);
+        juce::MemoryBlock m; d.getChildFile ("big.bin").loadFileAsData (m);
+        CHECK (m.getSize() == n && m[0] == 'b' && m[n - 1] == 'b');
+        tf::clear();
+    }
+    {   // a repeated-byte write that crosses the limit keeps only the allowed bytes
+        sdt::DiskFullAfter full (1000);
+        {
+            CoreFileOutputStream os (d.getChildFile ("cross.bin"));
+            CHECK (! os.writeRepeatedByte ('c', 5000));
+            CHECK (os.getStatus().failed());
+        }
+        CHECK (tf::bytesWritten() == 1000);
+        CHECK (d.getChildFile ("cross.bin").getSize() == 1000);
+    }
+}
+
 TEST (disk_faults, gate_is_thread_safe)
 {
     const auto d = dirDf ("gate_threads");

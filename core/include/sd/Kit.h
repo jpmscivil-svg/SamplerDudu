@@ -4,6 +4,7 @@
 #include <juce_core/juce_core.h>
 #include "sd/TestFaults.h"   // C1: declares nothing unless SD_TEST_FAULTS (test builds)
 #include <array>
+#include <cstring>
 #include <vector>
 
 namespace sd
@@ -188,10 +189,11 @@ public:
         return accept (ok && allowed == (juce::int64) n);
     }
     bool writeRepeatedByte (juce::uint8 byte, size_t n) override
-    {
-        const auto allowed = testfaults::detail::admit ((juce::int64) n);
-        const bool ok = allowed <= 0 || juce::FileOutputStream::writeRepeatedByte (byte, (size_t) allowed);
-        return accept (ok && allowed == (juce::int64) n);
+    {   // through write() only, so the gate admits each byte exactly once (FileOutputStream's own version can end up
+        // in write() too, which would charge the same bytes twice)
+        char chunk[256]; std::memset (chunk, (int) byte, sizeof (chunk));
+        for (; n > 0; ) { const auto k = juce::jmin (n, sizeof (chunk)); if (! write (chunk, k)) return false; n -= k; }
+        return true;
     }
     juce::Result getStatus() const { return refused ? juce::Result::fail ("disk full (test fault gate)") : juce::FileOutputStream::getStatus(); }
 private:
