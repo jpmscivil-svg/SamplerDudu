@@ -42,3 +42,10 @@ No existing test was removed. One existing test was adapted: Listen follow is no
 | 47545670235 | `0e591f4` | ❌ | Windows: W24-1, a real defect (relative paths, 4 failures). Linux plugin and TSan host: W24-2, a test environment problem (no clipboard). See documents 02 and 03 |
 | 47545648811 | `8a69e02` | Cancelled | Dispatched on a stale ref |
 | 47547493049 | `6a9a8ff` on branch `v024-dev` | Tests ✅, publish ❌ | Every test job passed. The publish failed because the repository rule blocks creating new `binaries-*` branches. Release binaries were taken from the `beta-dev` run 47549317773 above, which built the same commit |
+
+## Later run on the same product code
+
+**Run 47577577350** on `f442792` (C2 compatibility fixtures, test-only; `core/` and `plugin/` identical to `6a9a8ff`): **all green**.
+- Linux core 165/0, Windows core 159/0, Windows host 67/0, pluginval SUCCESS.
+- Mutation 44/44 killed.
+- Details in document 06 §2b.

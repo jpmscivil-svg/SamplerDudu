@@ -22,10 +22,10 @@ There's no rescan and no new plugin identity: same VST3 class ID, name and param
 Repeat the same steps with `Documents\SamplerDudu-M0\v0.2.3-rollback\Sampler Dudu.vst3`. Then:
 - **Projects saved with v0.2.4 open in v0.2.3.** Document 06, run 4: state recall and the moved kit are identical, including grouped velocity pads, learned notes on cleared pads, round-robin layers, mute and routing.
 - **Leftover preference file:** `ui-settings.json` stays behind and v0.2.3 ignores it. In v0.2.3 the Listen follow is on again each time the editor opens (old behaviour).
-- **Stable pins:**
+- **Stable pins** (none of these are force-pushed):
   - v0.2.3: branches `trial-v0.2.3` and `trial-v0.2.3-binaries`.
-  - v0.2.4: source `6a9a8ff` on `beta-dev` / `v024-dev`; binaries `binaries-beta-dev` @ `c47c187`.
-  - **Caution:** `binaries-beta-dev` is overwritten by the next `beta-dev` CI run. The v0.2.4 DLL is preserved in this package's provenance (SHA-256) and on the studio PC. A dedicated `trial-v0.2.4-binaries` branch couldn't be created, because a repository rule blocks new `binaries-*` branches. The owner can lift that rule, or choose a branch name outside the pattern.
+  - v0.2.4: branches `trial-v0.2.4` (source `6a9a8ff`) and `trial-v0.2.4-binaries` (`c47c187`).
+  - These pins were created on 5 Dec while this package was prepared, because a new `beta-dev` CI run (C2 fixtures, below) would otherwise have overwritten `binaries-beta-dev`.
 
 ## Verification still to do (owner present, about 5 minutes)
 

@@ -57,6 +57,22 @@ The fields and structure are otherwise identical.
 
 **Honest note on the first attempt.** The first version of the probe *copied* the kit folder while the original stayed in place. The moved kit then (correctly) used the still-valid absolute paths, and the "points into the moved folder" check failed in every run, controls included. The designed rule is absolute path first, relative path as the fallback, and it's the same rule the permanent test `host.kit_file_save_load_with_relative_paths` checks. The probe was corrected to a real move. Product code wasn't changed.
 
+## 2b. Release-compatibility fixtures v0.1.1…v0.2.3, run on the v0.2.4 code (C2)
+
+A parallel work stream (commit `f442792`, "C2: release-compatibility fixtures") landed on `beta-dev` after the release candidate.
+- **It is test-only.** `git diff 6a9a8ff f442792 -- core plugin` is empty, and the only `CMakeLists.txt` change adds the test file.
+- **Fixtures.** Each one is written by the release's own code, for v0.1.1, v0.1.2, v0.2.0, v0.2.1, v0.2.2 and v0.2.3 (`e9c86a3`): kit file, host state, pad preset, FX preset, MIDI map and portable `.dudukitz`. A manifest records the commits and sha256 hashes.
+
+**CI run 47577577350** (https://github.com/jpmscivil-svg/SamplerDudu/actions/runs/47577577350) on that commit is **all green**, so the v0.2.4 product code opens every earlier release's files:
+
+| Suite | Result |
+|---|---|
+| Linux core | `165 cases, 0 failed`. All 12 `compat_releases.*` tests: kit file loads with every value and writes back losslessly; host state decodes with every value and writes back losslessly; pad/FX presets and MIDI maps load and write back; portable kit opens with every value; manifest hashes match; fixtures cover every serialised field |
+| Windows core | `159 cases, 0 failed` |
+| Windows host | `67 cases, 0 failed` |
+| Windows pluginval | `SUCCESS` |
+| Mutation | `Mutants: 44; killed 44` (the 31 above plus 13 for the compat suite) |
+
 ## 3. Permanent compatibility regressions (all green in CI run 47549317773)
 
 - `kit.migration_v0_fixture`: a v0 kit fixture migrates.

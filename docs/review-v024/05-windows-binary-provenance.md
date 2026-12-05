@@ -6,7 +6,7 @@
 | Source | `6a9a8ffa7db89584a2f47ff1c984a1fc1dcd6f60` (branch `beta-dev`) |
 | Built by | GitHub Actions run **47549317773**, job 145765107651 "Windows VST3 (JUCE 9 + MSVC, static CRT), tests, pluginval 10". Runner image `win22 20261129.381.1` |
 | Toolchain | JUCE 9.0.6 (`654bdbc7a9db0dae90849b44abe91f339e9f0768`); Visual Studio Enterprise 2022 17.14.45; CMake 3.31.6; static CRT |
-| Published | Branch `binaries-beta-dev`, commit `c47c18749930abb13b85d483b7f8d167aafd3b19`: "M1 results, run 47549317773 from 6a9a8ff…" |
+| Published | Commit `c47c18749930abb13b85d483b7f8d167aafd3b19`: "M1 results, run 47549317773 from 6a9a8ff…". First published on `binaries-beta-dev`, which the next `beta-dev` CI run overwrites. **Pinned permanently on branch `trial-v0.2.4-binaries`**; the source is pinned on `trial-v0.2.4` (`6a9a8ff`) |
 | **`SamplerDudu-v0.2.4-VST3-Windows.zip`** | SHA-256 **`42645fae085cd0653c2117032b29b87376f7cd2030480896ef0bf7aef9364b05`** |
 | **`Sampler Dudu.vst3`** (the DLL in `Contents\x86_64-win\`) | SHA-256 **`1c728a39434dbfcfefe67afd0214312c59daa2040160193e6d4dd497de13ca8d`**, 10,378,752 bytes |
 | Test identity (CI only, not for the owner's REAPER) | `Sampler Dudu Test.vst3` `e65a5611…`, in a separate `…-TESTONLY` folder |
