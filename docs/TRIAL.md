@@ -109,3 +109,24 @@ A release-readiness assessment is prepared against §7 and contains:
 - the trial register summary;
 - GPT-V023-01…04 re-assessed with the trial evidence;
 - a recommendation on whether Sampler Dudu replaces Battery / RS5K.
+
+## 9. v0.2.4 during the trial (owner decision, 5 Dec 2026)
+
+Joao approved workflow updates (T-02…T-08 plus a right-click pad menu) during the trial. This overrides GPT's no-new-features trial rule. v0.2.3 (§1) stays the pinned rollback.
+
+| Item | Value |
+|---|---|
+| Source | `beta-dev` at commit `6a9a8ffa7db89584a2f47ff1c984a1fc1dcd6f60` (also branch `v024-dev`) |
+| Build | CI run 47549317773, all jobs green; binaries in `binaries-beta-dev` at commit `c47c187` |
+| `SamplerDudu-v0.2.4-VST3-Windows.zip` | SHA-256 `42645fae085cd0653c2117032b29b87376f7cd2030480896ef0bf7aef9364b05` |
+| `Sampler Dudu.vst3` (DLL) | SHA-256 `1c728a39434dbfcfefe67afd0214312c59daa2040160193e6d4dd497de13ca8d`, 10,378,752 bytes |
+| Review | adversarial self-review `docs/review-v024/10`; core 153/153, host 68/68 (Linux and Windows), mutants M28–M31 |
+
+**Install** on the studio PC. The DLL is already staged in `Documents\SamplerDudu-M0\v0.2.4\`.
+1. Close REAPER.
+2. Copy `Sampler Dudu.vst3` from that folder over `C:\Program Files\Common Files\VST3\Sampler Dudu.vst3`. Windows asks for admin approval.
+3. Start REAPER. The title must read v0.2.4.
+
+**Rollback:** do the same with `Documents\SamplerDudu-M0\v0.2.3-rollback\Sampler Dudu.vst3`. That is the v0.2.3 DLL `1af10288…`, the build pinned in §1.
+- Projects reload with either version: same plugin identity, and the kit format is unchanged.
+- The routing script is unchanged (1.3.2).
