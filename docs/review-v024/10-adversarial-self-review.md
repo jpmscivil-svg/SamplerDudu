@@ -26,3 +26,12 @@ Checked with no defect found:
 Residual (minor, not fixed):
 - with follow on, an incoming note collapses a multi-selection (the existing 1 s pin softens this);
 - an open editor doesn't pick up a Listen preference changed in another instance until it is reopened.
+
+## CI round 1 (run 47545670235): further findings, both fixed
+
+- **W24-1 (Windows, real defect).**
+  - The first T-02 fix expanded the whole path. On a machine whose TEMP or profile path is in 8.3 form (the CI runner: `C:\Users\RUNNER~1\…`), dropped samples got a different spelling of the kit's folders. Relative sample paths in a kit then broke: `host.kit_file_save_load_with_relative_paths` and `host.v011_m1_06_…` failed.
+  - Fix: expand only the file's own name and keep the folders exactly as given. The Windows test now checks that the folder is unchanged.
+- **W24-2 (test).** CI's headless Linux display has no working system clipboard.
+  - Effect: the R24-2 test never got its pad text.
+  - Fix: the test uses the menu path when the clipboard works, and otherwise tests `pastePadTextToPads` directly. The one-step undo is checked either way.

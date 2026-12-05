@@ -842,11 +842,18 @@ bool Processor::saveKit (const juce::File& f, juce::String& error)
 
 juce::String Processor::longPathName (const juce::String& path)
 {
+    // T-02: only the file's own name is expanded (it becomes the pad name). The folders are kept exactly as given, so a
+    // kit keeps one spelling of its folders and relative sample paths stay valid (a short TEMP / profile path stays short).
    #if JUCE_WINDOWS
-    if (! path.containsChar ('~')) return path;
+    const juce::File f (path);
+    if (! f.getFileName().containsChar ('~')) return path;
     wchar_t buf[2048] = {};
     const auto n = GetLongPathNameW (path.toWideCharPointer(), buf, (unsigned long) (sizeof (buf) / sizeof (buf[0])));
-    if (n > 0 && n < (unsigned long) (sizeof (buf) / sizeof (buf[0]))) return juce::String (buf);
+    if (n > 0 && n < (unsigned long) (sizeof (buf) / sizeof (buf[0])))
+    {
+        const auto name = juce::File (juce::String (buf)).getFileName();
+        if (name.isNotEmpty()) return f.getParentDirectory().getChildFile (name).getFullPathName();
+    }
    #endif
     return path;
 }
