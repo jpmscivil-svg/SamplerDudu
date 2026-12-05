@@ -1216,8 +1216,15 @@ void Editor::addLayerFromChooser()
                           [this] (const juce::FileChooser& fc)
     {
         juce::StringArray f; for (auto& r : fc.getResults()) f.add (r.getFullPathName());
-        if (! f.isEmpty()) proc.assignFiles (f, selectedPad, true);
+        addLayerFiles (f);
     });
+}
+
+void Editor::addLayerFiles (const juce::StringArray& f)
+{
+    if (f.isEmpty()) return;
+    const auto summary = proc.assignFiles (f, selectedPad, true);   // v0.2.5: report split / capacity exactly like a Shift+drop
+    if (summary.isNotEmpty()) setMessage (summary);
 }
 
 void Editor::showLoadDialog()

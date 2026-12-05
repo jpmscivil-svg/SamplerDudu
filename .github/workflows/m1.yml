@@ -115,7 +115,7 @@ jobs:
         env: { TSAN_OPTIONS: "halt_on_error=1" }
         run: |
           mkdir -p out; rc=0
-          for f in v022 v023 host24 v012_v011 v021_beta13 v011_m1; do
+          for f in v022 v023 host24 host25 v012_v011 v021_beta13 v011_m1; do
             (cd build && ./plugin/SamplerDuduHostTests --filter $f --results ../out/linux-host-tsan-$f.jsonl) 2>&1 | tee -a out/linux-host-tsan.txt; r=${PIPESTATUS[0]}; [ $r -ne 0 ] && rc=$r
           done
           exit $rc

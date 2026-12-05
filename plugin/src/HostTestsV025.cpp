@@ -175,6 +175,59 @@ TEST (host25, n24_1_occupied_pad_appends_in_input_order_without_split)
     CHECK (p->undo() && p->getKit().pads[0].layers.size() == 1);   // one Undo step
 }
 
+// Fresh-context review of 0729a19 (docs/review-v025/02): edges of the same N24-1 behaviour.
+TEST (host25, n24_1_review_full_pad_drop_adds_nothing_and_renames_nothing)
+{
+    auto d = dir25 ("n24r1");
+    auto p = proc25();
+    p->editKit ([&] (Kit& k)
+    {
+        auto& pd = k.pads[2]; pd.used = true; pd.name = "Pad 3"; pd.notes = { { 38, 0 } };
+        for (int i = 0; i < kV1Layers; ++i) { Layer l; l.sample.absPath = wav25 (d, "fill " + juce::String (i), (unsigned) (70 + i)).getFullPathName(); pd.layers.push_back (l); }
+    });
+    const auto msg = p->assignFiles ({ wav25 (d, "x", 90).getFullPathName(), wav25 (d, "y", 91).getFullPathName() }, 2, true);
+    CHECK_MSG (p->getKit().pads[2].name == "Pad 3", p->getKit().pads[2].name);     // was renamed to "x" in 0729a19
+    CHECK_MSG (msg.contains ("0 layers") && msg.contains ("2 not added"), msg);
+    CHECK (p->undo() && p->getKit().pads[2].layers.empty());                         // the drop created no Undo step of its own
+}
+
+TEST (host25, n24_1_review_series_into_named_round_robin_pad_reports_mode_change_and_undoes)
+{
+    auto d = dir25 ("n24r2");
+    auto p = proc25();
+    p->editKit ([] (Kit& k) { auto& pd = k.pads[5]; pd.used = true; pd.name = "My hats"; pd.notes = { { 41, 0 } }; pd.layerMode = LayerMode::RoundRobin; });
+    juce::StringArray series; for (int i = 1; i <= 3; ++i) series.add (wav25 (d, "Hat V" + juce::String (i), (unsigned) (80 + i)).getFullPathName());
+    const auto msg = p->assignFiles (series, 5, true);
+    auto k = p->getKit();
+    CHECK (k.pads[5].name == "My hats" && k.pads[5].layerMode == LayerMode::Velocity && k.pads[5].layers.size() == 3);
+    CHECK_MSG (msg.contains ("layer mode set to Velocity"), msg);
+    CHECK (p->undo());
+    k = p->getKit();
+    CHECK (k.pads[5].layers.empty() && k.pads[5].layerMode == LayerMode::RoundRobin && k.pads[5].name == "My hats");
+}
+
+TEST (host25, n24_1_review_non_velocity_message_and_add_layer_chooser_reports)
+{
+    auto d = dir25 ("n24r3");
+    auto p = proc25();
+    p->editKit ([] (Kit& k) { auto& pd = k.pads[0]; pd.used = true; pd.notes = { { 36, 0 } }; pd.layerMode = LayerMode::RoundRobin; });
+    const auto msg = p->assignFiles ({ wav25 (d, "a", 95).getFullPathName(), wav25 (d, "b", 96).getFullPathName() }, 0, true);
+    CHECK_MSG (msg.contains ("Round robin") && ! msg.contains ("Split velocity"), msg);   // no advice that the menu would ignore
+    // the Add layer chooser result goes through the same rules and now shows the same message
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
+    auto* e = dynamic_cast<sdp::Editor*> (ed.get());
+    CHECK (e != nullptr);
+    e->clickPad (7, false, false);
+    juce::StringArray series; for (int i = 1; i <= 2; ++i) series.add (wav25 (d, "Ride V" + juce::String (i), (unsigned) (97 + i)).getFullPathName());
+    e->addLayerFiles (series);
+    CHECK_MSG (e->messageText().contains ("split evenly"), e->messageText());
+    juce::StringArray many; for (int i = 0; i < 20; ++i) many.add (wav25 (d, "perc " + juce::String (i), (unsigned) (110 + i)).getFullPathName());
+    e->clickPad (8, false, false);
+    e->addLayerFiles (many);
+    CHECK_MSG (e->messageText().contains ("4 not added"), e->messageText());
+    CHECK (p->getKit().pads[8].layers.size() == (size_t) kV1Layers);
+}
+
 // ------------------------------------------------------------------------------------------------------- GPT-V024-01
 TEST (host25, v024_01_an_empty_mapping_survives_copy_clear_drop_save_and_load)
 {

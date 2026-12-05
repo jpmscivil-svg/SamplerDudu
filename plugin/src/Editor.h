@@ -166,6 +166,9 @@ private:
     void attachPadParams();
     void layoutPadPanel (juce::Rectangle<int>);
     void addLayerFromChooser();
+public:
+    void addLayerFiles (const juce::StringArray& files);       // the Add layer chooser result (testable without the dialog)
+private:
 
     LnF lnf;
     // top bar

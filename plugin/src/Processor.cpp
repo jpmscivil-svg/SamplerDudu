@@ -893,12 +893,22 @@ juce::String Processor::assignFiles (const juce::StringArray& files, int pad, bo
                 if ((int) pd.layers.size() >= kV1Layers) break;
                 Layer l; l.sample.absPath = f; pd.layers.push_back (l); ++added;
             }
+            const bool modeChanged = split && pd.layerMode != LayerMode::Velocity;
             if (split) { pd.layerMode = LayerMode::Velocity; splitVelocityEvenly (pd.layers); }
-            if (pd.name.isEmpty() || pd.name.startsWith ("Pad "))
+            if (added > 0 && (pd.name.isEmpty() || pd.name.startsWith ("Pad ")))   // nothing added -> nothing renamed
                 pd.name = split ? groups[0].name : juce::File (audio[0]).getFileNameWithoutExtension();
             summary << added << (added == 1 ? " layer" : " layers") << " added to pad " << (pad + 1);
-            if (split) summary << " – velocity set \"" << groups[0].name << "\" (" << added << ") split evenly; Undo if these were not velocity layers";
-            else if (added > 0) summary << (wasEmpty && added == 1 ? juce::String() : juce::String (" (stacked at full velocity 1–127: use Split velocity or VEL LOW/HIGH to divide)"));
+            if (split) summary << " – velocity set \"" << groups[0].name << "\" (" << added << ") split evenly"
+                               << (modeChanged ? "; layer mode set to Velocity" : "") << "; Undo if these were not velocity layers";
+            else if (added > 0 && ! (wasEmpty && added == 1))
+            {
+                static const char* modeNames[] = { "Velocity", "Round robin", "Random", "Stack", "Probability" };
+                const int m = juce::jlimit (0, 4, (int) pd.layerMode);
+                if (pd.layerMode == LayerMode::Velocity)
+                    summary << " (stacked at full velocity 1–127: use Split velocity or VEL LOW/HIGH to divide)";
+                else
+                    summary << " (stacked at full velocity 1–127; layer mode " << modeNames[m] << " unchanged, every layer stays eligible)";
+            }
             if (added < audio.size()) summary << "; " << (audio.size() - added) << " not added (16 layers max)";
             return;
         }
