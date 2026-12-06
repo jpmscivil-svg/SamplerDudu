@@ -131,7 +131,7 @@ Joao approved workflow updates (T-02…T-08 plus a right-click pad menu) during 
 - Projects reload with either version: same plugin identity, and the kit format is unchanged.
 - The routing script is unchanged (1.3.2).
 
-## 10. v0.2.5: corrective release candidate (GPT review 61), awaiting GPT's decision
+## 10. v0.2.5: ACCEPTED by GPT for controlled installation (6 Dec 2026)
 
 v0.2.4 is **superseded and must not be installed**. v0.2.5 changes only N24-1 and GPT-V024-01 (`docs/review-v025/62`).
 
@@ -144,3 +144,17 @@ v0.2.4 is **superseded and must not be installed**. v0.2.5 changes only N24-1 an
 | Rollback | v0.2.3 DLL `1af10288…` (§1), unchanged |
 
 **Install** only after GPT accepts and the owner approves. Follow `docs/review-v025/62` §8: REAPER closed, hash check, copy, project recall check, gesture check, and the RME 512 test, all in the same session.
+
+**GPT verdict (6 Dec 2026):** ACCEPTED FOR CONTROLLED INSTALLATION, source `28ec5af`. N24-1 and GPT-V024-01 are closed and the review fixes are accepted. No further development or review cycle.
+Installation runs when the studio PC is available **and** the owner authorises it:
+1. Stage the pinned DLL.
+2. Hash the staged v0.2.5 DLL and the v0.2.3 rollback DLL.
+3. Keep an untouched copy of the trial project.
+4. Close REAPER and replace the DLL.
+5. Check recall, sample identity, routing and automation.
+6. Check mouse gestures, Round robin layering, velocity-series drops and unmapped pads.
+7. Save and reopen the project.
+8. Run the RME 512 test, with the driver configuration unchanged.
+9. Record the results and continue the trial.
+
+On a material failure: preserve the evidence and roll back to v0.2.3. v0.2.4 stays superseded.
