@@ -414,5 +414,125 @@
   "replace": "",
   "filter": "disk_faults",
   "why": "C1: a render whose last write (the final WAV header) failed is refused, not published"
+ },
+ {
+  "id": "M53",
+  "file": "core/src/CacheCleanup.cpp",
+  "find": "        if (isLinkNoFollow (d)) { r.problems.add (\"skipped link \" + d.getFileName() + \" (links and junctions are never removed or entered)\"); continue; }   // S2\n",
+  "replace": "",
+  "filter": "cache_cleanup",
+  "why": "C3 S2: a cache-named link or junction is skipped and reported, never removed or entered"
+ },
+ {
+  "id": "M54",
+  "file": "core/src/CacheCleanup.cpp",
+  "find": "        if (isRealDir (f)) ok = removeTree (f) && ok;",
+  "replace": "        if (f.isDirectory()) ok = removeTree (f) && ok;",
+  "filter": "cache_cleanup",
+  "why": "C3 S2: removal never follows a link or junction inside a cache folder (only the link entry goes)"
+ },
+ {
+  "id": "M55",
+  "file": "core/src/CacheCleanup.cpp",
+  "find": "        if (! isRealDir (d)) continue;                                                                // S1: folders only",
+  "replace": "",
+  "filter": "cache_cleanup",
+  "why": "C3 S1: only directories are cache folders (a cache-named file is never removed)"
+ },
+ {
+  "id": "M56",
+  "file": "core/src/CacheCleanup.cpp",
+  "find": "        if (! ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;",
+  "replace": "        if (! ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) return false;",
+  "filter": "cache_cleanup",
+  "why": "C3 S1: names must be lower-case hex exactly as openMonolith makes them"
+ },
+ {
+  "id": "M57",
+  "file": "core/src/CacheCleanup.cpp",
+  "find": "        for (auto& x : o.keep) keep = keep || x == d;",
+  "replace": "        for (auto& x : o.keep) (void) x;",
+  "filter": "cache_cleanup",
+  "why": "C3 S4: a folder in options.keep is never removed"
+ },
+ {
+  "id": "M58",
+  "file": "core/src/CacheCleanup.cpp",
+  "find": "! keep && used <= cutoff",
+  "replace": "! keep && used < cutoff",
+  "filter": "cache_cleanup",
+  "why": "C3 S5: the age limit is inclusive (lastUse <= now - minAge is eligible)"
+ },
+ {
+  "id": "M59",
+  "file": "core/src/CacheCleanup.cpp",
+  "find": "    if (isRegularFile (c)) return modTime (c);\n",
+  "replace": "",
+  "filter": "cache_cleanup",
+  "why": "C3 S5: the complete marker's time decides the last use, not newer sample times"
+ },
+ {
+  "id": "M60",
+  "file": "core/src/CacheCleanup.cpp",
+  "find": "        if (! o.dryRun)\n",
+  "replace": "        if (true)\n",
+  "filter": "cache_cleanup",
+  "why": "C3 S8: a dry run removes nothing"
+ },
+ {
+  "id": "M61",
+  "file": "core/src/CacheCleanup.cpp",
+  "find": "            if ((isRegularFile (c) || isLinkNoFollow (c)) && ! removeEntry (c))\n            {\n                r.problems.add (\"cannot remove \" + f.f.getFileName() + \": its marker is in use (left untouched)\");\n                return;\n            }\n",
+  "replace": "",
+  "filter": "cache_cleanup",
+  "why": "C3 S9: the complete marker is removed first, so a half-removed folder is never trusted"
+ },
+ {
+  "id": "M62",
+  "file": "core/src/CacheCleanup.cpp",
+  "find": "a->used != b->used ? a->used < b->used",
+  "replace": "a->used != b->used ? a->used > b->used",
+  "filter": "cache_cleanup",
+  "why": "C3 S6: budget removal is least recently used first"
+ },
+ {
+  "id": "M63",
+  "file": "core/src/CacheCleanup.cpp",
+  "find": "    for (auto* f : order) if (f->kind != completeFolder) removeOne (*f);",
+  "replace": "    for (auto* f : order) if (f->kind != completeFolder) { if (o.maxBytes >= 0 && total <= o.maxBytes) break; removeOne (*f); }",
+  "filter": "cache_cleanup",
+  "why": "C3 S6: eligible leftovers always go first, even when already under budget"
+ },
+ {
+  "id": "M64",
+  "file": "core/src/CacheCleanup.cpp",
+  "find": "        if (isLinkNoFollow (f)) continue;\n        if (isRealDir (f)) b += bytesIn (f);",
+  "replace": "        if (f.isDirectory()) b += bytesIn (f);",
+  "filter": "cache_cleanup",
+  "why": "C3 S7: bytes are counted without following links"
+ },
+ {
+  "id": "M65",
+  "file": "core/src/CacheCleanup.cpp",
+  "find": "        f.gone = true;\n        total -= f.bytes;\n        ++r.removed; r.bytesRemoved += f.bytes;\n        r.removedNames.add (f.f.getFileName());   // S10\n",
+  "replace": "        f.gone = true;\n        total -= f.bytes;\n        ++r.removed; r.bytesRemoved += f.bytes;\n",
+  "filter": "cache_cleanup",
+  "why": "C3 S10: removedNames lists every removed folder"
+ },
+ {
+  "id": "M66",
+  "file": "core/src/CacheCleanup.cpp",
+  "find": "            if (o.maxBytes >= 0 && total <= o.maxBytes) break;                              // S6: budget met",
+  "replace": "",
+  "filter": "cache_cleanup",
+  "why": "C3 S6: budget removal stops as soon as the cache is within maxBytes"
+ },
+ {
+  "id": "M67",
+  "file": "core/src/CacheCleanup.cpp",
+  "find": "    if (isLinkNoFollow (cacheRoot))   // S2: the root itself is a link/junction - its target is not ours to clean\n",
+  "replace": "    if (false)\n",
+  "filter": "cache_cleanup",
+  "why": "C3 S2: a cache root that is itself a link or junction is skipped and reported, never cleaned through"
  }
 ]

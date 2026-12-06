@@ -33,6 +33,7 @@ target_sources(sd_core INTERFACE
   ${CMAKE_CURRENT_SOURCE_DIR}/core/src/Engine.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/core/src/Dsp.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/core/src/Presets.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/core/src/CacheCleanup.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/core/src/Render.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/core/src/SrcAvx.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/core/src/TestFaults.cpp)   # C1: empty unless SD_TEST_FAULTS (sd_tests only)
@@ -56,7 +57,7 @@ if(SD_BUILD_TESTS)
   target_sources(sd_tests PRIVATE
     tests/TestMain.cpp tests/RtHooks.cpp tests/TestUtil.cpp
     tests/test_kit.cpp tests/test_audio.cpp tests/test_selection.cpp tests/test_src.cpp
-    tests/test_engine.cpp tests/test_v011.cpp tests/test_v012.cpp tests/test_beta_layers.cpp tests/test_dsp.cpp tests/test_beta_mix.cpp tests/test_presets.cpp tests/test_render.cpp tests/test_matrix.cpp tests/test_v021.cpp tests/test_v021_api.cpp tests/test_v022.cpp tests/test_v023.cpp tests/test_v024.cpp tests/test_soak.cpp tests/test_perf.cpp tests/test_fade.cpp tests/test_disc.cpp tests/test_lifetime.cpp tests/test_golden.cpp tests/test_compat_releases.cpp tests/test_disk_faults.cpp)
+    tests/test_engine.cpp tests/test_v011.cpp tests/test_v012.cpp tests/test_beta_layers.cpp tests/test_dsp.cpp tests/test_beta_mix.cpp tests/test_presets.cpp tests/test_render.cpp tests/test_matrix.cpp tests/test_v021.cpp tests/test_v021_api.cpp tests/test_v022.cpp tests/test_v023.cpp tests/test_v024.cpp tests/test_soak.cpp tests/test_perf.cpp tests/test_fade.cpp tests/test_disc.cpp tests/test_lifetime.cpp tests/test_golden.cpp tests/test_compat_releases.cpp tests/test_disk_faults.cpp tests/test_cache_cleanup.cpp)
   target_compile_definitions(sd_tests PRIVATE JUCE_STANDALONE_APPLICATION=1 SD_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
   # C1: the disk-full fault gate (core/include/sd/TestFaults.h) is compiled into the test runner only – never the plugin
   target_compile_definitions(sd_tests PRIVATE SD_TEST_FAULTS=1)

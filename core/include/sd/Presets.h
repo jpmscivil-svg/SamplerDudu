@@ -111,6 +111,31 @@ bool openMonolith (const juce::File& file, const juce::File& cacheRoot, Kit& kit
 // any leftover private/old folders older than an hour. Returns the number of folders removed.
 int pruneMonolithCache (const juce::File& cacheRoot, juce::int64 maxBytes, const juce::File& keep);   // v0.2.2: NOT called
                                        // automatically any more (GPT-V021-03) – kept for an explicit, owner-run cleanup
+// C3 (register #17): owner-run, reference-safe cleanup of the monolith cache (docs/cache-cleanup/README.md). Removes only
+// direct child folders of `cacheRoot` named <32 hex>, <32 hex>.part-<12 hex>, <32 hex>.old-<12 hex> or
+// <32 hex>-partial-<12 hex>; never follows or removes through links/junctions, never touches anything outside
+// `cacheRoot`. Removed samples are re-extracted on demand from their archive (restoreArchiveEntries). Not called
+// automatically.
+struct CacheCleanupOptions
+{
+    juce::Time now = juce::Time::getCurrentTime();                   // the only clock the cleanup uses
+    juce::RelativeTime minAge = juce::RelativeTime::hours (24);    // a folder is eligible if lastUse <= now - minAge
+    juce::int64 maxBytes = -1;                                      // -1 = no budget (remove every eligible folder)
+    std::vector<juce::File> keep;                                   // folders never removed (File::operator==)
+    bool dryRun = false;                                            // report only, change nothing on disk
+};
+struct CacheCleanupReport
+{
+    int removed = 0;                      // folders removed (or, with dryRun, that would be removed)
+    juce::int64 bytesRemoved = 0;         // their bytes
+    int kept = 0;                         // cache-named folders left in place
+    juce::int64 bytesKept = 0;
+    juce::StringArray removedNames;       // folder names (not paths) of `removed`, in removal order
+    juce::StringArray problems;           // one line per thing that could not be done or was skipped for safety
+};
+CacheCleanupReport cleanMonolithCache (const juce::File& cacheRoot, const CacheCleanupOptions& options);
+// tests: entries for which this returns true cannot be removed (like a file held open without delete sharing on Windows)
+extern std::function<bool (const juce::File&)> cacheCleanupRemoveFailsForTests;
 // GPT-V021-03: re-extract a portable kit into the cache and return entry name -> extracted file (error: why some or all
 // could not be restored). Used when a sample that came from a .dudukitz is missing (e.g. the cache was cleared).
 std::map<juce::String, juce::File> restoreArchiveEntries (const juce::String& archive, const juce::File& cacheRoot, juce::String& error,
