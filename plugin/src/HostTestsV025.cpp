@@ -208,6 +208,7 @@ TEST (host25, n24_1_review_series_into_named_round_robin_pad_reports_mode_change
 
 TEST (host25, n24_1_review_non_velocity_message_and_add_layer_chooser_reports)
 {
+    juce::ScopedJuceInitialiser_GUI gui;
     auto d = dir25 ("n24r3");
     auto p = proc25();
     p->editKit ([] (Kit& k) { auto& pd = k.pads[0]; pd.used = true; pd.notes = { { 36, 0 } }; pd.layerMode = LayerMode::RoundRobin; });
