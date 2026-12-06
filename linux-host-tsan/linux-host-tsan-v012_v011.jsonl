@@ -1,0 +1,4 @@
+{"id": "host.v012_v011_01_kit_saved_during_load_keeps_identity", "ok": true, "ms": 1019.148000000044703, "values": {}, "failures": []}
+{"id": "host.v012_v011_02_timeout_save_never_silently_verifies", "ok": true, "ms": 2012.291999999957625, "values": {}, "failures": []}
+{"id": "host.v012_v011_03_concurrent_edits_are_not_lost", "ok": true, "ms": 772.362000000022817, "values": {}, "failures": []}
+{"id": "host.v012_v011_06_state_capture_is_never_mixed", "ok": true, "ms": 12520.270000000018626, "values": {"mixed": 0, "seenA": 199, "seenB": 201}, "failures": []}

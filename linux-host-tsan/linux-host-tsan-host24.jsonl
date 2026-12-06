@@ -1,0 +1,15 @@
+{"id": "host24.t03_plain_drop_groups_a_velocity_series_onto_one_pad", "ok": true, "ms": 79.76400000002468, "values": {"summary": "3 pads filled from pad 5; 1 velocity set grouped onto one pad each: ClosedHH Garage 1 (15) – Undo if these were not velocity layers"}, "failures": []}
+{"id": "host24.t03_shift_drop_on_an_empty_pad_splits_velocity_in_order", "ok": true, "ms": 41.978000000002794, "values": {}, "failures": []}
+{"id": "host24.t05_shift_drop_on_a_filled_pad_stacks_and_says_so", "ok": true, "ms": 81.728000000002794, "values": {}, "failures": []}
+{"id": "host24.t03_shift_drop_never_exceeds_16_layers", "ok": true, "ms": 54.753999999957159, "values": {}, "failures": []}
+{"id": "host24.t07_drag_copy_keeps_the_targets_note_and_mute", "ok": true, "ms": 168.631999999983236, "values": {}, "failures": []}
+{"id": "host24.t04_drag_merge_appends_layers_up_to_16", "ok": true, "ms": 167.228000000002794, "values": {}, "failures": []}
+{"id": "host24.t08_ui_multi_select_and_menu_actions", "ok": true, "ms": 334.815000000002328, "values": {}, "failures": []}
+{"id": "host24.t06_listen_follow_is_off_by_default_and_remembered", "ok": true, "ms": 115.586000000010245, "values": {}, "failures": []}
+{"id": "host24.t02_long_path_name_is_identity_without_short_names", "ok": true, "ms": 0.673000000009779, "values": {}, "failures": []}
+{"id": "host24.r24_1_clear_keeps_the_learned_note_through_save_drop_and_copy", "ok": true, "ms": 254.808000000019092, "values": {}, "failures": []}
+{"id": "host24.r24_2_paste_into_several_pads_is_one_undo_step", "ok": true, "ms": 113.711000000010245, "values": {"clipboard": "not available on this display - processor path tested"}, "failures": []}
+{"id": "host24.r24_3_selection_never_reaches_pads_hidden_by_a_smaller_view", "ok": true, "ms": 240.531000000017229, "values": {}, "failures": []}
+{"id": "host24.r24_4_merge_reports_a_full_or_partly_full_target", "ok": true, "ms": 294.507000000041444, "values": {}, "failures": []}
+{"id": "host24.r24_6_split_velocity_skips_round_robin_and_random_pads", "ok": true, "ms": 142.01600000000326, "values": {}, "failures": []}
+{"id": "host24.t06_follow_on_moves_the_panel", "ok": true, "ms": 74.521000000007916, "values": {}, "failures": []}
