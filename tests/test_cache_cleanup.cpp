@@ -184,6 +184,20 @@ TEST (cache_cleanup, s2_cache_named_link_is_skipped_and_reported)
     CHECK_MSG (r.kept == 0 && r.bytesKept == 0, String (r.bytesKept));                   // nothing outside counted
 }
 
+TEST (cache_cleanup, s2_linked_cache_root_is_skipped_and_reported)
+{
+    Root t ("s2root");
+    const auto old = kNow - 10 * kDay;
+    folder (t.outside.getChildFile ("real/" + A), 100, old);
+    const auto linkRoot = t.top.getChildFile ("linked cache");
+    if (! dirLink (linkRoot, t.outside.getChildFile ("real"))) { sdt::log ("SKIP: symbolic links not available"); return; }
+    const auto before = snapshot (t.outside);
+    const auto r = cleanMonolithCache (linkRoot, opts());
+    CHECK_MSG (r.removed == 0 && r.removedNames.isEmpty() && r.kept == 0 && r.bytesKept == 0, names (r));
+    CHECK_MSG (r.problems.size() == 1, r.problems.joinIntoString ("|"));
+    CHECK (isLink (linkRoot) && snapshot (t.outside) == before);
+}
+
 #if JUCE_WINDOWS
 TEST (cache_cleanup, s2_junctions_are_never_followed)
 {

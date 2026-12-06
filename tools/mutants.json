@@ -526,5 +526,13 @@
   "replace": "",
   "filter": "cache_cleanup",
   "why": "C3 S6: budget removal stops as soon as the cache is within maxBytes"
+ },
+ {
+  "id": "M67",
+  "file": "core/src/CacheCleanup.cpp",
+  "find": "    if (isLinkNoFollow (cacheRoot))   // S2: the root itself is a link/junction - its target is not ours to clean\n",
+  "replace": "    if (false)\n",
+  "filter": "cache_cleanup",
+  "why": "C3 S2: a cache root that is itself a link or junction is skipped and reported, never cleaned through"
  }
 ]

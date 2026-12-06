@@ -164,6 +164,11 @@ CacheCleanupReport cleanMonolithCache (const juce::File& cacheRoot, const CacheC
 {
     CacheCleanupReport r;
     if (! cacheRoot.isDirectory()) return r;   // S3: nothing created, no problem
+    if (isLinkNoFollow (cacheRoot))   // S2: the root itself is a link/junction - its target is not ours to clean
+    {
+        r.problems.add ("skipped the cache root: it is a link or junction (" + cacheRoot.getFullPathName() + ")");
+        return r;
+    }
     const auto cutoff = o.now - o.minAge;
 
     std::vector<Folder> folders;

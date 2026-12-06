@@ -27,6 +27,7 @@ time.
 - Anything a link or junction inside a cache folder points to: only the link entry itself is removed with the folder.
   Nothing outside the cache root is removed, changed or counted.
 - If the cache root does not exist (or is not a folder) the result is an empty report and nothing is created.
+- If the cache root itself is a link or junction, nothing is removed and one line is reported in `problems`.
 
 ## Budget
 - `maxBytes = -1` (default): every old enough cache folder is removed.
