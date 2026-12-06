@@ -717,7 +717,9 @@ bool openMonolith (const juce::File& file, const juce::File& cacheRoot, Kit& kit
     if (cacheDirOut != nullptr) *cacheDirOut = dir;
     std::map<String, juce::File> extracted;
     for (auto& [e, nm] : files) { const auto out = dir.getChildFile (nm); if (out.existsAsFile() && damaged.count (e) == 0) extracted[e->name] = out; }
-    dir.getChildFile ("complete").setLastModificationTime (juce::Time::getCurrentTime());   // least-recently-used order for pruning
+    // least-recently-used order for pruning. C1: only an existing marker is touched – on Windows, setting a file's time
+    // creates the file (CreateFile OPEN_ALWAYS), which would mark an incomplete folder as complete
+    if (const auto marker = dir.getChildFile ("complete"); marker.existsAsFile()) marker.setLastModificationTime (juce::Time::getCurrentTime());
     for (int pi = 0; pi < kMaxPads; ++pi)
     {
         auto& pad = kit.pads[(size_t) pi];
