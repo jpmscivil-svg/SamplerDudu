@@ -1031,4 +1031,155 @@ int pruneMonolithCache (const juce::File& cacheRoot, juce::int64 maxBytes, const
     }
     return removed;
 }
+
+// ------------------------------------------------------------------------------------------------ C6: find a moved kit
+// C6 (register #18): locateOriginArchive. See docs/archive-relocation.md and rules A1-A7 of the C6 spec. Read only:
+// archives are opened for reading and the wanted entry is hashed while streaming; nothing is extracted, cached or written.
+namespace
+{
+// A2: the recorded path is used only if it is absolute as written (never resolved against the working directory)
+bool lexicallyAbsolute (const String& p)
+{
+   #if JUCE_WINDOWS
+    if (p.length() >= 3 && juce::CharacterFunctions::isLetter (p[0]) && p[1] == ':' && (p[2] == '\\' || p[2] == '/')) return true;
+    return p.startsWith ("\\\\") || p.startsWith ("//");
+   #else
+    return p.startsWithChar ('/');
+   #endif
+}
+
+// A5: the recorded archive's basename, taken lexically with the platform's separators
+String lexicalBasename (const String& p)
+{
+   #if JUCE_WINDOWS
+    return p.replaceCharacter ('\\', '/').fromLastOccurrenceOf ("/", false, false);
+   #else
+    return p.fromLastOccurrenceOf ("/", false, false);
+   #endif
+}
+
+bool sameFileName (const String& a, const String& b)
+{
+    return juce::File::areFileNamesCaseSensitive() ? a == b : a.equalsIgnoreCase (b);
+}
+
+// A3: the archive validates, holds `entry` as a file, and that entry's bytes have exactly the declared size, the
+// recorded CRC-32 and the SHA-256 `hash` (hex, any case). Only that entry is read, within its validated span.
+bool archiveHoldsEntry (const juce::File& archive, const String& entry, const String& hash, const MonolithLimits& lim)
+{
+    std::vector<MonolithEntry> entries; juce::StringArray problems;
+    if (! validateMonolith (archive, entries, problems, lim)) return false;
+    const MonolithEntry* want = nullptr;
+    for (auto& e : entries) if (! e.directory && e.name == entry) { want = &e; break; }
+    if (want == nullptr || (want->method != 0 && want->method != 8)) return false;
+    juce::FileInputStream in (archive);
+    if (! in.openedOk()) return false;
+    juce::uint8 lh[30];
+    if (! in.setPosition ((juce::int64) want->localOffset) || in.read (lh, 30) != 30 || rd32 (lh) != 0x04034b50) return false;
+    const juce::int64 dataStart = (juce::int64) want->localOffset + 30 + rd16 (lh + 26) + rd16 (lh + 28);
+    if (! in.setPosition (dataStart)) return false;
+    juce::SubregionStream region (&in, dataStart, (juce::int64) want->compressedSize, false);
+    std::unique_ptr<juce::InputStream> inflater;
+    if (want->method == 8) inflater = std::make_unique<juce::GZIPDecompressorInputStream> (&region, false, juce::GZIPDecompressorInputStream::deflateFormat, -1);
+    juce::InputStream& src = inflater != nullptr ? *inflater : static_cast<juce::InputStream&> (region);
+    constexpr int kChunk = 1 << 16;
+    juce::HeapBlock<char> buf (kChunk);
+    Sha256 sha; juce::uint32 crc = 0; juce::uint64 n = 0;
+    for (;;)
+    {
+        // never more than one byte past the declared size is asked for, so overlong output is seen without reading it all
+        const juce::uint64 left = want->size - n;
+        const int ask = (int) std::min<juce::uint64> ((juce::uint64) kChunk, left + 1);
+        const int r = src.read (buf, ask);
+        if (r <= 0) break;
+        n += (juce::uint64) r;
+        if (n > want->size) return false;                       // more bytes than declared
+        crc = crcUpdate (crc, buf, (size_t) r);
+        sha.update (buf, (size_t) r);
+    }
+    if (n != want->size) return false;                          // fewer bytes than declared
+    if (crc != want->crc) return false;
+    return String (sha.finishHex()).equalsIgnoreCase (hash);
+}
+
+// A2 steps 2 and 3 for one search folder: same-name files and other .dudukitz files, each in juce::File order.
+// Directory links are not followed (A2 allows either; this avoids link cycles).
+void collectCandidates (const juce::File& folder, const String& name, juce::Array<juce::File>& sameName, juce::Array<juce::File>& kits)
+{
+    if (! folder.isDirectory()) return;   // a missing search folder is skipped without a problem
+    juce::Array<juce::File> s, k;
+    for (const auto& e : juce::RangedDirectoryIterator (folder, true, "*", juce::File::findFiles, juce::File::FollowSymlinks::no))
+    {
+        const auto f = e.getFile();
+        if (name.isNotEmpty() && sameFileName (f.getFileName(), name)) s.add (f);
+        else if (f.getFileExtension().equalsIgnoreCase (".dudukitz")) k.add (f);
+    }
+    std::sort (s.begin(), s.end());
+    std::sort (k.begin(), k.end());
+    sameName.addArray (s); kits.addArray (k);
+}
+} // namespace
+
+ArchiveLocation locateOriginArchive (const SampleRef& ref, const juce::Array<juce::File>& searchFolders, const ArchiveSearchOptions& options)
+{
+    ArchiveLocation out;
+    // A1: every field is needed; without a hash there is no safe way to tell the right archive from a namesake
+    if (ref.originArchive.isEmpty()) { out.problems.add ("the sample has no recorded archive"); return out; }
+    if (ref.originEntry.isEmpty())   { out.problems.add ("the sample has no recorded archive entry"); return out; }
+    if (ref.fileHash.isEmpty())      { out.problems.add ("the sample has no recorded file hash, so a moved archive cannot be verified"); return out; }
+
+    const String name = lexicalBasename (ref.originArchive);
+    const String shown = name.replace ("\r", "\\r").replace ("\n", "\\n");
+    bool capHit = false;
+    try
+    {
+        std::set<juce::File> examined;
+        auto examine = [&] (const juce::File& f) -> bool
+        {
+            examined.insert (f);
+            out.tried.add (f.getFullPathName());
+            bool ok = false;
+            try { ok = archiveHoldsEntry (f, ref.originEntry, ref.fileHash, options.limits); } catch (...) { ok = false; }
+            if (ok) out.archive = f;
+            return ok;
+        };
+        // step 1: the recorded archive itself
+        const bool recordedUsable = lexicallyAbsolute (ref.originArchive);
+        const juce::File recorded = recordedUsable ? juce::File (ref.originArchive) : juce::File();
+        bool found = recordedUsable && recorded.existsAsFile() && examine (recorded);
+        if (! found)
+        {
+            // steps 2 and 3, over every search folder in order
+            juce::Array<juce::File> sameName, kits;
+            for (auto& d : searchFolders)
+            {
+                try { collectCandidates (d, name, sameName, kits); } catch (...) {}
+            }
+            juce::Array<juce::File> pool; pool.addArray (sameName); pool.addArray (kits);
+            const int cap = std::max (0, options.maxCandidates);
+            int used = 0;
+            for (auto& f : pool)
+            {
+                if (examined.count (f) != 0) continue;
+                if (used >= cap) { capHit = true; break; }
+                ++used;
+                if (examine (f)) { found = true; break; }
+            }
+        }
+        if (found)
+        {
+            out.moved = ! (recordedUsable && out.archive == recorded);
+            out.problems.clear();
+            return out;
+        }
+    }
+    catch (...) {}
+    // A5: exactly one single-line diagnostic naming the recorded archive
+    out.archive = juce::File(); out.moved = false;
+    String line = "could not find a verified copy of \"" + shown + "\" (" + String (out.tried.size()) + " candidate(s) examined, none holds the sample with its recorded hash)";
+    if (capHit) line << "; the search stopped at the candidate limit of " << String (std::max (0, options.maxCandidates)) << " before every candidate was examined";
+    out.problems.clear();
+    out.problems.add (line);
+    return out;
+}
 } // namespace sd
