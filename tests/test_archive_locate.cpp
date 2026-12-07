@@ -304,6 +304,96 @@ TEST (archive_locate, a2_drive_or_folder_relative_paths_are_never_resolved)
     }
 }
 
+TEST (archive_locate, a2_windows_drive_relative_paths_have_a_decoy_and_are_not_used)
+{
+   #if JUCE_WINDOWS
+    Tree t ("a2windecoy");
+    const auto decoy = t.kit ("Kit.dudukitz", { text ("kit.json", "{}"), kick() });   // where a wrong resolution would land
+    const String full = decoy.getFullPathName();                                     // X:\...\Kit.dudukitz
+    CHECK (full.length() > 3 && full[1] == ':');
+    const String driveRelative = full.substring (2);                                 // \...\Kit.dudukitz (cwd on the same drive)
+    const String folderRelative = full.substring (0, 2) + "Kit.dudukitz";            // X:Kit.dudukitz (cwd = the fixture folder)
+    Cwd cwd (t.root);
+    CHECK (File::getCurrentWorkingDirectory() == t.root);
+    CHECK (File (t.root.getFullPathName().substring (0, 2) + driveRelative) == decoy);   // a wrong resolution would find the decoy
+    for (auto& p : { driveRelative, folderRelative, "/" + driveRelative.substring (1) })
+    {
+        SampleRef ref; ref.originArchive = p; ref.originEntry = kEntry; ref.fileHash = kHash;
+        const auto r = locateOriginArchive (ref, {});
+        CHECK_MSG (r.tried.isEmpty() && r.archive == File() && r.problems.size() == 1, p + ": " + show (r));
+    }
+   #endif
+}
+
+// ------------------------------------------------------------------------------------------------ A3 the file hashed is the file validated
+TEST (archive_locate, a3_candidate_swapped_during_the_check_is_rejected)
+{
+   #if JUCE_WINDOWS
+    for (int stage : { 0 })   // while hashing, the open read stops another program replacing the file on Windows
+   #else
+    for (int stage : { 0, 1 })
+   #endif
+    {
+        Tree t ("a3swap" + String (stage));
+        const auto a = t.kit ("lib/a/Kit.dudukitz", { text ("kit.json", "{}"), kick() });
+        const auto b = t.kit ("lib/b/Kit.dudukitz", { text ("kit.json", "{}"), kick() });
+        const auto spare = t.put ("spare.bin", zip ({ text ("kit.json", "{}"), kick() }));   // same bytes, another file
+        int swaps = 0;
+        archiveLocateStageHookForTests = [&] (const File& f, int s)
+        {
+            if (s != stage || f != a || swaps++ > 0) return;
+            CHECK (spare.moveFileTo (a));                             // the path now names another file (new inode/index)
+            CHECK (a.setLastModificationTime (juce::Time (1000000000000LL)));
+        };
+        const auto r = locateOriginArchive (refTo (t.f ("gone/Kit.dudukitz")), { t.f ("lib") });
+        archiveLocateStageHookForTests = nullptr;
+        CHECK (swaps == 1);
+        CHECK_MSG (r.archive == b && r.tried == paths ({ a, b }), String (stage) + " " + show (r));
+    }
+   #if ! JUCE_WINDOWS
+    {   // swapped after validation and swapped back before the path is checked again: the read itself must be refused
+        Tree t ("a3swapback");
+        const auto a = t.kit ("lib/a/Kit.dudukitz", { text ("kit.json", "{}"), kick() });
+        const auto b = t.kit ("lib/b/Kit.dudukitz", { text ("kit.json", "{}"), kick() });
+        const auto parked = t.f ("parked.bin");
+        const auto spare = t.put ("spare.bin", zip ({ text ("kit.json", "{}"), kick() }));
+        bool swapped = false;
+        archiveLocateStageHookForTests = [&] (const File& f, int s)
+        {
+            if (f != a) return;
+            if (s == 0) { CHECK (a.moveFileTo (parked)); CHECK (spare.moveFileTo (a)); swapped = true; }
+            if (s == 1 && swapped) { CHECK (parked.moveFileTo (a)); swapped = false; }   // the original file (same inode) is back
+        };
+        const auto r = locateOriginArchive (refTo (t.f ("gone/Kit.dudukitz")), { t.f ("lib") });
+        archiveLocateStageHookForTests = nullptr;
+        CHECK_MSG (r.archive == b && r.tried == paths ({ a, b }), show (r));
+    }
+    {   // a FIFO swapped in after validation: the non-blocking open sees it and rejects it, without waiting for a writer
+        Tree t ("a3swapfifo");
+        const auto a = t.kit ("lib/a/Kit.dudukitz", { text ("kit.json", "{}"), kick() });
+        const auto b = t.kit ("lib/b/Kit.dudukitz", { text ("kit.json", "{}"), kick() });
+        archiveLocateStageHookForTests = [&] (const File& f, int s)
+        {
+            if (s != 0 || f != a) return;
+            CHECK (a.deleteFile());
+            CHECK (mkfifo (a.getFullPathName().toRawUTF8(), 0600) == 0);
+        };
+        const auto r = locateOriginArchive (refTo (t.f ("gone/Kit.dudukitz")), { t.f ("lib") });
+        archiveLocateStageHookForTests = nullptr;
+        CHECK_MSG (r.archive == b && r.tried == paths ({ a, b }), show (r));
+    }
+   #endif
+    {   // unchanged files pass through both stages
+        Tree t ("a3swapnone");
+        const auto a = t.kit ("lib/a/Kit.dudukitz", { text ("kit.json", "{}"), kick() });
+        int calls = 0;
+        archiveLocateStageHookForTests = [&] (const File&, int) { ++calls; };
+        const auto r = locateOriginArchive (refTo (t.f ("gone/Kit.dudukitz")), { t.f ("lib") });
+        archiveLocateStageHookForTests = nullptr;
+        CHECK_MSG (r.archive == a && calls == 2, show (r));
+    }
+}
+
 TEST (archive_locate, a2_only_regular_files_are_candidates)
 {
    #if ! JUCE_WINDOWS
@@ -554,13 +644,14 @@ TEST (archive_locate, a7_sixty_four_archives_under_three_seconds)
     }
     std::sort (secs.begin(), secs.end());
     sdt::note ("archive_locate_a7_median_s", secs[1]);
-    // the bound is asserted only where A7 defines it: a Release build on an acceptance runner (OBS_RUNNER set)
+    // the bound is asserted only on an acceptance runner (OBS_RUNNER observer-linux or genesis-verify-windows) in an
+    // optimised build (NDEBUG; the core CMake file may change only in its source lists, so no Release-only marker)
     const auto* runner = std::getenv ("OBS_RUNNER");
    #if defined (NDEBUG)
-    const bool timed = runner != nullptr && *runner != 0;
+    const bool timed = runner != nullptr && (String (runner) == "observer-linux" || String (runner) == "genesis-verify-windows");
    #else
     const bool timed = false;
    #endif
     if (timed) CHECK_MSG (secs[1] < 3.0, String (secs[1]));
-    else sdt::log ("archive_locate a7 median " + String (secs[1], 3) + " s (not asserted: needs a Release build with OBS_RUNNER set)");
+    else sdt::log ("archive_locate a7 median " + String (secs[1], 3) + " s (not asserted: needs an optimised build with OBS_RUNNER observer-linux or genesis-verify-windows)");
 }

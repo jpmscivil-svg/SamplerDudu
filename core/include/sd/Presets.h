@@ -165,6 +165,8 @@ struct ArchiveLocation
 };
 ArchiveLocation locateOriginArchive (const SampleRef& ref, const juce::Array<juce::File>& searchFolders,
                                      const ArchiveSearchOptions& options = {});
+// tests: called for each candidate after validation (stage 0) and after hashing (stage 1), to swap the file mid-check
+extern std::function<void (const juce::File&, int)> archiveLocateStageHookForTests;
 
 // ------------------------------------------------------------------------------------------------ backups and recovery
 // Atomic save + .bak (saveKitFile) + rolling `keep` versions in <dir>/.dudu-backups/<stem>/. Also removes orphaned

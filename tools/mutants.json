@@ -710,5 +710,21 @@
   "replace": "        const int ask = (int) std::min<juce::uint64> ((juce::uint64) kChunk, left);",
   "filter": "archive_locate",
   "why": "C6 A3: an entry that yields more than its declared size is rejected (no truncating read)"
+ },
+ {
+  "id": "M-C6-23",
+  "file": "core/src/Presets.cpp",
+  "find": "        if (::fstat (fd, &st) != 0 || ! S_ISREG (st.st_mode) || identityOfStat (st) != expected) { ::close (fd); fd = -1; return; }",
+  "replace": "        if (::fstat (fd, &st) != 0 || ! S_ISREG (st.st_mode)) { ::close (fd); fd = -1; return; }",
+  "filter": "archive_locate",
+  "why": "C6 A3 (hr23 #1): the file opened for hashing must be the file that was validated"
+ },
+ {
+  "id": "M-C6-24",
+  "file": "core/src/Presets.cpp",
+  "find": "    { FileIdentity after; if (! identityOf (archive, after) || after != before) return false; }   // path changed while hashing\n",
+  "replace": "",
+  "filter": "archive_locate",
+  "why": "C6 A3 (hr23 #1): a candidate whose path changed while it was hashed is rejected"
  }
 ]

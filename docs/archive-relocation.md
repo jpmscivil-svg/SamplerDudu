@@ -52,20 +52,35 @@ else                                { /* where.problems[0]: one line saying why 
    the candidate **limit**.
 6. **Read only.** Archives are opened for reading only. Nothing is extracted, cached, created, renamed or deleted.
 7. **Speed.** 64 candidate kits of 20 x 64 KB samples, the last one matching, take well under the 3 s bound
-   (about 0.03 s on a Linux runner). What is read from each examined candidate: `validateMonolith` reads the archive
-   tail (end record and up to 64 KB of comment), the whole central directory and every entry's local header; then
-   only the wanted entry's data is read and hashed. Other entries' data is never read. The test asserts the bound only
-   in a Release build with `OBS_RUNNER` set (the A7 conditions) and otherwise prints the time.
+   (about 0.03 s on a Linux runner). What is read from each examined candidate: `validateMonolith` reads the
+   archive's final up to 65,557 bytes (the end record plus the largest possible comment), the whole central directory
+   and every entry's local header. In a small kit that tail can include other entries' data, which is read but not
+   used. Only the wanted entry is decompressed and hashed. The unit test asserts the bound only on an acceptance
+   runner (`OBS_RUNNER` = `observer-linux` or `genesis-verify-windows`) in an optimised build, and otherwise prints
+   the time; the observer's driver applies the exact A7 conditions.
+8. **The file hashed is the file validated.** Before validation the candidate's identity is recorded (device, inode,
+   size and modification time; on Windows its file index, size and last-write time). The read used for hashing is
+   opened without blocking and must have the same identity, and the path must still have it after hashing. Any change
+   rejects the candidate, so a file swapped for another file or a pipe during the check is never accepted and never
+   stalls the search.
 
 ## Limits
 - A sample imported from an older manifest may have no hash: it is never searched for (rule 1).
 - Only the recorded entry name is looked for. A kit that was repacked with the sample under another name is not found.
 - The search walks every file under the search folders. Very large folders make it slower, though only candidates
   whose name or extension fits are opened, and at most `maxCandidates` of them.
-- Known limits accepted by the review: if an archive is replaced on disk while it is being checked, the bytes that
-  are hashed are still the ones compared with `fileHash`, and the later extraction validates the archive again; and a
-  deflate stream that is damaged after the declared number of bytes looks the same as its end to JUCE's decoder (the
-  bytes themselves are fixed by the exact length, CRC-32 and SHA-256 checks).
+- Known limits accepted by the review:
+  - `validateMonolith` opens the candidate by its path (shared code); a hostile swap timed inside that open is not
+    covered by the identity check above. The later extraction validates the archive again.
+  - A deflate stream that is damaged after the declared number of bytes looks the same as its end to JUCE's decoder.
+    Every caller reads exactly the declared size through the same decoder, so the bytes it gets are the verified ones
+    (exact length, CRC-32 and SHA-256).
+  - JUCE's directory iterator skips folders whose names are only dots; such folders are not searched.
+  - The whole candidate list of every search folder is gathered before the first candidate is checked; very slow
+    search roots make the search slower even when an early candidate matches.
+  - The read-only test compares the fixture tree (membership, contents, modification times); that no temporary or
+    extracted file is made anywhere else is checked by code review (there are no write, temporary-file or extraction
+    calls).
 - The caller decides what to do with a moved kit. The later plugin wiring should tell the user when a kit was found
   somewhere else and must not rewrite the saved path silently.
 

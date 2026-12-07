@@ -4,6 +4,9 @@ extern "C" __declspec (dllimport) int __stdcall MoveFileExW (const wchar_t*, con
 #else
  #include <unistd.h>
  #include <cstdio>
+ #include <cerrno>
+ #include <fcntl.h>
+ #include <sys/stat.h>
 #endif
 #include "sd/Sha256.h"
 #include <set>
@@ -1036,6 +1039,7 @@ int pruneMonolithCache (const juce::File& cacheRoot, juce::int64 maxBytes, const
 // ------------------------------------------------------------------------------------------------ C6: find a moved kit
 // C6 (register #18): locateOriginArchive. See docs/archive-relocation.md and rules A1-A7 of the C6 spec. Read only:
 // archives are opened for reading and the wanted entry is hashed while streaming; nothing is extracted, cached or written.
+std::function<void (const juce::File&, int)> archiveLocateStageHookForTests;
 namespace
 {
 // A2: the recorded path is used only if it is absolute as written (never resolved against the working directory)
@@ -1088,15 +1092,100 @@ bool sameFileName (const String& a, const String& b)
 
 // A3: the archive validates, holds `entry` as a file, and that entry's bytes have exactly the declared size, the
 // recorded CRC-32 and the SHA-256 `hash` (hex, any case). Only that entry is read, within its validated span.
+// The file that is hashed must be the very file that was validated (Codex gate hr23 #1). Its identity (device, inode,
+// size, modification time; on Windows file index, size, last write) is taken before validation, the hashing read is
+// opened without blocking (a FIFO swapped in never stalls the search) and must match it, and the path must still match
+// it after hashing. Any change rejects the candidate. (validateMonolith's own open is shared code and out of scope.)
+struct FileIdentity
+{
+    juce::uint64 dev = 0, ino = 0;
+    juce::int64 size = -1, mtime = 0;
+    bool operator== (const FileIdentity& o) const { return dev == o.dev && ino == o.ino && size == o.size && mtime == o.mtime; }
+    bool operator!= (const FileIdentity& o) const { return ! (*this == o); }
+};
+#if ! JUCE_WINDOWS
+FileIdentity identityOfStat (const struct stat& st)
+{
+    FileIdentity id; id.dev = (juce::uint64) st.st_dev; id.ino = (juce::uint64) st.st_ino; id.size = (juce::int64) st.st_size;
+   #if JUCE_MAC || JUCE_IOS
+    id.mtime = (juce::int64) st.st_mtimespec.tv_sec * 1000000000LL + (juce::int64) st.st_mtimespec.tv_nsec;
+   #else
+    id.mtime = (juce::int64) st.st_mtim.tv_sec * 1000000000LL + (juce::int64) st.st_mtim.tv_nsec;
+   #endif
+    return id;
+}
+bool identityOf (const juce::File& f, FileIdentity& id)
+{
+    struct stat st;
+    if (::stat (f.getFullPathName().toRawUTF8(), &st) != 0 || ! S_ISREG (st.st_mode)) return false;
+    id = identityOfStat (st);
+    return true;
+}
+// read-only, non-blocking, positioned reads on a descriptor whose identity was checked with fstat at open
+class IdentityCheckedStream : public juce::InputStream
+{
+public:
+    IdentityCheckedStream (const juce::File& f, const FileIdentity& expected)
+    {
+        fd = ::open (f.getFullPathName().toRawUTF8(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+        if (fd < 0) return;
+        struct stat st;
+        if (::fstat (fd, &st) != 0 || ! S_ISREG (st.st_mode) || identityOfStat (st) != expected) { ::close (fd); fd = -1; return; }
+        len = (juce::int64) st.st_size;
+    }
+    ~IdentityCheckedStream() override { if (fd >= 0) ::close (fd); }
+    bool openedOk() const { return fd >= 0; }
+    juce::int64 getTotalLength() override { return len; }
+    bool isExhausted() override { return pos >= len; }
+    juce::int64 getPosition() override { return pos; }
+    bool setPosition (juce::int64 p) override { if (p < 0) return false; pos = p; return true; }
+    int read (void* dest, int n) override
+    {
+        if (fd < 0 || n <= 0) return 0;
+        ssize_t r;
+        do r = ::pread (fd, dest, (size_t) n, (off_t) pos); while (r < 0 && errno == EINTR);
+        if (r <= 0) return 0;
+        pos += (juce::int64) r;
+        return (int) r;
+    }
+private:
+    int fd = -1;
+    juce::int64 len = 0, pos = 0;
+};
+#else
+bool identityOf (const juce::File& f, FileIdentity& id)
+{
+    if (! isRegularFile (f)) return false;
+    id.ino = f.getFileIdentifier(); id.size = f.getSize(); id.mtime = f.getLastModificationTime().toMilliseconds();
+    return true;
+}
+// Windows has no FIFOs among ordinary files; the identity is checked again right after the open
+class IdentityCheckedStream : public juce::FileInputStream
+{
+public:
+    IdentityCheckedStream (const juce::File& f, const FileIdentity& expected) : juce::FileInputStream (f)
+    {
+        FileIdentity now;
+        ok = juce::FileInputStream::openedOk() && identityOf (f, now) && now == expected;
+    }
+    bool openedOk() const { return ok; }
+private:
+    bool ok = false;
+};
+#endif
+
 bool archiveHoldsEntry (const juce::File& archive, const String& entry, const String& hash, const MonolithLimits& lim)
 {
+    FileIdentity before;
+    if (! identityOf (archive, before)) return false;           // a regular file, identity recorded before validation
     std::vector<MonolithEntry> entries; juce::StringArray problems;
     if (! validateMonolith (archive, entries, problems, lim)) return false;
+    if (archiveLocateStageHookForTests) archiveLocateStageHookForTests (archive, 0);
     const MonolithEntry* want = nullptr;
     for (auto& e : entries) if (! e.directory && e.name == entry) { want = &e; break; }
     if (want == nullptr || (want->method != 0 && want->method != 8)) return false;
-    juce::FileInputStream in (archive);
-    if (! in.openedOk()) return false;
+    IdentityCheckedStream in (archive, before);
+    if (! in.openedOk()) return false;                          // swapped since validation (or not a regular file)
     juce::uint8 lh[30];
     if (! in.setPosition ((juce::int64) want->localOffset) || in.read (lh, 30) != 30 || rd32 (lh) != 0x04034b50) return false;
     const juce::int64 dataStart = (juce::int64) want->localOffset + 30 + rd16 (lh + 26) + rd16 (lh + 28);
@@ -1120,6 +1209,8 @@ bool archiveHoldsEntry (const juce::File& archive, const String& entry, const St
         crc = crcUpdate (crc, buf, (size_t) r);
         sha.update (buf, (size_t) r);
     }
+    if (archiveLocateStageHookForTests) archiveLocateStageHookForTests (archive, 1);
+    { FileIdentity after; if (! identityOf (archive, after) || after != before) return false; }   // path changed while hashing
     if (n != want->size) return false;                          // fewer bytes than declared
     if (crc != want->crc) return false;
     return String (sha.finishHex()).equalsIgnoreCase (hash);
