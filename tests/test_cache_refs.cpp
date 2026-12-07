@@ -87,6 +87,12 @@ bool ordered (const CacheReferences& r)   // K6: strictly increasing juce::File 
     return true;
 }
 
+// K4 identifier of a kit file: its full path with the reversible single-line encoding (%25, %0D, %0A, %3A)
+String idOf (const File& f)
+{
+    return f.getFullPathName().replace ("%", "%25").replace ("\r", "%0D").replace ("\n", "%0A").replace (": ", "%3A ");
+}
+
 // K4 ownership: the entries that start with "<identifier>: " and whose reason (the rest) contains a letter
 int entriesFor (const CacheReferences& r, const String& id)
 {
@@ -326,6 +332,37 @@ TEST (cache_refs, k1_rootless_path_takes_the_cache_roots_drive)
     CHECK_KEEP (res, r, A, B);
     sdt::note ("cache_refs_k1_rootless", "ran with working drive " + cwd.substring (0, 2));
 }
+
+TEST (cache_refs, k1_rootless_path_on_a_unc_cache_root_takes_its_share)
+{
+    // E2 on a share (lexical only, nothing on disk is touched): "\cache\<id>\x.wav" is read on \\server\share
+    const File cache ("\\\\server\\share\\cache");
+    CacheReferenceSources s;
+    s.openKits.push_back (kitOf ({ { { "\\cache\\" + A + "\\x.wav" }, { "/cache/" + B + "/y.wav" }, { "\\other\\" + C + "\\z.wav" } } }));
+    const auto res = collectCacheReferences (cache, s);
+    CHECK_MSG (keepIs (res, cache, { A, B }), names (res, cache).joinIntoString (","));
+    CHECK (res.keep.size() == 2 && res.keep[0].getFullPathName() == "\\\\server\\share\\cache\\" + A);
+}
+
+TEST (cache_refs, k7_other_case_reference_keeps_the_folder_on_windows)
+{
+    // the kit names the folder in upper case, the disk has it in lower case: cleanup must still keep it
+    Root r ("k7case");
+    for (auto& n : { A, B })
+    {
+        CHECK (r.cache.getChildFile (n).createDirectory().wasOk());
+        CHECK (r.cache.getChildFile (n + "/s.wav").replaceWithText ("x"));
+    }
+    CacheReferenceSources s;
+    s.openKits.push_back (kitOf ({ { { r.cache.getFullPathName() + "\\" + A.toUpperCase() + "\\s.wav" } } }));
+    const auto refs = collectCacheReferences (r.cache, s);
+    CHECK_MSG (refs.keep.size() == 1 && refs.keep[0].getFileName() == A.toUpperCase(), names (refs, r.cache).joinIntoString (","));
+    CacheCleanupOptions o; o.now = juce::Time::getCurrentTime() + juce::RelativeTime::hours (1); o.minAge = juce::RelativeTime(); o.keep = refs.keep;
+    const auto cr = cleanMonolithCache (r.cache, o);
+    CHECK (r.cache.getChildFile (A).isDirectory() && r.cache.getChildFile (A + "/s.wav").existsAsFile());
+    CHECK_MSG (! r.cache.getChildFile (B).exists(), cr.problems.joinIntoString (" | "));   // the control was removed
+    CHECK (cr.removed == 1);
+}
 #endif
 
 // ------------------------------------------------------------------------------------------------ K2
@@ -429,7 +466,7 @@ TEST (cache_refs, k3_recoverable_errors_keep_the_layers_the_loader_kept)
     const auto res = collectCacheReferences (r.cache, s);
     CHECK_KEEP (res, r, hexN (101), hexN (102), hexN (201), hexN (202));
     CHECK (wellFormed (res));
-    CHECK (entriesFor (res, s.kitFiles[0].getFullPathName()) <= 1 && entriesFor (res, "state 0") <= 1);
+    CHECK (entriesFor (res, idOf (s.kitFiles[0])) <= 1 && entriesFor (res, "state 0") <= 1);
 }
 
 TEST (cache_refs, k3_all_three_sources_together)
@@ -462,8 +499,8 @@ TEST (cache_refs, k4_unusable_sources_one_line_each_others_still_count)
     CHECK_KEEP (res, r, A, B);
     CHECK_MSG (res.problems.size() == 7, res.problems.joinIntoString (" | "));
     for (auto& f : { missing, broken, notObj, folder })
-        CHECK_MSG (entriesFor (res, f.getFullPathName()) == 1, f.getFullPathName());
-    CHECK (entriesFor (res, good.getFullPathName()) == 0);
+        CHECK_MSG (entriesFor (res, idOf (f)) == 1, idOf (f));
+    CHECK (entriesFor (res, idOf (good)) == 0);
     CHECK (entriesFor (res, "state 0") == 1 && entriesFor (res, "state 1") == 0);
     CHECK (entriesFor (res, "state 2") == 1 && entriesFor (res, "state 3") == 1);
     CHECK (wellFormed (res));
@@ -478,7 +515,7 @@ TEST (cache_refs, k4_same_missing_kit_file_twice_is_one_source)
     s.kitFiles.addArray ({ missing, good, missing, good });
     const auto res = collectCacheReferences (r.cache, s);
     CHECK_KEEP (res, r, A);
-    CHECK_MSG (res.problems.size() == 1 && entriesFor (res, missing.getFullPathName()) == 1, res.problems.joinIntoString (" | "));
+    CHECK_MSG (res.problems.size() == 1 && entriesFor (res, idOf (missing)) == 1, res.problems.joinIntoString (" | "));
 }
 
 TEST (cache_refs, k4_identifier_encoding)
@@ -488,7 +525,7 @@ TEST (cache_refs, k4_identifier_encoding)
     CacheReferenceSources s; s.kitFiles.add (f);
     const auto res = collectCacheReferences (r.cache, s);
     CHECK_MSG (res.problems.size() == 1, res.problems.joinIntoString (" | "));
-    const auto id = f.getFullPathName().replace ("%", "%25").replace (": ", "%3A ");
+    const auto id = idOf (f);
     CHECK_MSG (entriesFor (res, id) == 1, res.problems[0]);
     CHECK (res.problems[0].contains ("100%25 sure%3A yes.dudukit: "));
     CHECK (wellFormed (res));
@@ -504,9 +541,10 @@ TEST (cache_refs, k4_missing_kit_file_with_line_feed_in_its_name)
     const auto res = collectCacheReferences (r.cache, s);
     CHECK_MSG (res.problems.size() == 2, res.problems.joinIntoString (" | "));
     CHECK (wellFormed (res));
-    const auto id = r.top.getFullPathName() + "/two%0Alines%0D.dudukit";
+    const auto id = idOf (r.top) + "/two%0Alines%0D.dudukit";
+    CHECK (id == idOf (f));
     CHECK_MSG (entriesFor (res, id) == 1, res.problems.joinIntoString (" | "));
-    CHECK (entriesFor (res, f2.getFullPathName()) == 1);
+    CHECK (entriesFor (res, idOf (f2)) == 1);
 }
 
 TEST (cache_refs, k4_unreadable_kit_file_is_a_problem_not_an_exception)
@@ -634,11 +672,11 @@ TEST (cache_refs, k8_two_hundred_kit_files_of_fifty_layers)
     std::sort (secs.begin(), secs.end());
     sdt::note ("cache_refs_k8_median_s", secs[1]);
     sdt::log ("cache_refs k8 median " + String (secs[1], 3) + " s");
-    // K8's bound applies only to the CMake Release configuration (SD_CACHE_REFS_RELEASE_CONFIG, set by CMakeLists.txt for
-    // $<CONFIG:Release>) on an acceptance runner; anywhere else the time is only printed
+    // K8's bound applies only to an optimised build (NDEBUG, no sanitizer) on an acceptance runner; anywhere else the time
+    // is only printed (acceptance timing itself comes from the observer's Release-defined driver)
     const auto runner = juce::SystemStats::getEnvironmentVariable ("OBS_RUNNER", {});
     const bool acceptanceRunner = runner == "observer-linux" || runner == "genesis-verify-windows";
-   #if defined (SD_CACHE_REFS_RELEASE_CONFIG) && defined (NDEBUG) && ! defined (__SANITIZE_ADDRESS__) && ! defined (__SANITIZE_THREAD__)
+   #if defined (NDEBUG) && ! defined (__SANITIZE_ADDRESS__) && ! defined (__SANITIZE_THREAD__)
     const bool releaseBuild = true;
    #else
     const bool releaseBuild = false;

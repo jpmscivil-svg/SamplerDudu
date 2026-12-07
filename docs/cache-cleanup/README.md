@@ -101,8 +101,9 @@ What counts as a reference (rules K1-K6 of the C3b spec):
 - Existence does not matter: a referenced folder is kept even if it is missing, and an unreferenced one is never added.
 - `keep` holds each folder once, as the lexical direct child of the cache root (its path plus the name; a name such
   as `~root` is never expanded to a home folder), in juce::File order.
-- On Windows a path with exactly one leading separator (`\x` or `/x`, no drive) is read on the cache root's drive or
-  share, never the process working drive.
+- On Windows a layer's absolute path with exactly one leading separator (`\x` or `/x`, no drive) is read on the cache
+  root's drive or share, never the process working drive. This applies to absolute paths only: a relative path keeps the
+  resolver's construction against the kit file's folder, so it takes the kit file's drive.
 
 Problems never stop the collection and are never thrown. A kit file is unusable when `loadKitFile` fails (missing,
 unreadable, not a kit); a state when `kitFromJson` reports `ok == false`. Each gives exactly one single-line entry:
