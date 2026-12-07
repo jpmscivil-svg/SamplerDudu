@@ -136,6 +136,22 @@ struct CacheCleanupReport
 CacheCleanupReport cleanMonolithCache (const juce::File& cacheRoot, const CacheCleanupOptions& options);
 // tests: entries for which this returns true cannot be removed (like a file held open without delete sharing on Windows)
 extern std::function<bool (const juce::File&)> cacheCleanupRemoveFailsForTests;
+// C3b (register #17, part 2): the keep set for cleanMonolithCache – the cache folders still referenced by loaded kits,
+// kit files and saved plugin states (docs/cache-cleanup/README.md, "Keep set"). Pure and read-only: nothing is created,
+// written, moved, extracted or deleted, links are never resolved, and an unusable source is reported, never thrown.
+// Pad presets, portable archives and host-state envelopes are converted to kits or inner kit JSON by the caller first.
+struct CacheReferenceSources
+{
+    std::vector<Kit> openKits;            // kits currently loaded (caller supplies)
+    juce::Array<juce::File> kitFiles;     // kit JSON documents, read with loadKitFile
+    juce::StringArray stateJson;          // inner kit JSON taken by the caller from saved state, parsed with kitFromJson
+};
+struct CacheReferences
+{
+    std::vector<juce::File> keep;         // each referenced folder once, as cacheRoot.getChildFile (<name>), File order
+    juce::StringArray problems;           // one line per unusable source: "<identifier>: <reason>"
+};
+CacheReferences collectCacheReferences (const juce::File& cacheRoot, const CacheReferenceSources& sources);
 // GPT-V021-03: re-extract a portable kit into the cache and return entry name -> extracted file (error: why some or all
 // could not be restored). Used when a sample that came from a .dudukitz is missing (e.g. the cache was cleared).
 std::map<juce::String, juce::File> restoreArchiveEntries (const juce::String& archive, const juce::File& cacheRoot, juce::String& error,

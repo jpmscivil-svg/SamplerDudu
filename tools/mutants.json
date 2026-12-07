@@ -534,5 +534,149 @@
   "replace": "    if (false)\n",
   "filter": "cache_cleanup",
   "why": "C3 S2: a cache root that is itself a link or junction is skipped and reported, never cleaned through"
+ },
+ {
+  "id": "M68",
+  "file": "core/src/CacheReferences.cpp",
+  "find": "p.startsWith (rootPrefix) :",
+  "replace": "p.startsWithIgnoreCase (rootPrefix) :",
+  "filter": "cache_refs",
+  "why": "C3b K1: on Linux cache membership is case-sensitive (juce::File semantics)"
+ },
+ {
+  "id": "M69",
+  "file": "core/src/CacheReferences.cpp",
+  "find": "juce::File::addTrailingSeparator (root.getFullPathName())",
+  "replace": "root.getFullPathName()",
+  "filter": "cache_refs",
+  "why": "C3b K1: a sibling whose name starts with the cache root's name (cache2/) is outside the cache"
+ },
+ {
+  "id": "M70",
+  "file": "core/src/CacheReferences.cpp",
+  "find": "p.substring (rootPrefix.length()).upToFirstOccurrenceOf (juce::File::getSeparatorString(), false, false)",
+  "replace": "p.substring (rootPrefix.length())",
+  "filter": "cache_refs",
+  "why": "C3b K1: a candidate inside F references F, the direct child of cacheRoot"
+ },
+ {
+  "id": "M71",
+  "file": "core/src/CacheReferences.cpp",
+  "find": "                if (kitFile != nullptr && s.relPath.isNotEmpty()) candidate (kitFile->getParentDirectory().getChildFile (s.relPath));\n",
+  "replace": "",
+  "filter": "cache_refs",
+  "why": "C3b K1: a kit file's relative paths resolve against its folder"
+ },
+ {
+  "id": "M72",
+  "file": "core/src/CacheReferences.cpp",
+  "find": "                if (s.absPath.isNotEmpty() && juce::File::isAbsolutePath (s.absPath)) candidate (juce::File (s.absPath));\n",
+  "replace": "",
+  "filter": "cache_refs",
+  "why": "C3b K1: absolute layer paths are candidates"
+ },
+ {
+  "id": "M73",
+  "file": "core/src/CacheReferences.cpp",
+  "find": "            for (const auto& l : pad.layers)\n",
+  "replace": "            if (pad.used) for (const auto& l : pad.layers)\n",
+  "filter": "cache_refs",
+  "why": "C3b K3: layers of unused pads count"
+ },
+ {
+  "id": "M74",
+  "file": "core/src/CacheReferences.cpp",
+  "find": "    for (const auto& k : sources.openKits)\n        c.kit (k, nullptr);\n",
+  "replace": "",
+  "filter": "cache_refs",
+  "why": "C3b K3: open kits count"
+ },
+ {
+  "id": "M75",
+  "file": "core/src/CacheReferences.cpp",
+  "find": "            c.kit (k, &f);\n",
+  "replace": "",
+  "filter": "cache_refs",
+  "why": "C3b K3: usable kit files count"
+ },
+ {
+  "id": "M76",
+  "file": "core/src/CacheReferences.cpp",
+  "find": "            if (! rep.ok) { out.problems.add (id + \": \" + problemReason (rep.fatal, \"not a kit\")); continue; }\n            c.kit (k, nullptr);\n",
+  "replace": "            if (! rep.ok) { out.problems.add (id + \": \" + problemReason (rep.fatal, \"not a kit\")); continue; }\n",
+  "filter": "cache_refs",
+  "why": "C3b K3: usable states count"
+ },
+ {
+  "id": "M77",
+  "file": "core/src/CacheReferences.cpp",
+  "find": "        if (seen.contains (id)) continue;",
+  "replace": "",
+  "filter": "cache_refs",
+  "why": "C3b K4: a kit file supplied more than once is one source with one problem entry"
+ },
+ {
+  "id": "M78",
+  "file": "core/src/CacheReferences.cpp",
+  "find": "            if (! loadKitFile (f, k, rep)) { out.problems.add (id + \": \" + problemReason (rep.fatal, \"not a usable kit\")); continue; }",
+  "replace": "            if (! loadKitFile (f, k, rep)) continue;",
+  "filter": "cache_refs",
+  "why": "C3b K4: an unusable kit file adds one problem entry"
+ },
+ {
+  "id": "M79",
+  "file": "core/src/CacheReferences.cpp",
+  "find": "            if (! rep.ok) { out.problems.add (id + \": \" + problemReason (rep.fatal, \"not a kit\")); continue; }",
+  "replace": "            if (! rep.ok) continue;",
+  "filter": "cache_refs",
+  "why": "C3b K4: an unusable state adds one problem entry"
+ },
+ {
+  "id": "M80",
+  "file": "core/src/CacheReferences.cpp",
+  "find": "const auto id = \"state \" + juce::String (i);",
+  "replace": "const auto id = \"state \" + juce::String (i + 1);",
+  "filter": "cache_refs",
+  "why": "C3b K4: state identifiers are zero-based"
+ },
+ {
+  "id": "M81",
+  "file": "core/src/CacheReferences.cpp",
+  "find": ".replace (\"\\n\", \"%0A\")",
+  "replace": "",
+  "filter": "cache_refs",
+  "why": "C3b K4: a line feed in a kit file path is encoded, entries stay single-line"
+ },
+ {
+  "id": "M82",
+  "file": "core/src/CacheReferences.cpp",
+  "find": ".replace (\": \", \"%3A \")",
+  "replace": "",
+  "filter": "cache_refs",
+  "why": "C3b K4: a colon followed by a space in a kit file path is encoded"
+ },
+ {
+  "id": "M83",
+  "file": "core/src/CacheReferences.cpp",
+  "find": ".replace (\"%\", \"%25\")",
+  "replace": "",
+  "filter": "cache_refs",
+  "why": "C3b K4: a percent sign in a kit file path is encoded (reversible identifier)"
+ },
+ {
+  "id": "M84",
+  "file": "core/src/CacheReferences.cpp",
+  "find": "    std::stable_sort (v.begin(), v.end());",
+  "replace": "",
+  "filter": "cache_refs",
+  "why": "C3b K6: keep is in juce::File order"
+ },
+ {
+  "id": "M85",
+  "file": "core/src/CacheReferences.cpp",
+  "find": "    v.erase (std::unique (v.begin(), v.end()), v.end());\n",
+  "replace": "",
+  "filter": "cache_refs",
+  "why": "C3b K6: each referenced folder once"
  }
 ]
