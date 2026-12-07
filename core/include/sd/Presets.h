@@ -163,6 +163,28 @@ juce::File restoreFromArchive (const juce::String& archive, const juce::String& 
 // Moves `from` to `to` only if `to` does not exist – atomically (no window in which an existing file is replaced).
 bool moveFileNoReplace (const juce::File& from, const juce::File& to);
 
+// C6 (register #18): find a portable kit that was moved or renamed (docs/archive-relocation.md). Looks for the archive a
+// sample came from: first the recorded `originArchive`, then, in each search folder in order, files with the same name
+// at any depth, then any other .dudukitz file. A candidate is accepted only if it validates and its `originEntry` has
+// exactly the declared size, the recorded CRC-32 and the SHA-256 `fileHash`; the first accepted one is returned. Read
+// only: nothing is extracted, cached or written. Not wired into the plugin (a later order).
+struct ArchiveSearchOptions
+{
+    int maxCandidates = 64;          // candidates examined in the search folders (the recorded path is not counted)
+    MonolithLimits limits;           // passed to validateMonolith
+};
+struct ArchiveLocation
+{
+    juce::File archive;              // the verified archive, or juce::File() if none was found
+    bool moved = false;              // true when `archive` is not the recorded originArchive (juce::File equality)
+    juce::StringArray tried;         // full paths of the candidates examined, in the order examined
+    juce::StringArray problems;      // one line when nothing was found (names the archive; says "limit" if the cap stopped it)
+};
+ArchiveLocation locateOriginArchive (const SampleRef& ref, const juce::Array<juce::File>& searchFolders,
+                                     const ArchiveSearchOptions& options = {});
+// tests: called for each candidate after validation (stage 0) and after hashing (stage 1), to swap the file mid-check
+extern std::function<void (const juce::File&, int)> archiveLocateStageHookForTests;
+
 // ------------------------------------------------------------------------------------------------ backups and recovery
 // Atomic save + .bak (saveKitFile) + rolling `keep` versions in <dir>/.dudu-backups/<stem>/. Also removes orphaned
 // temporary files left next to the kit by an interrupted save (older than 10 minutes, our naming pattern only).
