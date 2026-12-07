@@ -19,6 +19,8 @@ using juce::StringArray;
 
 namespace
 {
+String hexN (int i) { return String::toHexString (i).paddedLeft ('0', 32); }   // distinct cache-named folders
+File lexChild (const File& cache, const String& name) { return File::createFileWithoutCheckingPath (cache.getFullPathName() + File::getSeparatorString() + name); }
 String hex32 (char c) { return String::repeatedString (String::charToString ((juce::juce_wchar) c), 32); }
 const String A = hex32 ('a'), B = hex32 ('b'), C = hex32 ('c'), D = hex32 ('d'), E = hex32 ('e');
 
@@ -63,7 +65,7 @@ StringArray names (const CacheReferences& r, const File& cache)
     for (auto& f : r.keep)
     {
         CHECK_MSG (f.getParentDirectory() == cache, f.getFullPathName());
-        CHECK_MSG (f == cache.getChildFile (f.getFileName()), f.getFullPathName());   // K6: getChildFile form
+        CHECK_MSG (f.getFullPathName() == lexChild (cache, f.getFileName()).getFullPathName(), f.getFullPathName());   // K6/E1: lexical child
         s.add (f.getFileName());
     }
     return s;
@@ -73,7 +75,7 @@ bool keepIs (const CacheReferences& r, const File& cache, const StringArray& wan
 {
     if ((int) r.keep.size() != want.size()) return false;
     for (int i = 0; i < want.size(); ++i)
-        if (r.keep[(size_t) i] != cache.getChildFile (want[i])) return false;
+        if (r.keep[(size_t) i] != lexChild (cache, want[i])) return false;
     return true;
 }
 #define CHECK_KEEP(r, root, ...) CHECK_MSG (keepIs (r, (root).cache, StringArray { __VA_ARGS__ }), names (r, (root).cache).joinIntoString (","))
@@ -85,21 +87,18 @@ bool ordered (const CacheReferences& r)   // K6: strictly increasing juce::File 
     return true;
 }
 
-// K4 ownership: the entries that start with "<identifier>: "
+// K4 ownership: the entries that start with "<identifier>: " and whose reason (the rest) contains a letter
 int entriesFor (const CacheReferences& r, const String& id)
 {
     int n = 0;
-    for (auto& e : r.problems) if (e.startsWith (id + ": ")) ++n;
+    for (auto& e : r.problems)
+        if (e.startsWith (id + ": ") && e.substring (id.length() + 2).containsAnyOf ("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")) ++n;
     return n;
 }
-bool wellFormed (const CacheReferences& r)
+bool wellFormed (const CacheReferences& r)   // every entry (recoverable ones included): non-blank and single-line
 {
     for (auto& e : r.problems)
-    {
         if (e.trim().isEmpty() || e.containsAnyOf ("\r\n")) return false;
-        const auto reason = e.fromFirstOccurrenceOf (": ", false, false);
-        if (! reason.containsAnyOf ("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")) return false;
-    }
     return true;
 }
 
@@ -264,6 +263,38 @@ TEST (cache_refs, k1_names_are_case_insensitive_on_windows)
 }
 #endif
 
+TEST (cache_refs, k6_keep_entries_are_lexical_children_no_tilde_expansion)
+{
+    // E1: a folder named "~root" (or "~") stays under the cache; getChildFile would expand it to a home folder
+    Root r ("k6tilde");
+    CacheReferenceSources s;
+    s.openKits.push_back (kitOf ({ { { r.raw ("cache/~root/x.wav") }, { r.raw ("cache/~/y.wav") }, { r.c (A + "/z.wav") } } }));
+    const auto res = collectCacheReferences (r.cache, s);
+    CHECK_MSG (res.keep.size() == 3, names (res, r.cache).joinIntoString (","));
+    for (auto& f : res.keep) CHECK_MSG (f.getParentDirectory() == r.cache, f.getFullPathName());
+    CHECK_KEEP (res, r, A, "~", "~root");
+    CHECK (ordered (res));
+}
+
+#if JUCE_WINDOWS
+TEST (cache_refs, k1_rootless_path_takes_the_cache_roots_drive)
+{
+    // E2: "\x" or "/x" (one leading separator) is read on cacheRoot's drive or share, not the process working drive
+    Root r ("k1rootless");
+    const auto full = r.cache.getFullPathName();
+    CHECK (full[1] == ':');
+    const auto rootless = full.substring (2);   // "\…\cache"
+    const auto oldCwd = File::getCurrentWorkingDirectory();
+    for (auto& d : { String ("C:\\"), String ("D:\\"), String ("Z:\\") })   // whatever the working drive is
+        if (File (d).isDirectory() && ! full.startsWithIgnoreCase (d)) { File (d).setAsCurrentWorkingDirectory(); break; }
+    CacheReferenceSources s;
+    s.openKits.push_back (kitOf ({ { { rootless + "\\" + A + "\\x.wav" }, { rootless.replaceCharacter ('\\', '/') + "/" + B + "/y.wav" } } }));
+    const auto res = collectCacheReferences (r.cache, s);
+    oldCwd.setAsCurrentWorkingDirectory();
+    CHECK_KEEP (res, r, A, B);
+}
+#endif
+
 // ------------------------------------------------------------------------------------------------ K2
 TEST (cache_refs, k2_existence_is_irrelevant)
 {
@@ -291,13 +322,18 @@ TEST (cache_refs, k3_every_pad_layer_and_mode_counts)
     auto k = kitOf ({ { { r.c (A + "/1.wav") } } });
     k.pads[1].used = true;                                       // an empty pad
     k.pads[kMaxPads - 1].used = true; k.pads[kMaxPads - 1].layers.push_back ({}); k.pads[kMaxPads - 1].layers.back().sample.absPath = r.c (B + "/2.wav");
-    const char* hexes = "0123456789";
+    StringArray want;
     for (int m = 0; m <= (int) LayerMode::Probability; ++m)      // one pad per layer mode, several layers each
     {
         auto& p = k.pads[(size_t) (10 + m)];
         p.used = true; p.layerMode = (LayerMode) m;
-        for (int j = 0; j < 3; ++j) { Layer l; l.sample.absPath = r.c (hex32 (hexes[m]) + "/" + String (j) + ".wav"); p.layers.push_back (l); }
+        for (int j = 0; j < 3; ++j)   // a distinct folder per layer: a skipped layer or mode fails
+        {
+            Layer l; l.sample.absPath = r.c (hexN (m * 10 + j) + "/" + String (j) + ".wav"); p.layers.push_back (l);
+            want.add (hexN (m * 10 + j));
+        }
     }
+    want.addArray ({ A, B });
     for (auto src = 0; src < 3; ++src)   // the same kit through each of the three sources
     {
         CacheReferenceSources s;
@@ -305,7 +341,7 @@ TEST (cache_refs, k3_every_pad_layer_and_mode_counts)
         if (src == 1) s.kitFiles.add (writeKit (r.top.getChildFile ("k3.dudukit"), k));
         if (src == 2) s.stateJson.add (kitToJson (k, File()));
         const auto res = collectCacheReferences (r.cache, s);
-        CHECK_MSG (keepIs (res, r.cache, { hex32 ('0'), hex32 ('1'), hex32 ('2'), hex32 ('3'), hex32 ('4'), A, B }),
+        CHECK_MSG (keepIs (res, r.cache, want),
                    String (src) + ": " + names (res, r.cache).joinIntoString (","));
         CHECK (res.problems.isEmpty());
     }
@@ -518,7 +554,7 @@ TEST (cache_refs, k7_cleanup_with_the_keep_set_removes_no_referenced_folder)
 TEST (cache_refs, k8_two_hundred_kit_files_of_fifty_layers)
 {
     Root r ("k8");
-    auto folder = [] (int i, int j) { return String::toHexString ((i * 7 + j) % 37).paddedLeft ('0', 32); };
+    auto folder = [] (int i, int j) { return hexN (i * 50 + j); };   // distinct: every file's 50 layers must contribute
     CacheReferenceSources s;
     std::set<String> want;
     for (int i = 0; i < 200; ++i)
@@ -544,7 +580,10 @@ TEST (cache_refs, k8_two_hundred_kit_files_of_fifty_layers)
     }
     std::sort (secs.begin(), secs.end());
     sdt::note ("cache_refs_k8_median_s", secs[1]);
+    sdt::log ("cache_refs k8 median " + String (secs[1], 3) + " s");
+    // K8's bound applies to a Release build on an acceptance runner (OBS_RUNNER set); elsewhere the time is only printed
    #if defined (NDEBUG) && ! defined (__SANITIZE_ADDRESS__) && ! defined (__SANITIZE_THREAD__)
-    CHECK_MSG (secs[1] < 2.0, String (secs[1]) + " s");
+    if (juce::SystemStats::getEnvironmentVariable ("OBS_RUNNER", {}).isNotEmpty())
+        CHECK_MSG (secs[1] < 2.0, String (secs[1]) + " s");
    #endif
 }

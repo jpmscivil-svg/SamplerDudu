@@ -570,7 +570,7 @@
  {
   "id": "M72",
   "file": "core/src/CacheReferences.cpp",
-  "find": "                if (s.absPath.isNotEmpty() && juce::File::isAbsolutePath (s.absPath)) candidate (juce::File (s.absPath));\n",
+  "find": "                if (s.absPath.isNotEmpty() && juce::File::isAbsolutePath (s.absPath)) candidate (absolute (s.absPath));\n",
   "replace": "",
   "filter": "cache_refs",
   "why": "C3b K1: absolute layer paths are candidates"
@@ -678,5 +678,13 @@
   "replace": "",
   "filter": "cache_refs",
   "why": "C3b K6: each referenced folder once"
+ },
+ {
+  "id": "M86",
+  "file": "core/src/CacheReferences.cpp",
+  "find": "juce::File::createFileWithoutCheckingPath (rootPrefix + name)",
+  "replace": "cacheRoot.getChildFile (name)",
+  "filter": "cache_refs",
+  "why": "C3b K6/E1: keep entries are the lexical child of cacheRoot; a name such as ~root is never expanded"
  }
 ]

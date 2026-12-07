@@ -38,7 +38,20 @@ struct Collector
         const bool inside = juce::File::areFileNamesCaseSensitive() ? p.startsWith (rootPrefix) : p.startsWithIgnoreCase (rootPrefix);
         if (! inside) return;
         const auto name = p.substring (rootPrefix.length()).upToFirstOccurrenceOf (juce::File::getSeparatorString(), false, false);
-        if (name.isNotEmpty()) found.push_back (cacheRoot.getChildFile (name));
+        // E1 (K6): the lexical direct child – never getChildFile, which would expand a leading "~" in the name
+        if (name.isNotEmpty()) found.push_back (juce::File::createFileWithoutCheckingPath (rootPrefix + name));
+    }
+
+    // K1: an absolute layer path as juce::File reads it. E2 (Windows): a path with exactly one leading separator names
+    // no drive, so it is taken on cacheRoot's drive or share (File::getChildFile's rule), never the process working drive.
+    juce::File absolute (const juce::String& path) const
+    {
+       #if JUCE_WINDOWS
+        const auto c0 = path[0], c1 = path[1];
+        const bool sep0 = c0 == '\\' || c0 == '/', sep1 = c1 == '\\' || c1 == '/';
+        if (sep0 && ! sep1) return cacheRoot.getChildFile (path);
+       #endif
+        return juce::File (path);
     }
 
     // K1 + K3: every pad and every layer, whatever the pad's state or layer mode; K2: existence never checked.
@@ -48,7 +61,7 @@ struct Collector
             for (const auto& l : pad.layers)
             {
                 const auto& s = l.sample;
-                if (s.absPath.isNotEmpty() && juce::File::isAbsolutePath (s.absPath)) candidate (juce::File (s.absPath));
+                if (s.absPath.isNotEmpty() && juce::File::isAbsolutePath (s.absPath)) candidate (absolute (s.absPath));
                 if (kitFile != nullptr && s.relPath.isNotEmpty()) candidate (kitFile->getParentDirectory().getChildFile (s.relPath));
             }
     }

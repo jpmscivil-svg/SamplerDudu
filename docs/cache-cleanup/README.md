@@ -76,10 +76,15 @@ src.stateJson = { innerKitJsonFromSavedState }; // inner kit JSON (decodeState /
 
 const auto cache = userDataDir().getChildFile ("Monolith cache");
 const auto refs = sd::collectCacheReferences (cache, src);
+if (! refs.problems.isEmpty())
+{
+    // a kit file or state could not be read ("<identifier>: <reason>", one line each): its references are unknown,
+    // so do not clean now – show the problems and let the owner fix or remove those sources first
+    return;
+}
 sd::CacheCleanupOptions o;
 o.keep = refs.keep;                             // every referenced folder survives the cleanup
 const auto r = sd::cleanMonolithCache (cache, o);
-// refs.problems: one line per kit file or state that could not be used, "<identifier>: <reason>"
 ```
 
 What counts as a reference (rules K1-K6 of the C3b spec):
@@ -94,7 +99,10 @@ What counts as a reference (rules K1-K6 of the C3b spec):
   reference nothing. A file directly in the cache root names itself, which is harmless because cleanup only removes
   cache-named folders.
 - Existence does not matter: a referenced folder is kept even if it is missing, and an unreferenced one is never added.
-- `keep` holds each folder once, as `cacheRoot.getChildFile (<name>)`, in juce::File order.
+- `keep` holds each folder once, as the lexical direct child of the cache root (its path plus the name; a name such
+  as `~root` is never expanded to a home folder), in juce::File order.
+- On Windows a path with exactly one leading separator (`\x` or `/x`, no drive) is read on the cache root's drive or
+  share, never the process working drive.
 
 Problems never stop the collection and are never thrown. A kit file is unusable when `loadKitFile` fails (missing,
 unreadable, not a kit); a state when `kitFromJson` reports `ok == false`. Each gives exactly one single-line entry:
@@ -104,4 +112,4 @@ path can be recovered. A kit file given more than once is read once and reported
 reported.
 
 Tests: `sd_tests --filter cache_refs` (tests/test_cache_refs.cpp, one or more per rule K1-K8, including a 200 kit file
-x 50 layer timing check); mutants M68-M85 in `tools/mutants.json`.
+x 50 layer timing check); mutants M68-M86 in `tools/mutants.json`.
