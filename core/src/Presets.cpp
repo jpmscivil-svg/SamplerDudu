@@ -1074,14 +1074,26 @@ String lexicalBasename (const String& p)
 }
 
 // A2: only regular files are candidates (a FIFO, device or folder is never opened). Status only, nothing is opened.
+std::filesystem::path pathOf (const juce::File& f)
+{
+   #if JUCE_WINDOWS
+    return std::filesystem::path (f.getFullPathName().toWideCharPointer());
+   #else
+    return std::filesystem::path (f.getFullPathName().toStdString());
+   #endif
+}
+juce::File fileOf (const std::filesystem::path& p)
+{
+   #if JUCE_WINDOWS
+    return juce::File (String (p.wstring().c_str()));
+   #else
+    return juce::File (String::fromUTF8 (p.string().c_str()));
+   #endif
+}
 bool isRegularFile (const juce::File& f)
 {
     std::error_code ec;
-   #if JUCE_WINDOWS
-    const std::filesystem::path p (f.getFullPathName().toWideCharPointer());
-   #else
-    const std::filesystem::path p (f.getFullPathName().toStdString());
-   #endif
+    const std::filesystem::path p = pathOf (f);
     return std::filesystem::is_regular_file (std::filesystem::status (p, ec));
 }
 
@@ -1092,15 +1104,23 @@ bool sameFileName (const String& a, const String& b)
 
 // A3: the archive validates, holds `entry` as a file, and that entry's bytes have exactly the declared size, the
 // recorded CRC-32 and the SHA-256 `hash` (hex, any case). Only that entry is read, within its validated span.
-// The file that is hashed must be the very file that was validated (Codex gate hr23 #1). Its identity (device, inode,
-// size, modification time; on Windows file index, size, last write) is taken before validation, the hashing read is
-// opened without blocking (a FIFO swapped in never stalls the search) and must match it, and the path must still match
-// it after hashing. Any change rejects the candidate. (validateMonolith's own open is shared code and out of scope.)
+// The file that is hashed must be the very file that was validated (Codex gates hr23 #1, hr25 #1-#3). Its identity is
+// taken before validation: on POSIX device, inode, size, modification and change time (seconds and nanoseconds
+// compared as fields; the change time cannot be set back by a user); on Windows volume serial, file index, size and
+// last-write time from GetFileInformationByHandle. The hashing read is the locator's own handle: on POSIX opened
+// without blocking (a FIFO swapped in never stalls the search) and checked with fstat; on Windows opened with read
+// sharing only, so the file cannot be replaced or written while it is open, and checked on that handle. After hashing
+// the identity is checked again (POSIX: the path, Windows: the handle). Any change rejects the candidate.
+// (validateMonolith's own open is shared code and out of scope.)
 struct FileIdentity
 {
     juce::uint64 dev = 0, ino = 0;
-    juce::int64 size = -1, mtime = 0;
-    bool operator== (const FileIdentity& o) const { return dev == o.dev && ino == o.ino && size == o.size && mtime == o.mtime; }
+    juce::int64 size = -1, mSec = 0, mNsec = 0, cSec = 0, cNsec = 0;
+    bool operator== (const FileIdentity& o) const
+    {
+        return dev == o.dev && ino == o.ino && size == o.size && mSec == o.mSec && mNsec == o.mNsec
+            && cSec == o.cSec && cNsec == o.cNsec;
+    }
     bool operator!= (const FileIdentity& o) const { return ! (*this == o); }
 };
 #if ! JUCE_WINDOWS
@@ -1108,9 +1128,11 @@ FileIdentity identityOfStat (const struct stat& st)
 {
     FileIdentity id; id.dev = (juce::uint64) st.st_dev; id.ino = (juce::uint64) st.st_ino; id.size = (juce::int64) st.st_size;
    #if JUCE_MAC || JUCE_IOS
-    id.mtime = (juce::int64) st.st_mtimespec.tv_sec * 1000000000LL + (juce::int64) st.st_mtimespec.tv_nsec;
+    id.mSec = (juce::int64) st.st_mtimespec.tv_sec; id.mNsec = (juce::int64) st.st_mtimespec.tv_nsec;
+    id.cSec = (juce::int64) st.st_ctimespec.tv_sec; id.cNsec = (juce::int64) st.st_ctimespec.tv_nsec;
    #else
-    id.mtime = (juce::int64) st.st_mtim.tv_sec * 1000000000LL + (juce::int64) st.st_mtim.tv_nsec;
+    id.mSec = (juce::int64) st.st_mtim.tv_sec; id.mNsec = (juce::int64) st.st_mtim.tv_nsec;
+    id.cSec = (juce::int64) st.st_ctim.tv_sec; id.cNsec = (juce::int64) st.st_ctim.tv_nsec;
    #endif
     return id;
 }
@@ -1125,7 +1147,7 @@ bool identityOf (const juce::File& f, FileIdentity& id)
 class IdentityCheckedStream : public juce::InputStream
 {
 public:
-    IdentityCheckedStream (const juce::File& f, const FileIdentity& expected)
+    IdentityCheckedStream (const juce::File& f, const FileIdentity& expected) : path (f)
     {
         fd = ::open (f.getFullPathName().toRawUTF8(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
         if (fd < 0) return;
@@ -1135,6 +1157,7 @@ public:
     }
     ~IdentityCheckedStream() override { if (fd >= 0) ::close (fd); }
     bool openedOk() const { return fd >= 0; }
+    bool stillIs (const FileIdentity& expected) const { FileIdentity now; return identityOf (path, now) && now == expected; }
     juce::int64 getTotalLength() override { return len; }
     bool isExhausted() override { return pos >= len; }
     juce::int64 getPosition() override { return pos; }
@@ -1149,28 +1172,82 @@ public:
         return (int) r;
     }
 private:
+    juce::File path;
     int fd = -1;
     juce::int64 len = 0, pos = 0;
 };
 #else
-bool identityOf (const juce::File& f, FileIdentity& id)
+// kernel32, declared here like MoveFileExW above (windows.h is not included in this file). SdFileInfo has the layout of
+// BY_HANDLE_FILE_INFORMATION (13 DWORDs).
+} // namespace
+} // namespace sd
+struct SdFileInfo { unsigned long attributes, created[2], accessed[2], written[2], volumeSerial, sizeHigh, sizeLow, links, indexHigh, indexLow; };
+extern "C" __declspec (dllimport) void* __stdcall CreateFileW (const wchar_t*, unsigned long, unsigned long, void*, unsigned long, unsigned long, void*);
+extern "C" __declspec (dllimport) int __stdcall GetFileInformationByHandle (void*, SdFileInfo*);
+extern "C" __declspec (dllimport) unsigned long __stdcall GetFileType (void*);
+extern "C" __declspec (dllimport) int __stdcall ReadFile (void*, void*, unsigned long, unsigned long*, void*);
+extern "C" __declspec (dllimport) int __stdcall SetFilePointerEx (void*, long long, long long*, unsigned long);
+extern "C" __declspec (dllimport) int __stdcall CloseHandle (void*);
+namespace sd
 {
-    if (! isRegularFile (f)) return false;
-    id.ino = f.getFileIdentifier(); id.size = f.getSize(); id.mtime = f.getLastModificationTime().toMilliseconds();
+namespace
+{
+constexpr unsigned long kGenericRead = 0x80000000ul, kShareRead = 0x1ul, kOpenExisting = 3ul, kAttrNormal = 0x80ul,
+                        kAttrDirectory = 0x10ul, kFileTypeDisk = 1ul, kFileBegin = 0ul;
+void* invalidHandle() { return (void*) (juce::pointer_sized_int) -1; }
+// a disk file that is not a folder; identity from that very handle
+bool identityOfHandle (void* h, FileIdentity& id)
+{
+    SdFileInfo info {};
+    if (GetFileType (h) != kFileTypeDisk || GetFileInformationByHandle (h, &info) == 0 || (info.attributes & kAttrDirectory) != 0) return false;
+    id.dev = info.volumeSerial;
+    id.ino = ((juce::uint64) info.indexHigh << 32) | info.indexLow;
+    id.size = (juce::int64) (((juce::uint64) info.sizeHigh << 32) | info.sizeLow);
+    id.mSec = (juce::int64) (((juce::uint64) info.written[1] << 32) | info.written[0]);   // FILETIME, 100 ns units
     return true;
 }
-// Windows has no FIFOs among ordinary files; the identity is checked again right after the open
-class IdentityCheckedStream : public juce::FileInputStream
+void* openShareReadOnly (const juce::File& f)
+{
+    return CreateFileW (f.getFullPathName().toWideCharPointer(), kGenericRead, kShareRead, nullptr, kOpenExisting, kAttrNormal, nullptr);
+}
+bool identityOf (const juce::File& f, FileIdentity& id)
+{
+    void* h = openShareReadOnly (f);
+    if (h == invalidHandle()) return false;
+    const bool ok = identityOfHandle (h, id);
+    CloseHandle (h);
+    return ok;
+}
+// the locator's own handle, read sharing only: while it is open nobody can write, replace or delete the file
+class IdentityCheckedStream : public juce::InputStream
 {
 public:
-    IdentityCheckedStream (const juce::File& f, const FileIdentity& expected) : juce::FileInputStream (f)
+    IdentityCheckedStream (const juce::File& f, const FileIdentity& expected)
     {
+        h = openShareReadOnly (f);
+        if (h == invalidHandle()) return;
         FileIdentity now;
-        ok = juce::FileInputStream::openedOk() && identityOf (f, now) && now == expected;
+        if (! identityOfHandle (h, now) || now != expected) { CloseHandle (h); h = invalidHandle(); return; }
+        len = now.size;
     }
-    bool openedOk() const { return ok; }
+    ~IdentityCheckedStream() override { if (h != invalidHandle()) CloseHandle (h); }
+    bool openedOk() const { return h != invalidHandle(); }
+    bool stillIs (const FileIdentity& expected) const { FileIdentity now; return h != invalidHandle() && identityOfHandle (h, now) && now == expected; }
+    juce::int64 getTotalLength() override { return len; }
+    bool isExhausted() override { return pos >= len; }
+    juce::int64 getPosition() override { return pos; }
+    bool setPosition (juce::int64 p) override { if (p < 0) return false; pos = p; return true; }
+    int read (void* dest, int n) override
+    {
+        if (h == invalidHandle() || n <= 0) return 0;
+        unsigned long got = 0;
+        if (SetFilePointerEx (h, (long long) pos, nullptr, kFileBegin) == 0 || ReadFile (h, dest, (unsigned long) n, &got, nullptr) == 0) return 0;
+        pos += (juce::int64) got;
+        return (int) got;
+    }
 private:
-    bool ok = false;
+    void* h = invalidHandle();
+    juce::int64 len = 0, pos = 0;
 };
 #endif
 
@@ -1210,7 +1287,7 @@ bool archiveHoldsEntry (const juce::File& archive, const String& entry, const St
         sha.update (buf, (size_t) r);
     }
     if (archiveLocateStageHookForTests) archiveLocateStageHookForTests (archive, 1);
-    { FileIdentity after; if (! identityOf (archive, after) || after != before) return false; }   // path changed while hashing
+    if (! in.stillIs (before)) return false;                    // changed while hashing
     if (n != want->size) return false;                          // fewer bytes than declared
     if (crc != want->crc) return false;
     return String (sha.finishHex()).equalsIgnoreCase (hash);
@@ -1222,14 +1299,18 @@ void collectCandidates (const juce::File& folder, const String& name, juce::Arra
 {
     if (! folder.isDirectory()) return;   // a missing search folder is skipped without a problem
     juce::Array<juce::File> s, k;
-    for (const auto& e : juce::RangedDirectoryIterator (folder, true, "*", juce::File::findFiles, juce::File::FollowSymlinks::no))
+    // std::filesystem (hr25 #4): every directory name, dot-only ones included; folder links are not followed;
+    // unreadable folders are skipped; only regular files are listed
+    std::error_code ec;
+    const auto opts = std::filesystem::directory_options::skip_permission_denied;
+    for (std::filesystem::recursive_directory_iterator it (pathOf (folder), opts, ec), end; ! ec && it != end; it.increment (ec))
     {
-        const auto f = e.getFile();
+        std::error_code tec;
+        if (! it->is_regular_file (tec)) continue;
+        const auto f = fileOf (it->path());
         if (name.isNotEmpty() && sameFileName (f.getFileName(), name)) s.add (f);
         else if (f.getFileExtension().equalsIgnoreCase (".dudukitz")) k.add (f);
     }
-    s.removeIf ([] (const juce::File& f) { return ! isRegularFile (f); });
-    k.removeIf ([] (const juce::File& f) { return ! isRegularFile (f); });
     std::sort (s.begin(), s.end());
     std::sort (k.begin(), k.end());
     sameName.addArray (s); kits.addArray (k);

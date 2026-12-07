@@ -37,7 +37,9 @@ else                                { /* where.problems[0]: one line saying why 
 
    Only regular files are candidates: a pipe (FIFO), device or folder with a fitting name is never opened (its type
    is checked first, without opening it). A file is examined at most once, even if search folders overlap. A search
-   folder that does not exist is skipped. Links to folders are not followed (no link cycles).
+   folder that does not exist is skipped. The folders are walked with `std::filesystem` (every folder name, also
+   names made only of dots; folders that cannot be read are skipped). Links to folders are not followed (no link
+   cycles).
 3. **Verification.** A candidate is accepted only if `validateMonolith` accepts it with the given `MonolithLimits`, it
    holds a file entry named exactly `originEntry`, and that entry yields exactly its declared size, its recorded
    CRC-32 and the SHA-256 `fileHash` (compared in any case). Stored and deflated entries both work. The bytes are hashed
@@ -58,11 +60,15 @@ else                                { /* where.problems[0]: one line saying why 
    used. Only the wanted entry is decompressed and hashed. The unit test asserts the bound only on an acceptance
    runner (`OBS_RUNNER` = `observer-linux` or `genesis-verify-windows`) in an optimised build, and otherwise prints
    the time; the observer's driver applies the exact A7 conditions.
-8. **The file hashed is the file validated.** Before validation the candidate's identity is recorded (device, inode,
-   size and modification time; on Windows its file index, size and last-write time). The read used for hashing is
-   opened without blocking and must have the same identity, and the path must still have it after hashing. Any change
-   rejects the candidate, so a file swapped for another file or a pipe during the check is never accepted and never
-   stalls the search.
+8. **The file hashed is the file validated.** Before validation the candidate's identity is recorded: on Linux and
+   macOS its device, inode, size, modification time and change time (seconds and nanoseconds compared as they are;
+   the change time cannot be set back by a user); on Windows its volume, file index, size and last-write time. The
+   locator then reads the entry through its own handle. On Linux and macOS that handle is opened without blocking
+   and checked with `fstat`, and the path is checked again after hashing. On Windows it is opened with read sharing
+   only, so nobody can write, replace or delete the file while it is open, and the identity is checked on that handle
+   before and after hashing. Any change rejects the candidate, so a file swapped for another file or a pipe during
+   the check is never accepted and never stalls the search. On Windows a candidate that another program holds open
+   for writing cannot be opened this way and is rejected.
 
 ## Limits
 - A sample imported from an older manifest may have no hash: it is never searched for (rule 1).
@@ -75,7 +81,6 @@ else                                { /* where.problems[0]: one line saying why 
   - A deflate stream that is damaged after the declared number of bytes looks the same as its end to JUCE's decoder.
     Every caller reads exactly the declared size through the same decoder, so the bytes it gets are the verified ones
     (exact length, CRC-32 and SHA-256).
-  - JUCE's directory iterator skips folders whose names are only dots; such folders are not searched.
   - The whole candidate list of every search folder is gathered before the first candidate is checked; very slow
     search roots make the search slower even when an early candidate matches.
   - The read-only test compares the fixture tree (membership, contents, modification times); that no temporary or

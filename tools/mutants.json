@@ -562,8 +562,8 @@
  {
   "id": "M-C6-04",
   "file": "core/src/Presets.cpp",
-  "find": "    for (const auto& e : juce::RangedDirectoryIterator (folder, true, \"*\"",
-  "replace": "    for (const auto& e : juce::RangedDirectoryIterator (folder, false, \"*\"",
+  "find": "    for (std::filesystem::recursive_directory_iterator it (",
+  "replace": "    for (std::filesystem::directory_iterator it (",
   "filter": "archive_locate",
   "why": "C6 A2: search folders are searched at any depth"
  },
@@ -712,19 +712,27 @@
   "why": "C6 A3: an entry that yields more than its declared size is rejected (no truncating read)"
  },
  {
-  "id": "M-C6-23",
-  "file": "core/src/Presets.cpp",
-  "find": "        if (::fstat (fd, &st) != 0 || ! S_ISREG (st.st_mode) || identityOfStat (st) != expected) { ::close (fd); fd = -1; return; }",
-  "replace": "        if (::fstat (fd, &st) != 0 || ! S_ISREG (st.st_mode)) { ::close (fd); fd = -1; return; }",
-  "filter": "archive_locate",
-  "why": "C6 A3 (hr23 #1): the file opened for hashing must be the file that was validated"
- },
- {
   "id": "M-C6-24",
   "file": "core/src/Presets.cpp",
-  "find": "    { FileIdentity after; if (! identityOf (archive, after) || after != before) return false; }   // path changed while hashing\n",
+  "find": "    if (! in.stillIs (before)) return false;                    // changed while hashing\n",
   "replace": "",
   "filter": "archive_locate",
   "why": "C6 A3 (hr23 #1): a candidate whose path changed while it was hashed is rejected"
+ },
+ {
+  "id": "M-C6-25",
+  "file": "core/src/Presets.cpp",
+  "find": "\n            && cSec == o.cSec && cNsec == o.cNsec;",
+  "replace": ";",
+  "filter": "archive_locate",
+  "why": "C6 A3 (hr25 #2): the identity includes the change time (a rewrite with the modification time put back is seen)"
+ },
+ {
+  "id": "M-C6-26",
+  "file": "core/src/Presets.cpp",
+  "find": "        if (! it->is_regular_file (tec)) continue;\n",
+  "replace": "",
+  "filter": "archive_locate",
+  "why": "C6 A2 (hr25 #4): the search lists regular files only"
  }
 ]

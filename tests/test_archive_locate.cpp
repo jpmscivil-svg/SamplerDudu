@@ -6,7 +6,11 @@
 #include "sd/Sha256.h"
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <future>
+#include <thread>
 #include <map>
 #if ! JUCE_WINDOWS
  #include <fcntl.h>
@@ -328,29 +332,33 @@ TEST (archive_locate, a2_windows_drive_relative_paths_have_a_decoy_and_are_not_u
 // ------------------------------------------------------------------------------------------------ A3 the file hashed is the file validated
 TEST (archive_locate, a3_candidate_swapped_during_the_check_is_rejected)
 {
-   #if JUCE_WINDOWS
-    for (int stage : { 0 })   // while hashing, the open read stops another program replacing the file on Windows
-   #else
+    // stage 0: after validation; stage 1: while the hashing handle is open. On Windows that handle shares read access
+    // only, so the swap during hashing must fail there (and the original file is then the verified result).
     for (int stage : { 0, 1 })
-   #endif
     {
         Tree t ("a3swap" + String (stage));
         const auto a = t.kit ("lib/a/Kit.dudukitz", { text ("kit.json", "{}"), kick() });
         const auto b = t.kit ("lib/b/Kit.dudukitz", { text ("kit.json", "{}"), kick() });
         const auto spare = t.put ("spare.bin", zip ({ text ("kit.json", "{}"), kick() }));   // same bytes, another file
-        int swaps = 0;
+        const auto original = fileSha256 (a);
+        int tries = 0; bool swapped = false;
         archiveLocateStageHookForTests = [&] (const File& f, int s)
         {
-            if (s != stage || f != a || swaps++ > 0) return;
-            CHECK (spare.moveFileTo (a));                             // the path now names another file (new inode/index)
-            CHECK (a.setLastModificationTime (juce::Time (1000000000000LL)));
+            if (s != stage || f != a || tries++ > 0) return;
+            swapped = spare.moveFileTo (a);                           // the path now names another file (new inode/index)
+            if (swapped) a.setLastModificationTime (juce::Time (1000000000000LL));
         };
         const auto r = locateOriginArchive (refTo (t.f ("gone/Kit.dudukitz")), { t.f ("lib") });
         archiveLocateStageHookForTests = nullptr;
-        CHECK (swaps == 1);
-        CHECK_MSG (r.archive == b && r.tried == paths ({ a, b }), String (stage) + " " + show (r));
+        CHECK (tries == 1);
+       #if JUCE_WINDOWS
+        if (stage == 1) CHECK_MSG (! swapped, "the file was replaced while the locator's read-only handle was open");
+       #else
+        CHECK (swapped);
+       #endif
+        if (swapped) CHECK_MSG (r.archive == b && r.tried == paths ({ a, b }), String (stage) + " " + show (r));   // detected
+        else         CHECK_MSG (r.archive == a && r.tried == paths ({ a }) && fileSha256 (a) == original, String (stage) + " " + show (r));
     }
-   #if ! JUCE_WINDOWS
     {   // swapped after validation and swapped back before the path is checked again: the read itself must be refused
         Tree t ("a3swapback");
         const auto a = t.kit ("lib/a/Kit.dudukitz", { text ("kit.json", "{}"), kick() });
@@ -368,7 +376,35 @@ TEST (archive_locate, a3_candidate_swapped_during_the_check_is_rejected)
         archiveLocateStageHookForTests = nullptr;
         CHECK_MSG (r.archive == b && r.tried == paths ({ a, b }), show (r));
     }
-    {   // a FIFO swapped in after validation: the non-blocking open sees it and rejects it, without waiting for a writer
+   #if ! JUCE_WINDOWS
+    {   // rewritten in place with the same size and its modification time put back: the change time still differs
+        Tree t ("a3ctime");
+        const auto a = t.kit ("lib/a/Kit.dudukitz", { text ("kit.json", "{}"), kick() });
+        const auto b = t.kit ("lib/b/Kit.dudukitz", { text ("kit.json", "{}"), kick() });
+        const auto same = zip ({ text ("kit.json", "[]"), kick() });   // same size, other bytes, still holds the kick
+        CHECK ((juce::int64) same.getSize() == a.getSize());
+        bool rewritten = false;
+        archiveLocateStageHookForTests = [&] (const File& f, int s)
+        {
+            if (s != 0 || f != a || rewritten) return;
+            struct stat st {};
+            CHECK (::stat (a.getFullPathName().toRawUTF8(), &st) == 0);
+            if (auto* fp = std::fopen (a.getFullPathName().toRawUTF8(), "r+b"))   // same inode
+            {
+                CHECK (std::fwrite (same.getData(), 1, same.getSize(), fp) == same.getSize());
+                std::fclose (fp);
+            }
+            const struct timespec ts[2] = { st.st_atim, st.st_mtim };
+            CHECK (utimensat (AT_FDCWD, a.getFullPathName().toRawUTF8(), ts, 0) == 0);
+            rewritten = true;
+        };
+        const auto r = locateOriginArchive (refTo (t.f ("gone/Kit.dudukitz")), { t.f ("lib") });
+        archiveLocateStageHookForTests = nullptr;
+        CHECK (rewritten);
+        CHECK_MSG (r.archive == b && r.tried == paths ({ a, b }), show (r));
+    }
+    {   // a FIFO swapped in after validation: the non-blocking open sees it and rejects it, without waiting for a writer.
+        // Run on a worker with a 10 s watchdog, so a regression fails the test instead of hanging the suite.
         Tree t ("a3swapfifo");
         const auto a = t.kit ("lib/a/Kit.dudukitz", { text ("kit.json", "{}"), kick() });
         const auto b = t.kit ("lib/b/Kit.dudukitz", { text ("kit.json", "{}"), kick() });
@@ -378,9 +414,37 @@ TEST (archive_locate, a3_candidate_swapped_during_the_check_is_rejected)
             CHECK (a.deleteFile());
             CHECK (mkfifo (a.getFullPathName().toRawUTF8(), 0600) == 0);
         };
-        const auto r = locateOriginArchive (refTo (t.f ("gone/Kit.dudukitz")), { t.f ("lib") });
+        std::promise<ArchiveLocation> done;
+        auto result = done.get_future();
+        std::thread worker ([&]
+        {
+            try { done.set_value (locateOriginArchive (refTo (t.f ("gone/Kit.dudukitz")), { t.f ("lib") })); }
+            catch (...) { done.set_exception (std::current_exception()); }
+        });
+        if (result.wait_for (std::chrono::seconds (10)) != std::future_status::ready)
+        {
+            const int w = open (a.getFullPathName().toRawUTF8(), O_WRONLY | O_NONBLOCK);   // unblock a reader stuck in open
+            CHECK_MSG (false, "the locator blocked on a FIFO for 10 s");
+            worker.join();
+            if (w >= 0) close (w);
+        }
+        else
+        {
+            worker.join();
+            const auto r = result.get();
+            CHECK_MSG (r.archive == b && r.tried == paths ({ a, b }), show (r));
+        }
         archiveLocateStageHookForTests = nullptr;
-        CHECK_MSG (r.archive == b && r.tried == paths ({ a, b }), show (r));
+    }
+    {   // folders whose names are only dots are searched too (std::filesystem enumeration)
+        Tree t ("a2dots");
+        std::filesystem::create_directories (std::filesystem::path (t.root.getFullPathName().toStdString()) / "lib" / "..." / "x");
+        const File renamed (t.root.getFullPathName() + "/lib/.../x/Renamed.dudukitz");
+        const auto z = zip ({ text ("kit.json", "{}"), kick() });
+        if (auto* fp = std::fopen (renamed.getFullPathName().toRawUTF8(), "wb")) { std::fwrite (z.getData(), 1, z.getSize(), fp); std::fclose (fp); }
+        CHECK_MSG (renamed.existsAsFile(), renamed.getFullPathName());
+        const auto r = locateOriginArchive (refTo (t.f ("gone/Kit.dudukitz")), { t.f ("lib") });
+        CHECK_MSG (r.archive == renamed && r.moved && r.tried == paths ({ renamed }), show (r));
     }
    #endif
     {   // unchanged files pass through both stages
