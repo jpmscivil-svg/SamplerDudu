@@ -329,7 +329,12 @@ TEST (cache_refs, k1_rootless_path_takes_the_cache_roots_drive)
     // Meaningful only with the working directory on ANOTHER drive; without one the test reports SKIP (never a pass).
     Root r ("k1rootless");
     const auto full = r.cache.getFullPathName();
-    CHECK (full[1] == ':');
+    if (full[1] != ':')
+    {
+        sdt::log ("SKIP cache_refs.k1_rootless_path_takes_the_cache_roots_drive: the temp folder has no drive letter (" + full + ")");
+        sdt::note ("cache_refs_k1_rootless", "SKIP: temp folder has no drive letter");
+        return;
+    }
     File other;
     juce::Array<File> roots; File::findFileSystemRoots (roots);
     for (auto& d : roots)
@@ -569,7 +574,12 @@ TEST (cache_refs, k4_missing_kit_file_with_line_feed_in_its_name)
 
 TEST (cache_refs, k4_unreadable_kit_file_is_a_problem_not_an_exception)
 {
-    if (geteuid() == 0) return;   // root reads everything
+    if (geteuid() == 0)   // root reads everything: the file cannot be made unreadable
+    {
+        sdt::log ("SKIP cache_refs.k4_unreadable_kit_file_is_a_problem_not_an_exception: running as UID 0, file permissions do not apply");
+        sdt::note ("cache_refs_k4_unreadable", "SKIP: running as UID 0");
+        return;
+    }
     Root r ("k4perm");
     const auto f = writeKit (r.top.getChildFile ("locked.dudukit"), kitOf ({ { { r.c (A + "/x.wav") } } }));
     CHECK (f.setReadOnly (true));
