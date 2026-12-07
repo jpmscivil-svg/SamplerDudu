@@ -4,12 +4,16 @@ extern "C" __declspec (dllimport) int __stdcall MoveFileExW (const wchar_t*, con
 #else
  #include <unistd.h>
  #include <cstdio>
+ #include <cerrno>
+ #include <fcntl.h>
+ #include <sys/stat.h>
 #endif
 #include "sd/Sha256.h"
 #include <set>
 #include <map>
 #include <algorithm>
 #include <cstring>
+#include <filesystem>
 
 namespace sd
 {
@@ -1030,5 +1034,368 @@ int pruneMonolithCache (const juce::File& cacheRoot, juce::int64 maxBytes, const
         if (d.f.deleteRecursively()) { total -= d.bytes; ++removed; }
     }
     return removed;
+}
+
+// ------------------------------------------------------------------------------------------------ C6: find a moved kit
+// C6 (register #18): locateOriginArchive. See docs/archive-relocation.md and rules A1-A7 of the C6 spec. Read only:
+// archives are opened for reading and the wanted entry is hashed while streaming; nothing is extracted, cached or written.
+std::function<void (const juce::File&, int)> archiveLocateStageHookForTests;
+namespace
+{
+// A2: the recorded path is used only if it is absolute as written (never resolved against the working directory)
+bool lexicallyAbsolute (const String& p)
+{
+   #if JUCE_WINDOWS
+    // drive-absolute X:\ or X:/, or UNC \\server\share\... (non-empty server and share, no third leading separator).
+    // "\x", "C:x", "///x" and the like are relative to a drive or folder and are never resolved.
+    auto sep = [] (juce::juce_wchar c) { return c == '\\' || c == '/'; };
+    if (p.length() >= 3 && juce::CharacterFunctions::isLetter (p[0]) && p[1] == ':' && sep (p[2])) return true;
+    if (p.length() < 2 || ! sep (p[0]) || ! sep (p[1])) return false;
+    int i = 2;
+    const int serverStart = i;
+    while (i < p.length() && ! sep (p[i])) ++i;
+    if (i == serverStart || i >= p.length()) return false;          // empty server (a third separator) or no share
+    const int shareStart = ++i;
+    while (i < p.length() && ! sep (p[i])) ++i;
+    return i > shareStart;
+   #else
+    return p.startsWithChar ('/');
+   #endif
+}
+
+// A5: the recorded archive's basename, taken lexically with the platform's separators
+String lexicalBasename (const String& p)
+{
+   #if JUCE_WINDOWS
+    return p.replaceCharacter ('\\', '/').fromLastOccurrenceOf ("/", false, false);
+   #else
+    return p.fromLastOccurrenceOf ("/", false, false);
+   #endif
+}
+
+// A2: only regular files are candidates (a FIFO, device or folder is never opened). Status only, nothing is opened.
+std::filesystem::path pathOf (const juce::File& f)
+{
+   #if JUCE_WINDOWS
+    return std::filesystem::path (f.getFullPathName().toWideCharPointer());
+   #else
+    return std::filesystem::path (f.getFullPathName().toStdString());
+   #endif
+}
+juce::File fileOf (const std::filesystem::path& p)
+{
+   #if JUCE_WINDOWS
+    return juce::File (String (p.wstring().c_str()));
+   #else
+    return juce::File (String::fromUTF8 (p.string().c_str()));
+   #endif
+}
+bool isRegularFile (const juce::File& f)
+{
+    std::error_code ec;
+    const std::filesystem::path p = pathOf (f);
+    return std::filesystem::is_regular_file (std::filesystem::status (p, ec));
+}
+
+bool sameFileName (const String& a, const String& b)
+{
+    return juce::File::areFileNamesCaseSensitive() ? a == b : a.equalsIgnoreCase (b);
+}
+
+// A3: the archive validates, holds `entry` as a file, and that entry's bytes have exactly the declared size, the
+// recorded CRC-32 and the SHA-256 `hash` (hex, any case). Only that entry is read, within its validated span.
+// The file that is hashed must be the very file that was validated (Codex gates hr23 #1, hr25 #1-#3). Its identity is
+// taken before validation: on POSIX device, inode, size, modification and change time (seconds and nanoseconds
+// compared as fields; the change time cannot be set back by a user); on Windows volume serial, file index, size and
+// last-write time from GetFileInformationByHandle. The hashing read is the locator's own handle: on POSIX opened
+// without blocking (a FIFO swapped in never stalls the search) and checked with fstat; on Windows opened with read
+// sharing only, so the file cannot be replaced or written while it is open, and checked on that handle. After hashing
+// the identity is checked again (POSIX: the path, Windows: the handle). Any change rejects the candidate.
+// (validateMonolith's own open is shared code and out of scope.)
+struct FileIdentity
+{
+    juce::uint64 dev = 0, ino = 0;
+    juce::int64 size = -1, mSec = 0, mNsec = 0, cSec = 0, cNsec = 0;
+    bool operator== (const FileIdentity& o) const
+    {
+        return dev == o.dev && ino == o.ino && size == o.size && mSec == o.mSec && mNsec == o.mNsec
+            && cSec == o.cSec && cNsec == o.cNsec;
+    }
+    bool operator!= (const FileIdentity& o) const { return ! (*this == o); }
+};
+#if ! JUCE_WINDOWS
+FileIdentity identityOfStat (const struct stat& st)
+{
+    FileIdentity id; id.dev = (juce::uint64) st.st_dev; id.ino = (juce::uint64) st.st_ino; id.size = (juce::int64) st.st_size;
+   #if JUCE_MAC || JUCE_IOS
+    id.mSec = (juce::int64) st.st_mtimespec.tv_sec; id.mNsec = (juce::int64) st.st_mtimespec.tv_nsec;
+    id.cSec = (juce::int64) st.st_ctimespec.tv_sec; id.cNsec = (juce::int64) st.st_ctimespec.tv_nsec;
+   #else
+    id.mSec = (juce::int64) st.st_mtim.tv_sec; id.mNsec = (juce::int64) st.st_mtim.tv_nsec;
+    id.cSec = (juce::int64) st.st_ctim.tv_sec; id.cNsec = (juce::int64) st.st_ctim.tv_nsec;
+   #endif
+    return id;
+}
+bool identityOf (const juce::File& f, FileIdentity& id)
+{
+    struct stat st;
+    if (::stat (f.getFullPathName().toRawUTF8(), &st) != 0 || ! S_ISREG (st.st_mode)) return false;
+    id = identityOfStat (st);
+    return true;
+}
+// read-only, non-blocking, positioned reads on a descriptor whose identity was checked with fstat at open
+class IdentityCheckedStream : public juce::InputStream
+{
+public:
+    IdentityCheckedStream (const juce::File& f, const FileIdentity& expected) : path (f)
+    {
+        fd = ::open (f.getFullPathName().toRawUTF8(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+        if (fd < 0) return;
+        struct stat st;
+        if (::fstat (fd, &st) != 0 || ! S_ISREG (st.st_mode) || identityOfStat (st) != expected) { ::close (fd); fd = -1; return; }
+        len = (juce::int64) st.st_size;
+    }
+    ~IdentityCheckedStream() override { if (fd >= 0) ::close (fd); }
+    bool openedOk() const { return fd >= 0; }
+    bool stillIs (const FileIdentity& expected) const { FileIdentity now; return identityOf (path, now) && now == expected; }
+    juce::int64 getTotalLength() override { return len; }
+    bool isExhausted() override { return pos >= len; }
+    juce::int64 getPosition() override { return pos; }
+    bool setPosition (juce::int64 p) override { if (p < 0) return false; pos = p; return true; }
+    int read (void* dest, int n) override
+    {
+        if (fd < 0 || n <= 0) return 0;
+        ssize_t r;
+        do r = ::pread (fd, dest, (size_t) n, (off_t) pos); while (r < 0 && errno == EINTR);
+        if (r <= 0) return 0;
+        pos += (juce::int64) r;
+        return (int) r;
+    }
+private:
+    juce::File path;
+    int fd = -1;
+    juce::int64 len = 0, pos = 0;
+};
+#else
+// kernel32, declared here like MoveFileExW above (windows.h is not included in this file). SdFileInfo has the layout of
+// BY_HANDLE_FILE_INFORMATION (13 DWORDs).
+} // namespace
+} // namespace sd
+struct SdFileInfo { unsigned long attributes, created[2], accessed[2], written[2], volumeSerial, sizeHigh, sizeLow, links, indexHigh, indexLow; };
+extern "C" __declspec (dllimport) void* __stdcall CreateFileW (const wchar_t*, unsigned long, unsigned long, void*, unsigned long, unsigned long, void*);
+extern "C" __declspec (dllimport) int __stdcall GetFileInformationByHandle (void*, SdFileInfo*);
+extern "C" __declspec (dllimport) unsigned long __stdcall GetFileType (void*);
+extern "C" __declspec (dllimport) int __stdcall ReadFile (void*, void*, unsigned long, unsigned long*, void*);
+extern "C" __declspec (dllimport) int __stdcall SetFilePointerEx (void*, long long, long long*, unsigned long);
+extern "C" __declspec (dllimport) int __stdcall CloseHandle (void*);
+namespace sd
+{
+namespace
+{
+constexpr unsigned long kGenericRead = 0x80000000ul, kShareRead = 0x1ul, kOpenExisting = 3ul, kAttrNormal = 0x80ul,
+                        kAttrDirectory = 0x10ul, kFileTypeDisk = 1ul, kFileBegin = 0ul;
+void* invalidHandle() { return (void*) (juce::pointer_sized_int) -1; }
+// a disk file that is not a folder; identity from that very handle
+bool identityOfHandle (void* h, FileIdentity& id)
+{
+    SdFileInfo info {};
+    if (GetFileType (h) != kFileTypeDisk || GetFileInformationByHandle (h, &info) == 0 || (info.attributes & kAttrDirectory) != 0) return false;
+    id.dev = info.volumeSerial;
+    id.ino = ((juce::uint64) info.indexHigh << 32) | info.indexLow;
+    id.size = (juce::int64) (((juce::uint64) info.sizeHigh << 32) | info.sizeLow);
+    id.mSec = (juce::int64) (((juce::uint64) info.written[1] << 32) | info.written[0]);   // FILETIME, 100 ns units
+    return true;
+}
+void* openShareReadOnly (const juce::File& f)
+{
+    return CreateFileW (f.getFullPathName().toWideCharPointer(), kGenericRead, kShareRead, nullptr, kOpenExisting, kAttrNormal, nullptr);
+}
+bool identityOf (const juce::File& f, FileIdentity& id)
+{
+    void* h = openShareReadOnly (f);
+    if (h == invalidHandle()) return false;
+    const bool ok = identityOfHandle (h, id);
+    CloseHandle (h);
+    return ok;
+}
+// the locator's own handle, read sharing only: while it is open nobody can write, replace or delete the file
+class IdentityCheckedStream : public juce::InputStream
+{
+public:
+    IdentityCheckedStream (const juce::File& f, const FileIdentity& expected)
+    {
+        h = openShareReadOnly (f);
+        if (h == invalidHandle()) return;
+        FileIdentity now;
+        if (! identityOfHandle (h, now) || now != expected) { CloseHandle (h); h = invalidHandle(); return; }
+        len = now.size;
+    }
+    ~IdentityCheckedStream() override { if (h != invalidHandle()) CloseHandle (h); }
+    bool openedOk() const { return h != invalidHandle(); }
+    bool stillIs (const FileIdentity& expected) const { FileIdentity now; return h != invalidHandle() && identityOfHandle (h, now) && now == expected; }
+    juce::int64 getTotalLength() override { return len; }
+    bool isExhausted() override { return pos >= len; }
+    juce::int64 getPosition() override { return pos; }
+    bool setPosition (juce::int64 p) override { if (p < 0) return false; pos = p; return true; }
+    int read (void* dest, int n) override
+    {
+        if (h == invalidHandle() || n <= 0) return 0;
+        unsigned long got = 0;
+        if (SetFilePointerEx (h, (long long) pos, nullptr, kFileBegin) == 0 || ReadFile (h, dest, (unsigned long) n, &got, nullptr) == 0) return 0;
+        pos += (juce::int64) got;
+        return (int) got;
+    }
+private:
+    void* h = invalidHandle();
+    juce::int64 len = 0, pos = 0;
+};
+#endif
+
+bool archiveHoldsEntry (const juce::File& archive, const String& entry, const String& hash, const MonolithLimits& lim)
+{
+    FileIdentity before;
+    if (! identityOf (archive, before)) return false;           // a regular file, identity recorded before validation
+    std::vector<MonolithEntry> entries; juce::StringArray problems;
+    if (! validateMonolith (archive, entries, problems, lim)) return false;
+    if (archiveLocateStageHookForTests) archiveLocateStageHookForTests (archive, 0);
+    const MonolithEntry* want = nullptr;
+    for (auto& e : entries) if (! e.directory && e.name == entry) { want = &e; break; }
+    if (want == nullptr || (want->method != 0 && want->method != 8)) return false;
+    IdentityCheckedStream in (archive, before);
+    if (! in.openedOk()) return false;                          // swapped since validation (or not a regular file)
+    juce::uint8 lh[30];
+    if (! in.setPosition ((juce::int64) want->localOffset) || in.read (lh, 30) != 30 || rd32 (lh) != 0x04034b50) return false;
+    const juce::int64 dataStart = (juce::int64) want->localOffset + 30 + rd16 (lh + 26) + rd16 (lh + 28);
+    if (! in.setPosition (dataStart)) return false;
+    juce::SubregionStream region (&in, dataStart, (juce::int64) want->compressedSize, false);
+    std::unique_ptr<juce::InputStream> inflater;
+    if (want->method == 8) inflater = std::make_unique<juce::GZIPDecompressorInputStream> (&region, false, juce::GZIPDecompressorInputStream::deflateFormat, -1);
+    juce::InputStream& src = inflater != nullptr ? *inflater : static_cast<juce::InputStream&> (region);
+    constexpr int kChunk = 1 << 16;
+    juce::HeapBlock<char> buf (kChunk);
+    Sha256 sha; juce::uint32 crc = 0; juce::uint64 n = 0;
+    for (;;)
+    {
+        // never more than one byte past the declared size is asked for, so overlong output is seen without reading it all
+        const juce::uint64 left = want->size - n;
+        const int ask = (int) std::min<juce::uint64> ((juce::uint64) kChunk, left + 1);
+        const int r = src.read (buf, ask);
+        if (r <= 0) break;
+        n += (juce::uint64) r;
+        if (n > want->size) return false;                       // more bytes than declared
+        crc = crcUpdate (crc, buf, (size_t) r);
+        sha.update (buf, (size_t) r);
+    }
+    if (archiveLocateStageHookForTests) archiveLocateStageHookForTests (archive, 1);
+    if (! in.stillIs (before)) return false;                    // changed while hashing
+    if (n != want->size) return false;                          // fewer bytes than declared
+    if (crc != want->crc) return false;
+    return String (sha.finishHex()).equalsIgnoreCase (hash);
+}
+
+// A2 steps 2 and 3 for one search folder: same-name files and other .dudukitz files, each in juce::File order.
+// Directory links are not followed (A2 allows either; this avoids link cycles).
+void collectCandidates (const juce::File& folder, const String& name, juce::Array<juce::File>& sameName, juce::Array<juce::File>& kits)
+{
+    // std::filesystem (hr25 #4, hr28 #4/#5): every folder name, dot-only ones included; folder links are not followed;
+    // only regular files are listed. Each folder is listed on its own: a folder that cannot be opened or read is
+    // skipped (its contents only), and the walk goes on with its siblings. A search folder that does not exist (or
+    // cannot be listed) yields nothing, without a problem.
+    String root = folder.getFullPathName();
+   #if JUCE_WINDOWS
+    if (root.length() == 2 && juce::CharacterFunctions::isLetter (root[0]) && root[1] == ':') root << "\\";   // "D:" = that drive's root
+    const std::filesystem::path start (root.toWideCharPointer());
+   #else
+    const std::filesystem::path start (root.toStdString());
+   #endif
+    if (start.empty()) return;
+    juce::Array<juce::File> s, k;
+    std::vector<std::filesystem::path> pending { start };
+    const auto opts = std::filesystem::directory_options::skip_permission_denied;
+    while (! pending.empty())
+    {
+        const auto dir = pending.back();
+        pending.pop_back();
+        std::error_code ec;
+        std::filesystem::directory_iterator it (dir, opts, ec), end;
+        for (; ! ec && it != end; it.increment (ec))   // an error while listing ends this folder only
+        {
+            std::error_code tec;
+            const auto own = it->symlink_status (tec);
+            if (tec) continue;
+            if (std::filesystem::is_directory (own)) { pending.push_back (it->path()); continue; }   // folder links are not followed
+            if (! it->is_regular_file (tec)) continue;
+            const auto f = fileOf (it->path());
+            if (name.isNotEmpty() && sameFileName (f.getFileName(), name)) s.add (f);
+            else if (f.getFileExtension().equalsIgnoreCase (".dudukitz")) k.add (f);
+        }
+    }
+    std::sort (s.begin(), s.end());
+    std::sort (k.begin(), k.end());
+    sameName.addArray (s); kits.addArray (k);
+}
+} // namespace
+
+ArchiveLocation locateOriginArchive (const SampleRef& ref, const juce::Array<juce::File>& searchFolders, const ArchiveSearchOptions& options)
+{
+    ArchiveLocation out;
+    // A1: every field is needed; without a hash there is no safe way to tell the right archive from a namesake
+    if (ref.originArchive.isEmpty()) { out.problems.add ("the sample has no recorded archive"); return out; }
+    if (ref.originEntry.isEmpty())   { out.problems.add ("the sample has no recorded archive entry"); return out; }
+    if (ref.fileHash.isEmpty())      { out.problems.add ("the sample has no recorded file hash, so a moved archive cannot be verified"); return out; }
+
+    const String name = lexicalBasename (ref.originArchive);
+    const String shown = name.replace ("\r", "\\r").replace ("\n", "\\n");
+    bool capHit = false;
+    try
+    {
+        std::set<juce::File> examined;
+        auto examine = [&] (const juce::File& f) -> bool
+        {
+            examined.insert (f);
+            out.tried.add (f.getFullPathName());
+            bool ok = false;
+            try { ok = archiveHoldsEntry (f, ref.originEntry, ref.fileHash, options.limits); } catch (...) { ok = false; }
+            if (ok) out.archive = f;
+            return ok;
+        };
+        // step 1: the recorded archive itself
+        const bool recordedUsable = lexicallyAbsolute (ref.originArchive);
+        const juce::File recorded = recordedUsable ? juce::File (ref.originArchive) : juce::File();
+        bool found = recordedUsable && isRegularFile (recorded) && examine (recorded);
+        if (! found)
+        {
+            // steps 2 and 3, over every search folder in order
+            juce::Array<juce::File> sameName, kits;
+            for (auto& d : searchFolders)
+            {
+                try { collectCandidates (d, name, sameName, kits); } catch (...) {}
+            }
+            juce::Array<juce::File> pool; pool.addArray (sameName); pool.addArray (kits);
+            const int cap = std::max (0, options.maxCandidates);
+            int used = 0;
+            for (auto& f : pool)
+            {
+                if (examined.count (f) != 0) continue;
+                if (used >= cap) { capHit = true; break; }
+                ++used;
+                if (examine (f)) { found = true; break; }
+            }
+        }
+        if (found)
+        {
+            out.moved = ! (recordedUsable && out.archive == recorded);
+            out.problems.clear();
+            return out;
+        }
+    }
+    catch (...) {}
+    // A5: exactly one single-line diagnostic naming the recorded archive
+    out.archive = juce::File(); out.moved = false;
+    String line = "could not find a verified copy of \"" + shown + "\" (" + String (out.tried.size()) + " candidate(s) examined, none holds the sample with its recorded hash)";
+    if (capHit) line << "; the search stopped at the candidate limit of " << String (std::max (0, options.maxCandidates)) << " before every candidate was examined";
+    out.problems.clear();
+    out.problems.add (line);
+    return out;
 }
 } // namespace sd

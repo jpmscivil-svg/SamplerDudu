@@ -534,5 +534,205 @@
   "replace": "    if (false)\n",
   "filter": "cache_cleanup",
   "why": "C3 S2: a cache root that is itself a link or junction is skipped and reported, never cleaned through"
+ },
+ {
+  "id": "M-C6-01",
+  "file": "core/src/Presets.cpp",
+  "find": "    if (ref.fileHash.isEmpty())      {",
+  "replace": "    if (false)                       {",
+  "filter": "archive_locate",
+  "why": "C6 A1: no file hash means no search (nothing examined)"
+ },
+ {
+  "id": "M-C6-02",
+  "file": "core/src/Presets.cpp",
+  "find": "    bool found = recordedUsable && isRegularFile (recorded) && examine (recorded);",
+  "replace": "    bool found = false;",
+  "filter": "archive_locate",
+  "why": "C6 A2.1: the recorded archive is examined first"
+ },
+ {
+  "id": "M-C6-03",
+  "file": "core/src/Presets.cpp",
+  "find": "    return p.startsWithChar ('/');",
+  "replace": "    return true;",
+  "filter": "archive_locate",
+  "why": "C6 A2: a relative recorded path is never resolved against the working directory"
+ },
+ {
+  "id": "M-C6-04",
+  "file": "core/src/Presets.cpp",
+  "find": "            if (std::filesystem::is_directory (own)) { pending.push_back (it->path()); continue; }   // folder links are not followed",
+  "replace": "            if (std::filesystem::is_directory (own)) continue;",
+  "filter": "archive_locate",
+  "why": "C6 A2: search folders are searched at any depth"
+ },
+ {
+  "id": "M-C6-05",
+  "file": "core/src/Presets.cpp",
+  "find": "        else if (f.getFileExtension().equalsIgnoreCase (\".dudukitz\")) k.add (f);",
+  "replace": "        else if (false) k.add (f);",
+  "filter": "archive_locate",
+  "why": "C6 A2.3: a renamed kit is found by content (.dudukitz pass)"
+ },
+ {
+  "id": "M-C6-06",
+  "file": "core/src/Presets.cpp",
+  "find": "    std::sort (s.begin(), s.end());",
+  "replace": "    std::sort (s.begin(), s.end(), [] (const juce::File& a, const juce::File& b) { return b < a; });",
+  "filter": "archive_locate",
+  "why": "C6 A2: candidates within a folder follow juce::File order"
+ },
+ {
+  "id": "M-C6-07",
+  "file": "core/src/Presets.cpp",
+  "find": "            juce::Array<juce::File> pool; pool.addArray (sameName); pool.addArray (kits);",
+  "replace": "            juce::Array<juce::File> pool; pool.addArray (kits); pool.addArray (sameName);",
+  "filter": "archive_locate",
+  "why": "C6 A2: same-name files in every folder come before renamed kits"
+ },
+ {
+  "id": "M-C6-08",
+  "file": "core/src/Presets.cpp",
+  "find": "                if (examined.count (f) != 0) continue;",
+  "replace": "",
+  "filter": "archive_locate",
+  "why": "C6 A2: a file is examined at most once"
+ },
+ {
+  "id": "M-C6-09",
+  "file": "core/src/Presets.cpp",
+  "find": "    if (! validateMonolith (archive, entries, problems, lim)) return false;",
+  "replace": "    validateMonolith (archive, entries, problems, lim);",
+  "filter": "archive_locate",
+  "why": "C6 A3: a candidate must pass validateMonolith"
+ },
+ {
+  "id": "M-C6-10",
+  "file": "core/src/Presets.cpp",
+  "find": "    if (! validateMonolith (archive, entries, problems, lim)) return false;",
+  "replace": "    if (! validateMonolith (archive, entries, problems, MonolithLimits())) return false;",
+  "filter": "archive_locate",
+  "why": "C6 A3: the supplied MonolithLimits govern validation"
+ },
+ {
+  "id": "M-C6-11",
+  "file": "core/src/Presets.cpp",
+  "find": "    for (auto& e : entries) if (! e.directory && e.name == entry) { want = &e; break; }",
+  "replace": "    for (auto& e : entries) if (! e.directory && e.name.equalsIgnoreCase (entry)) { want = &e; break; }",
+  "filter": "archive_locate",
+  "why": "C6 A3: the entry name must match exactly"
+ },
+ {
+  "id": "M-C6-12",
+  "file": "core/src/Presets.cpp",
+  "find": "    if (n != want->size) return false;                          // fewer bytes than declared",
+  "replace": "",
+  "filter": "archive_locate",
+  "why": "C6 A3: exactly the declared size (no fewer bytes)"
+ },
+ {
+  "id": "M-C6-13",
+  "file": "core/src/Presets.cpp",
+  "find": "    if (crc != want->crc) return false;",
+  "replace": "",
+  "filter": "archive_locate",
+  "why": "C6 A3: the CRC-32 must match"
+ },
+ {
+  "id": "M-C6-14",
+  "file": "core/src/Presets.cpp",
+  "find": "    return String (sha.finishHex()).equalsIgnoreCase (hash);",
+  "replace": "    return true;",
+  "filter": "archive_locate",
+  "why": "C6 A3: the SHA-256 must equal fileHash (a namesake with other bytes is rejected)"
+ },
+ {
+  "id": "M-C6-15",
+  "file": "core/src/Presets.cpp",
+  "find": "    return String (sha.finishHex()).equalsIgnoreCase (hash);",
+  "replace": "    return String (sha.finishHex()) == hash;",
+  "filter": "archive_locate",
+  "why": "C6 A3: the hash is compared case-insensitively"
+ },
+ {
+  "id": "M-C6-16",
+  "file": "core/src/Presets.cpp",
+  "find": "                if (examine (f)) { found = true; break; }",
+  "replace": "                if (examine (f)) { found = true; }",
+  "filter": "archive_locate",
+  "why": "C6 A4: the first accepted candidate is returned and nothing after it is examined"
+ },
+ {
+  "id": "M-C6-17",
+  "file": "core/src/Presets.cpp",
+  "find": "            out.moved = ! (recordedUsable && out.archive == recorded);",
+  "replace": "            out.moved = false;",
+  "filter": "archive_locate",
+  "why": "C6 A4: moved is true when the archive is not the recorded one"
+ },
+ {
+  "id": "M-C6-18",
+  "file": "core/src/Presets.cpp",
+  "find": "                if (used >= cap) { capHit = true; break; }",
+  "replace": "                if (used > cap) { capHit = true; break; }",
+  "filter": "archive_locate",
+  "why": "C6 A5: at most maxCandidates search-folder candidates are examined"
+ },
+ {
+  "id": "M-C6-19",
+  "file": "core/src/Presets.cpp",
+  "find": "    if (capHit) line << \"; the search stopped",
+  "replace": "    if (false) line << \"; the search stopped",
+  "filter": "archive_locate",
+  "why": "C6 A5: the diagnostic says 'limit' when the cap left a candidate unexamined"
+ },
+ {
+  "id": "M-C6-20",
+  "file": "core/src/Presets.cpp",
+  "find": "    const String shown = name.replace (\"\\r\", \"\\\\r\").replace (\"\\n\", \"\\\\n\");",
+  "replace": "    const String shown = name;",
+  "filter": "archive_locate",
+  "why": "C6 A5: line breaks in the archive name are rendered as \\r and \\n"
+ },
+ {
+  "id": "M-C6-21",
+  "file": "core/src/Presets.cpp",
+  "find": "    return std::filesystem::is_regular_file (std::filesystem::status (p, ec));",
+  "replace": "    return ! std::filesystem::is_directory (std::filesystem::status (p, ec));",
+  "filter": "archive_locate",
+  "why": "C6 A2: only regular files are candidates (a FIFO is never opened)"
+ },
+ {
+  "id": "M-C6-22",
+  "file": "core/src/Presets.cpp",
+  "find": "        const int ask = (int) std::min<juce::uint64> ((juce::uint64) kChunk, left + 1);",
+  "replace": "        const int ask = (int) std::min<juce::uint64> ((juce::uint64) kChunk, left);",
+  "filter": "archive_locate",
+  "why": "C6 A3: an entry that yields more than its declared size is rejected (no truncating read)"
+ },
+ {
+  "id": "M-C6-24",
+  "file": "core/src/Presets.cpp",
+  "find": "    if (! in.stillIs (before)) return false;                    // changed while hashing\n",
+  "replace": "",
+  "filter": "archive_locate",
+  "why": "C6 A3 (hr23 #1): a candidate whose path changed while it was hashed is rejected"
+ },
+ {
+  "id": "M-C6-25",
+  "file": "core/src/Presets.cpp",
+  "find": "\n            && cSec == o.cSec && cNsec == o.cNsec;",
+  "replace": ";",
+  "filter": "archive_locate",
+  "why": "C6 A3 (hr25 #2): the identity includes the change time (a rewrite with the modification time put back is seen)"
+ },
+ {
+  "id": "M-C6-26",
+  "file": "core/src/Presets.cpp",
+  "find": "            if (! it->is_regular_file (tec)) continue;\n",
+  "replace": "",
+  "filter": "archive_locate",
+  "why": "C6 A2 (hr25 #4): the search lists regular files only"
  }
 ]
