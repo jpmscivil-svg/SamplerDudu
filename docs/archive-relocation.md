@@ -26,15 +26,18 @@ else                                { /* where.problems[0]: one line saying why 
 1. **Needs all three fields.** If the archive path, the entry name or the file hash is empty, nothing is searched and
    one problem is returned. Without a hash there is no safe way to tell the right kit from a namesake.
 2. **Order of candidates.**
-   1. the recorded archive itself, if the recorded path is absolute and the file exists (a relative path is never
-      resolved, not against the working directory either);
+   1. the recorded archive itself, if the recorded path is absolute and is a regular file (a relative path is never
+      resolved, not against the working directory either). Absolute means `/...` on Linux and macOS; on Windows only
+      a drive path `X:\...` or `X:/...`, or a network path `\\server\share\...` with a server and a share name.
+      On Windows `\Kit.dudukitz`, `C:Kit.dudukitz` and `///Kit.dudukitz` are relative to a drive or folder and are not used;
    2. in each search folder, in the order given: every file at any depth with the same file name as the recorded
       archive (exact case on Linux; any case on Windows and macOS), in `juce::File` order;
    3. then, in each search folder in order: every other `.dudukitz` file (extension in any case), in `juce::File` order.
       This is how a renamed kit is found: by its content, not its name.
 
-   A file is examined at most once, even if search folders overlap. A search folder that does not exist is skipped.
-   Links to folders are not followed (no link cycles).
+   Only regular files are candidates: a pipe (FIFO), device or folder with a fitting name is never opened (its type
+   is checked first, without opening it). A file is examined at most once, even if search folders overlap. A search
+   folder that does not exist is skipped. Links to folders are not followed (no link cycles).
 3. **Verification.** A candidate is accepted only if `validateMonolith` accepts it with the given `MonolithLimits`, it
    holds a file entry named exactly `originEntry`, and that entry yields exactly its declared size, its recorded
    CRC-32 and the SHA-256 `fileHash` (compared in any case). Stored and deflated entries both work. The bytes are hashed
@@ -49,13 +52,20 @@ else                                { /* where.problems[0]: one line saying why 
    the candidate **limit**.
 6. **Read only.** Archives are opened for reading only. Nothing is extracted, cached, created, renamed or deleted.
 7. **Speed.** 64 candidate kits of 20 x 64 KB samples, the last one matching, take well under the 3 s bound
-   (about 0.03 s on a Linux runner): only the central directory and the one wanted entry of each candidate are read.
+   (about 0.03 s on a Linux runner). What is read from each examined candidate: `validateMonolith` reads the archive
+   tail (end record and up to 64 KB of comment), the whole central directory and every entry's local header; then
+   only the wanted entry's data is read and hashed. Other entries' data is never read. The test asserts the bound only
+   in a Release build with `OBS_RUNNER` set (the A7 conditions) and otherwise prints the time.
 
 ## Limits
 - A sample imported from an older manifest may have no hash: it is never searched for (rule 1).
 - Only the recorded entry name is looked for. A kit that was repacked with the sample under another name is not found.
 - The search walks every file under the search folders. Very large folders make it slower, though only candidates
   whose name or extension fits are opened, and at most `maxCandidates` of them.
+- Known limits accepted by the review: if an archive is replaced on disk while it is being checked, the bytes that
+  are hashed are still the ones compared with `fileHash`, and the later extraction validates the archive again; and a
+  deflate stream that is damaged after the declared number of bytes looks the same as its end to JUCE's decoder (the
+  bytes themselves are fixed by the exact length, CRC-32 and SHA-256 checks).
 - The caller decides what to do with a moved kit. The later plugin wiring should tell the user when a kit was found
   somewhere else and must not rewrite the saved path silently.
 

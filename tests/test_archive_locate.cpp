@@ -6,7 +6,13 @@
 #include "sd/Sha256.h"
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <map>
+#if ! JUCE_WINDOWS
+ #include <fcntl.h>
+ #include <sys/stat.h>
+ #include <unistd.h>
+#endif
 
 using namespace sd;
 using juce::File;
@@ -39,6 +45,7 @@ struct Ent
     juce::uint32 crcXor = 0;   // applied to the recorded CRC-32
     int truncate = 0;          // bytes dropped from the end of the stored/compressed body (recorded compressed size follows)
     int sizeAdd = 0;           // added to the recorded uncompressed size
+    bool crcOfDeclared = false; // the recorded CRC-32 covers only the declared-length prefix of the data
 };
 Ent text (const String& name, const String& t) { Ent e; e.name = name; e.data.append (t.toRawUTF8(), t.getNumBytesAsUTF8()); return e; }
 Ent sample (const String& name, int seed, int size, bool deflate = false) { Ent e; e.name = name; e.data = bytes (seed, size); e.deflate = deflate; return e; }
@@ -57,7 +64,9 @@ juce::MemoryBlock zip (const std::vector<Ent>& es)
             body = c.getMemoryBlock();
         }
         if (e.truncate > 0) body.setSize ((size_t) std::max (0, (int) body.getSize() - e.truncate));
-        Cd r { e.name.toStdString(), crc32 (e.data) ^ e.crcXor, (juce::uint32) body.getSize(),
+        const auto declared = (size_t) ((juce::int64) e.data.getSize() + e.sizeAdd);
+        const auto crcData = e.crcOfDeclared ? juce::MemoryBlock (e.data.getData(), std::min (declared, e.data.getSize())) : e.data;
+        Cd r { e.name.toStdString(), crc32 (crcData) ^ e.crcXor, (juce::uint32) body.getSize(),
                (juce::uint32) ((juce::int64) e.data.getSize() + e.sizeAdd), (juce::uint32) o.getPosition(), e.deflate ? 8 : 0 };
         le32 (o, 0x04034b50); le16 (o, 20); le16 (o, 0); le16 (o, r.method); le16 (o, 0); le16 (o, 0x21);
         le32 (o, r.crc); le32 (o, r.csize); le32 (o, r.size); le16 (o, (int) r.name.size()); le16 (o, 0);
@@ -128,7 +137,7 @@ void checkNotFound (const ArchiveLocation& r, const String& basename, bool limit
     const auto p = r.problems[0];
     CHECK_MSG (p.isNotEmpty() && ! p.containsAnyOf ("\r\n"), p);
     CHECK_MSG (hasToken (p, basename, false), p);
-    CHECK_MSG (hasToken (p, "limit", true) == limit, p);
+    if (limit) CHECK_MSG (hasToken (p, "limit", true), p);   // otherwise the wording is free (A5)
 }
 
 struct Snap { juce::int64 size, mtime; String hash; };
@@ -174,13 +183,26 @@ TEST (archive_locate, a1_bad_input_never_throws)
 {
     Tree t ("a1b");
     t.put ("lib/Kit.dudukitz", bytes (9, 100));                  // not a ZIP
-    t.put ("lib/Empty.dudukitz", {});                            // empty file
     t.kit ("lib/sub/Kit.dudukitz", { text ("kit.json", "{}"), kick (true) });
     t.f ("lib/dir.dudukitz").createDirectory();                  // a folder named like a kit is not a candidate
     SampleRef ref; ref.originArchive = String ("/nowhere/") + String::charToString (0x00e9) + "/Kit.dudukitz"; ref.originEntry = kEntry; ref.fileHash = kHash;
     const auto r = locateOriginArchive (ref, { t.f ("lib"), File(), t.f ("missing"), t.f ("lib/Kit.dudukitz") });
     CHECK_MSG (r.archive == t.f ("lib/sub/Kit.dudukitz") && r.moved && r.problems.isEmpty(), show (r));
     CHECK_MSG (r.tried == paths ({ t.f ("lib/Kit.dudukitz"), t.f ("lib/sub/Kit.dudukitz") }), show (r));
+}
+
+TEST (archive_locate, a1_empty_and_garbage_kits_are_rejected_on_the_rename_pass)
+{
+    Tree t ("a1c");
+    const auto empty = t.f ("lib/Empty.dudukitz");
+    empty.getParentDirectory().createDirectory();
+    CHECK (empty.create().wasOk());                              // a real zero-byte file
+    CHECK (empty.existsAsFile() && empty.getSize() == 0);
+    t.put ("lib/Garbage.dudukitz", bytes (9, 100));
+    t.kit ("lib/zz.dudukitz", { text ("kit.json", "{}"), kick() });
+    const auto r = locateOriginArchive (refTo (t.f ("gone/Kit.dudukitz")), { t.f ("lib") });
+    CHECK_MSG (r.archive == t.f ("lib/zz.dudukitz") && r.moved && r.problems.isEmpty(), show (r));
+    CHECK_MSG (r.tried == paths ({ empty, t.f ("lib/Garbage.dudukitz"), t.f ("lib/zz.dudukitz") }), show (r));
 }
 
 // ------------------------------------------------------------------------------------------------ A2 candidates and order
@@ -268,6 +290,42 @@ TEST (archive_locate, a2_relative_recorded_path_is_never_resolved)
     for (auto& p : r.tried) CHECK_MSG (File::isAbsolutePath (p), p);
 }
 
+TEST (archive_locate, a2_drive_or_folder_relative_paths_are_never_resolved)
+{
+    Tree t ("a2winrel");
+    t.kit ("Kit.dudukitz", { text ("kit.json", "{}"), kick() });
+    Cwd cwd (t.root);
+    for (auto p : { "Kit.dudukitz", "./Kit.dudukitz", "\\Kit.dudukitz", "///Kit.dudukitz", "\\\\\\Kit.dudukitz", "C:Kit.dudukitz",
+                    "\\\\server", "\\\\\\server\\share\\Kit.dudukitz", "//server//Kit.dudukitz" })
+    {
+        SampleRef ref; ref.originArchive = p; ref.originEntry = kEntry; ref.fileHash = kHash;
+        const auto r = locateOriginArchive (ref, {});
+        CHECK_MSG (r.tried.isEmpty() && r.archive == File() && r.problems.size() == 1, String (p) + ": " + show (r));
+    }
+}
+
+TEST (archive_locate, a2_only_regular_files_are_candidates)
+{
+   #if ! JUCE_WINDOWS
+    Tree t ("a2fifo");
+    const auto fifo = t.f ("lib/a/Kit.dudukitz");
+    fifo.getParentDirectory().createDirectory();
+    CHECK (mkfifo (fifo.getFullPathName().toRawUTF8(), 0600) == 0);
+    // keep a writer open with some bytes in it, so a locator that wrongly opened the FIFO fails the test instead of hanging
+    const int fd = open (fifo.getFullPathName().toRawUTF8(), O_RDWR | O_NONBLOCK);
+    CHECK (fd >= 0);
+    if (fd >= 0) CHECK (write (fd, "PK\x03\x04 not an archive", 19) == 19);
+    const auto real = t.kit ("lib/b/Kit.dudukitz", { text ("kit.json", "{}"), kick() });
+    t.f ("lib/c.dudukitz").createDirectory();                      // a folder named like a kit
+    const auto r = locateOriginArchive (refTo (t.f ("gone/Kit.dudukitz")), { t.f ("lib") });
+    CHECK_MSG (r.archive == real && r.tried == paths ({ real }), show (r));
+    // the recorded archive itself is a FIFO: not examined, the search goes on
+    const auto r2 = locateOriginArchive (refTo (fifo), { t.f ("lib") });
+    CHECK_MSG (r2.archive == real && r2.moved && r2.tried == paths ({ real }), show (r2));
+    if (fd >= 0) close (fd);
+   #endif
+}
+
 TEST (archive_locate, a2_missing_search_folder_is_skipped)
 {
     Tree t ("a2missing");
@@ -313,15 +371,16 @@ TEST (archive_locate, a3_crc_must_match)
 
 TEST (archive_locate, a3_exact_length_is_required)
 {
-    // deflated: declared one byte longer or shorter than the content; truncated compressed body
+    // deflated: declared one byte longer or shorter than the content; truncated compressed body; overlong after a matching prefix
     for (int c = 0; c < 4; ++c)
     {
         Tree t ("a3len" + String (c));
-        auto e = kick (c != 3);
+        auto e = kick (true);
         if (c == 0) e.sizeAdd = 1;
         if (c == 1) e.sizeAdd = -1;
         if (c == 2) e.truncate = 50;
-        if (c == 3) { e.sizeAdd = 0; e.truncate = 0; e.data.append ("x", 1); }   // stored: one byte more than the hashed sample
+        if (c == 3) { e.data.append ("x", 1); e.sizeAdd = -1; e.crcOfDeclared = true; }   // CRC and SHA-256 match the declared
+                                                                                       // 3000-byte prefix, the entry yields 3001
         t.kit ("lib/Kit.dudukitz", { text ("kit.json", "{}"), e });
         const auto r = locateOriginArchive (refTo (t.f ("gone/Kit.dudukitz")), { t.f ("lib") });
         CHECK_MSG (r.tried.size() == 1, String (c) + " " + show (r));
@@ -495,5 +554,13 @@ TEST (archive_locate, a7_sixty_four_archives_under_three_seconds)
     }
     std::sort (secs.begin(), secs.end());
     sdt::note ("archive_locate_a7_median_s", secs[1]);
-    CHECK_MSG (secs[1] < 3.0, String (secs[1]));
+    // the bound is asserted only where A7 defines it: a Release build on an acceptance runner (OBS_RUNNER set)
+    const auto* runner = std::getenv ("OBS_RUNNER");
+   #if defined (NDEBUG)
+    const bool timed = runner != nullptr && *runner != 0;
+   #else
+    const bool timed = false;
+   #endif
+    if (timed) CHECK_MSG (secs[1] < 3.0, String (secs[1]));
+    else sdt::log ("archive_locate a7 median " + String (secs[1], 3) + " s (not asserted: needs a Release build with OBS_RUNNER set)");
 }

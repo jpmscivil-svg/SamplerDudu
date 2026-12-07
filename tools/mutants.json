@@ -546,7 +546,7 @@
  {
   "id": "M-C6-02",
   "file": "core/src/Presets.cpp",
-  "find": "    bool found = recordedUsable && recorded.existsAsFile() && examine (recorded);",
+  "find": "    bool found = recordedUsable && isRegularFile (recorded) && examine (recorded);",
   "replace": "    bool found = false;",
   "filter": "archive_locate",
   "why": "C6 A2.1: the recorded archive is examined first"
@@ -694,5 +694,21 @@
   "replace": "    const String shown = name;",
   "filter": "archive_locate",
   "why": "C6 A5: line breaks in the archive name are rendered as \\r and \\n"
+ },
+ {
+  "id": "M-C6-21",
+  "file": "core/src/Presets.cpp",
+  "find": "    return std::filesystem::is_regular_file (std::filesystem::status (p, ec));",
+  "replace": "    return ! std::filesystem::is_directory (std::filesystem::status (p, ec));",
+  "filter": "archive_locate",
+  "why": "C6 A2: only regular files are candidates (a FIFO is never opened)"
+ },
+ {
+  "id": "M-C6-22",
+  "file": "core/src/Presets.cpp",
+  "find": "        const int ask = (int) std::min<juce::uint64> ((juce::uint64) kChunk, left + 1);",
+  "replace": "        const int ask = (int) std::min<juce::uint64> ((juce::uint64) kChunk, left);",
+  "filter": "archive_locate",
+  "why": "C6 A3: an entry that yields more than its declared size is rejected (no truncating read)"
  }
 ]

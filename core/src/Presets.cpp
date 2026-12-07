@@ -10,6 +10,7 @@ extern "C" __declspec (dllimport) int __stdcall MoveFileExW (const wchar_t*, con
 #include <map>
 #include <algorithm>
 #include <cstring>
+#include <filesystem>
 
 namespace sd
 {
@@ -1041,8 +1042,18 @@ namespace
 bool lexicallyAbsolute (const String& p)
 {
    #if JUCE_WINDOWS
-    if (p.length() >= 3 && juce::CharacterFunctions::isLetter (p[0]) && p[1] == ':' && (p[2] == '\\' || p[2] == '/')) return true;
-    return p.startsWith ("\\\\") || p.startsWith ("//");
+    // drive-absolute X:\ or X:/, or UNC \\server\share\... (non-empty server and share, no third leading separator).
+    // "\x", "C:x", "///x" and the like are relative to a drive or folder and are never resolved.
+    auto sep = [] (juce::juce_wchar c) { return c == '\\' || c == '/'; };
+    if (p.length() >= 3 && juce::CharacterFunctions::isLetter (p[0]) && p[1] == ':' && sep (p[2])) return true;
+    if (p.length() < 2 || ! sep (p[0]) || ! sep (p[1])) return false;
+    int i = 2;
+    const int serverStart = i;
+    while (i < p.length() && ! sep (p[i])) ++i;
+    if (i == serverStart || i >= p.length()) return false;          // empty server (a third separator) or no share
+    const int shareStart = ++i;
+    while (i < p.length() && ! sep (p[i])) ++i;
+    return i > shareStart;
    #else
     return p.startsWithChar ('/');
    #endif
@@ -1056,6 +1067,18 @@ String lexicalBasename (const String& p)
    #else
     return p.fromLastOccurrenceOf ("/", false, false);
    #endif
+}
+
+// A2: only regular files are candidates (a FIFO, device or folder is never opened). Status only, nothing is opened.
+bool isRegularFile (const juce::File& f)
+{
+    std::error_code ec;
+   #if JUCE_WINDOWS
+    const std::filesystem::path p (f.getFullPathName().toWideCharPointer());
+   #else
+    const std::filesystem::path p (f.getFullPathName().toStdString());
+   #endif
+    return std::filesystem::is_regular_file (std::filesystem::status (p, ec));
 }
 
 bool sameFileName (const String& a, const String& b)
@@ -1114,6 +1137,8 @@ void collectCandidates (const juce::File& folder, const String& name, juce::Arra
         if (name.isNotEmpty() && sameFileName (f.getFileName(), name)) s.add (f);
         else if (f.getFileExtension().equalsIgnoreCase (".dudukitz")) k.add (f);
     }
+    s.removeIf ([] (const juce::File& f) { return ! isRegularFile (f); });
+    k.removeIf ([] (const juce::File& f) { return ! isRegularFile (f); });
     std::sort (s.begin(), s.end());
     std::sort (k.begin(), k.end());
     sameName.addArray (s); kits.addArray (k);
@@ -1146,7 +1171,7 @@ ArchiveLocation locateOriginArchive (const SampleRef& ref, const juce::Array<juc
         // step 1: the recorded archive itself
         const bool recordedUsable = lexicallyAbsolute (ref.originArchive);
         const juce::File recorded = recordedUsable ? juce::File (ref.originArchive) : juce::File();
-        bool found = recordedUsable && recorded.existsAsFile() && examine (recorded);
+        bool found = recordedUsable && isRegularFile (recorded) && examine (recorded);
         if (! found)
         {
             // steps 2 and 3, over every search folder in order
