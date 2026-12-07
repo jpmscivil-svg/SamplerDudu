@@ -148,7 +148,8 @@ struct CacheReferenceSources
 };
 struct CacheReferences
 {
-    std::vector<juce::File> keep;         // each referenced folder once, as cacheRoot.getChildFile (<name>), File order
+    std::vector<juce::File> keep;         // each referenced folder once, in File order, as the lexical direct child of
+                                          // cacheRoot (its full path + separator + <name>; no "~" expansion, E1)
     juce::StringArray problems;           // one line per unusable source: "<identifier>: <reason>"
 };
 CacheReferences collectCacheReferences (const juce::File& cacheRoot, const CacheReferenceSources& sources);

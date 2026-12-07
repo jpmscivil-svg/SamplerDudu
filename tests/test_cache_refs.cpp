@@ -31,7 +31,7 @@ struct Root
         top = sdt::tempDir().getChildFile ("cr_" + name);
         top.deleteRecursively();
         cache = top.getChildFile ("cache");
-        cache.createDirectory();
+        CHECK_MSG (cache.createDirectory().wasOk() && cache.isDirectory(), cache.getFullPathName());   // fixture
     }
     File top, cache;
     String p (const String& rel) const { return top.getChildFile (rel).getFullPathName(); }   // absolute path under top
@@ -54,7 +54,7 @@ Kit kitOf (const std::vector<std::vector<L>>& pads, bool used = true)
 
 File writeKit (const File& f, const Kit& k)   // kit JSON as is (no relative paths derived from absolute ones)
 {
-    f.getParentDirectory().createDirectory();
+    CHECK (f.getParentDirectory().createDirectory().wasOk());
     CHECK (f.replaceWithText (kitToJson (k, File())));
     return f;
 }
@@ -159,6 +159,26 @@ TEST (cache_refs, k1_root_outside_and_non_absolute_reference_nothing)
     CHECK (res.problems.isEmpty());
 }
 
+TEST (cache_refs, k1_relative_abs_paths_are_never_read_against_the_working_directory)
+{
+    // the working directory is set so that a relative path read as juce::File would land inside the fixture cache
+    Root r ("k1cwd");
+    const auto oldCwd = File::getCurrentWorkingDirectory();
+    CacheReferenceSources s;
+    s.openKits.push_back (kitOf ({ { { "cache/" + A + "/x.wav" }, { "./cache/" + B + "/x.wav" } } }));
+    s.stateJson.add (kitToJson (kitOf ({ { { "cache/" + C + "/x.wav" } } }), File()));
+    s.kitFiles.add (writeKit (r.top.getChildFile ("elsewhere/k.dudukit"), kitOf ({ { { "cache/" + D + "/x.wav" } } })));
+    CHECK (r.top.setAsCurrentWorkingDirectory());
+    const auto res = collectCacheReferences (r.cache, s);
+    CacheReferenceSources s2; s2.openKits.push_back (kitOf ({ { { E + "/x.wav" } } }));
+    CHECK (r.cache.setAsCurrentWorkingDirectory());
+    const auto res2 = collectCacheReferences (r.cache, s2);
+    CHECK (oldCwd.setAsCurrentWorkingDirectory());
+    CHECK_KEEP (res, r);
+    CHECK_KEEP (res2, r);
+    CHECK (res.problems.isEmpty() && res2.problems.isEmpty());
+}
+
 TEST (cache_refs, k1_dot_segments_are_collapsed)
 {
     Root r ("k1dots");
@@ -220,7 +240,7 @@ TEST (cache_refs, k1_cache_root_given_with_dots_or_separator)
 TEST (cache_refs, k1_links_are_never_resolved)
 {
     Root r ("k1links");
-    const auto out = r.top.getChildFile ("outside"); out.getChildFile ("f").createDirectory();
+    const auto out = r.top.getChildFile ("outside"); CHECK (out.getChildFile ("f").createDirectory().wasOk());
     // a link inside the cache pointing outside: lexically inside the cache, so its name counts
     CHECK (out.createSymbolicLink (r.cache.getChildFile (A), false));
     // a link outside pointing into the cache: lexically outside, so it references nothing
@@ -279,19 +299,32 @@ TEST (cache_refs, k6_keep_entries_are_lexical_children_no_tilde_expansion)
 #if JUCE_WINDOWS
 TEST (cache_refs, k1_rootless_path_takes_the_cache_roots_drive)
 {
-    // E2: "\x" or "/x" (one leading separator) is read on cacheRoot's drive or share, not the process working drive
+    // E2: "\x" or "/x" (one leading separator) is read on cacheRoot's drive or share, not the process working drive.
+    // Meaningful only with the working directory on ANOTHER drive; without one the test reports SKIP (never a pass).
     Root r ("k1rootless");
     const auto full = r.cache.getFullPathName();
     CHECK (full[1] == ':');
+    File other;
+    juce::Array<File> roots; File::findFileSystemRoots (roots);
+    for (auto& d : roots)
+        if (d.isDirectory() && d.getFullPathName()[1] == ':' && ! d.getFullPathName().substring (0, 2).equalsIgnoreCase (full.substring (0, 2))) { other = d; break; }
+    if (other == File())
+    {
+        sdt::log ("SKIP cache_refs.k1_rootless_path_takes_the_cache_roots_drive: no second drive to use as the working directory");
+        sdt::note ("cache_refs_k1_rootless", "SKIP: no second drive");
+        return;
+    }
     const auto rootless = full.substring (2);   // "\…\cache"
     const auto oldCwd = File::getCurrentWorkingDirectory();
-    for (auto& d : { String ("C:\\"), String ("D:\\"), String ("Z:\\") })   // whatever the working drive is
-        if (File (d).isDirectory() && ! full.startsWithIgnoreCase (d)) { File (d).setAsCurrentWorkingDirectory(); break; }
+    CHECK (other.setAsCurrentWorkingDirectory());
+    const auto cwd = File::getCurrentWorkingDirectory().getFullPathName();
+    CHECK_MSG (! cwd.substring (0, 2).equalsIgnoreCase (full.substring (0, 2)), cwd);
     CacheReferenceSources s;
     s.openKits.push_back (kitOf ({ { { rootless + "\\" + A + "\\x.wav" }, { rootless.replaceCharacter ('\\', '/') + "/" + B + "/y.wav" } } }));
     const auto res = collectCacheReferences (r.cache, s);
-    oldCwd.setAsCurrentWorkingDirectory();
+    CHECK (oldCwd.setAsCurrentWorkingDirectory());
     CHECK_KEEP (res, r, A, B);
+    sdt::note ("cache_refs_k1_rootless", "ran with working drive " + cwd.substring (0, 2));
 }
 #endif
 
@@ -299,9 +332,9 @@ TEST (cache_refs, k1_rootless_path_takes_the_cache_roots_drive)
 TEST (cache_refs, k2_existence_is_irrelevant)
 {
     Root r ("k2");
-    r.cache.getChildFile (A).createDirectory();                 // referenced, exists
-    r.cache.getChildFile (C).createDirectory();                 // exists, unreferenced: never added
-    r.cache.getChildFile (D + ".part-000000000000").createDirectory();
+    CHECK (r.cache.getChildFile (A).createDirectory().wasOk());   // referenced, exists
+    CHECK (r.cache.getChildFile (C).createDirectory().wasOk());   // exists, unreferenced: never added
+    CHECK (r.cache.getChildFile (D + ".part-000000000000").createDirectory().wasOk());
     CacheReferenceSources s;
     s.openKits.push_back (kitOf ({ { { r.c (A + "/gone.wav") }, { r.c (B + "/missing.wav") } } }));   // B does not exist
     const auto res = collectCacheReferences (r.cache, s);
@@ -357,26 +390,46 @@ TEST (cache_refs, k3_unused_pads_of_open_kits_count)
     CHECK_KEEP (collectCacheReferences (r.cache, s), r, A, B);
 }
 
+// Kit JSON that loads with recoverable errors only: a kept layer, a layer without a path (skipped, layer level), a layer
+// with end <= start (kept, reset, layer level) and a rejected pad entry (bad index) whose layer must not count.
+String recoverableJson (const Root& r, int kept, int reset, int rejected)
+{
+    auto v = kitToVar (kitOf ({ { { r.c (hexN (kept) + "/x.wav") } } }), File());
+    auto obj = [] (std::initializer_list<std::pair<const char*, juce::var>> props)
+    {
+        auto* o = new juce::DynamicObject();
+        for (auto& p : props) o->setProperty (p.first, p.second);
+        return juce::var (o);
+    };
+    auto* layers = v["pads"][0]["layers"].getArray();
+    CHECK (layers != nullptr && layers->size() == 1);
+    if (layers != nullptr)
+    {
+        layers->add (obj ({ { "sample", obj ({}) } }));                                                      // no path
+        layers->add (obj ({ { "sample", obj ({ { "path", r.c (hexN (reset) + "/y.wav") } }) }, { "start", 10 }, { "end", 5 } }));
+    }
+    juce::Array<juce::var> badLayers; badLayers.add (obj ({ { "sample", obj ({ { "path", r.c (hexN (rejected) + "/z.wav") } }) } }));
+    v["pads"].getArray()->add (obj ({ { "index", -5 }, { "layers", badLayers } }));
+    const auto json = juce::JSON::toString (v);
+    LoadReport check; kitFromJson (json, check);
+    CHECK (check.ok);
+    CHECK_MSG (check.padErrors.size() == 3, check.padErrors.joinIntoString (" | "));   // pad entry + two layer errors
+    int layerErrors = 0; for (auto& e : check.padErrors) layerErrors += e.contains (" layer ") ? 1 : 0;
+    CHECK_MSG (layerErrors == 2, check.padErrors.joinIntoString (" | "));
+    return json;
+}
+
 TEST (cache_refs, k3_recoverable_errors_keep_the_layers_the_loader_kept)
 {
     Root r ("k3partial");
-    auto v = kitToVar (kitOf ({ { { r.c (A + "/x.wav") } } }), File());
-    // a rejected pad entry (bad index) and a layer without a path: the loader skips them and reports padErrors
-    auto* bad = new juce::DynamicObject(); bad->setProperty ("index", -5);
-    juce::Array<juce::var> badLayers; auto* bl = new juce::DynamicObject(); auto* bs = new juce::DynamicObject();
-    bs->setProperty ("path", r.c (C + "/x.wav")); bl->setProperty ("sample", juce::var (bs)); badLayers.add (juce::var (bl));
-    bad->setProperty ("layers", badLayers);
-    v["pads"].getArray()->add (juce::var (bad));
-    const auto json = juce::JSON::toString (v);
-    LoadReport check; kitFromJson (json, check);
-    CHECK (check.ok && ! check.padErrors.isEmpty());
     CacheReferenceSources s;
     s.kitFiles.add (r.top.getChildFile ("p.dudukit"));
-    CHECK (s.kitFiles[0].replaceWithText (json));
-    s.stateJson.add (json);
+    CHECK (s.kitFiles[0].replaceWithText (recoverableJson (r, 101, 102, 109)));   // distinct folders per source
+    s.stateJson.add (recoverableJson (r, 201, 202, 209));
     const auto res = collectCacheReferences (r.cache, s);
-    CHECK_KEEP (res, r, A);
+    CHECK_KEEP (res, r, hexN (101), hexN (102), hexN (201), hexN (202));
     CHECK (wellFormed (res));
+    CHECK (entriesFor (res, s.kitFiles[0].getFullPathName()) <= 1 && entriesFor (res, "state 0") <= 1);
 }
 
 TEST (cache_refs, k3_all_three_sources_together)
@@ -395,9 +448,9 @@ TEST (cache_refs, k4_unusable_sources_one_line_each_others_still_count)
 {
     Root r ("k4");
     const auto missing = r.top.getChildFile ("kits/missing.dudukit");
-    const auto broken = r.top.getChildFile ("kits/broken.dudukit"); broken.getParentDirectory().createDirectory(); broken.replaceWithText ("{ not json");
-    const auto notObj = r.top.getChildFile ("kits/array.dudukit"); notObj.replaceWithText ("[1, 2, 3]");
-    const auto folder = r.top.getChildFile ("kits/folder.dudukit"); folder.createDirectory();
+    const auto broken = r.top.getChildFile ("kits/broken.dudukit"); CHECK (broken.getParentDirectory().createDirectory().wasOk()); CHECK (broken.replaceWithText ("{ not json"));
+    const auto notObj = r.top.getChildFile ("kits/array.dudukit"); CHECK (notObj.replaceWithText ("[1, 2, 3]"));
+    const auto folder = r.top.getChildFile ("kits/folder.dudukit"); CHECK (folder.createDirectory().wasOk());
     const auto good = writeKit (r.top.getChildFile ("kits/good.dudukit"), kitOf ({ { { r.c (A + "/x.wav") } } }));
     CacheReferenceSources s;
     s.kitFiles.addArray ({ missing, broken, good, notObj, folder });
@@ -462,10 +515,10 @@ TEST (cache_refs, k4_unreadable_kit_file_is_a_problem_not_an_exception)
     Root r ("k4perm");
     const auto f = writeKit (r.top.getChildFile ("locked.dudukit"), kitOf ({ { { r.c (A + "/x.wav") } } }));
     CHECK (f.setReadOnly (true));
-    chmod (f.getFullPathName().toRawUTF8(), 0);
+    CHECK (chmod (f.getFullPathName().toRawUTF8(), 0) == 0);
     CacheReferenceSources s; s.kitFiles.add (f);
     const auto res = collectCacheReferences (r.cache, s);
-    chmod (f.getFullPathName().toRawUTF8(), 0644);
+    CHECK (chmod (f.getFullPathName().toRawUTF8(), 0644) == 0);
     CHECK (res.keep.empty() && res.problems.size() == 1 && wellFormed (res));
 }
 #endif
@@ -485,16 +538,16 @@ TEST (cache_refs, k4_state_identifiers_are_zero_based)
 TEST (cache_refs, k5_nothing_on_disk_changes)
 {
     Root r ("k5");
-    r.cache.getChildFile (A).createDirectory();
-    r.cache.getChildFile (A + "/x.wav").replaceWithText ("x");
-    r.cache.getChildFile (A + "/complete").replaceWithText ("");
+    CHECK (r.cache.getChildFile (A).createDirectory().wasOk());
+    CHECK (r.cache.getChildFile (A + "/x.wav").replaceWithText ("x"));
+    CHECK (r.cache.getChildFile (A + "/complete").replaceWithText (""));
     const auto kf = writeKit (r.top.getChildFile ("kits/k.dudukit"), kitOf ({ { { r.c (A + "/x.wav"), "../cache/" + B + "/y.wav" } } }));
-    r.top.getChildFile ("kits/bad.dudukit").replaceWithText ("{");
+    CHECK (r.top.getChildFile ("kits/bad.dudukit").replaceWithText ("{"));
     // put every time in the past so that a write or touch would show
     for (auto& f : r.top.findChildFiles (File::findFilesAndDirectories, true))
-        f.setLastModificationTime (juce::Time (1700000000000LL));
-    r.cache.setLastModificationTime (juce::Time (1700000000000LL));
-    r.top.setLastModificationTime (juce::Time (1700000000000LL));
+        CHECK_MSG (f.setLastModificationTime (juce::Time (1700000000000LL)), f.getFullPathName());
+    CHECK (r.cache.setLastModificationTime (juce::Time (1700000000000LL)));
+    CHECK (r.top.setLastModificationTime (juce::Time (1700000000000LL)));
     const auto before = snapshot (r.top);
     CacheReferenceSources s;
     s.kitFiles.addArray ({ kf, r.top.getChildFile ("kits/bad.dudukit"), r.top.getChildFile ("kits/none.dudukit") });
@@ -532,10 +585,10 @@ TEST (cache_refs, k7_cleanup_with_the_keep_set_removes_no_referenced_folder)
     Root r ("k7");
     for (auto& n : { A, B, C, D + ".part-0123456789ab", E + "-partial-0123456789ab", hex32 ('f') + ".old-0123456789ab" })
     {
-        r.cache.getChildFile (n).createDirectory();
-        r.cache.getChildFile (n + "/s.wav").replaceWithText ("x");
+        CHECK (r.cache.getChildFile (n).createDirectory().wasOk());
+        CHECK (r.cache.getChildFile (n + "/s.wav").replaceWithText ("x"));
     }
-    r.cache.getChildFile (A + "/complete").replaceWithText ("");
+    CHECK (r.cache.getChildFile (A + "/complete").replaceWithText (""));
     CacheReferenceSources s;
     s.openKits.push_back (kitOf ({ { { r.c (A + "/s.wav") } } }));
     s.kitFiles.add (writeKit (r.top.getChildFile ("k.dudukit"), kitOf ({ { { {}, "cache/" + D + ".part-0123456789ab/s.wav" } } })));
@@ -581,9 +634,15 @@ TEST (cache_refs, k8_two_hundred_kit_files_of_fifty_layers)
     std::sort (secs.begin(), secs.end());
     sdt::note ("cache_refs_k8_median_s", secs[1]);
     sdt::log ("cache_refs k8 median " + String (secs[1], 3) + " s");
-    // K8's bound applies to a Release build on an acceptance runner (OBS_RUNNER set); elsewhere the time is only printed
-   #if defined (NDEBUG) && ! defined (__SANITIZE_ADDRESS__) && ! defined (__SANITIZE_THREAD__)
-    if (juce::SystemStats::getEnvironmentVariable ("OBS_RUNNER", {}).isNotEmpty())
-        CHECK_MSG (secs[1] < 2.0, String (secs[1]) + " s");
+    // K8's bound applies only to the CMake Release configuration (SD_CACHE_REFS_RELEASE_CONFIG, set by CMakeLists.txt for
+    // $<CONFIG:Release>) on an acceptance runner; anywhere else the time is only printed
+    const auto runner = juce::SystemStats::getEnvironmentVariable ("OBS_RUNNER", {});
+    const bool acceptanceRunner = runner == "observer-linux" || runner == "genesis-verify-windows";
+   #if defined (SD_CACHE_REFS_RELEASE_CONFIG) && defined (NDEBUG) && ! defined (__SANITIZE_ADDRESS__) && ! defined (__SANITIZE_THREAD__)
+    const bool releaseBuild = true;
+   #else
+    const bool releaseBuild = false;
    #endif
+    if (releaseBuild && acceptanceRunner) CHECK_MSG (secs[1] < 2.0, String (secs[1]) + " s");
+    else sdt::log ("cache_refs k8 bound not applied (release=" + String ((int) releaseBuild) + ", OBS_RUNNER=" + runner + ")");
 }

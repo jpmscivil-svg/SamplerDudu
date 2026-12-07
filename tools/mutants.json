@@ -686,5 +686,13 @@
   "replace": "cacheRoot.getChildFile (name)",
   "filter": "cache_refs",
   "why": "C3b K6/E1: keep entries are the lexical child of cacheRoot; a name such as ~root is never expanded"
+ },
+ {
+  "id": "M87",
+  "file": "core/src/CacheReferences.cpp",
+  "find": "if (s.absPath.isNotEmpty() && juce::File::isAbsolutePath (s.absPath))",
+  "replace": "if (s.absPath.isNotEmpty())",
+  "filter": "cache_refs",
+  "why": "C3b K1: a non-absolute absPath references nothing, whatever the working directory"
  }
 ]

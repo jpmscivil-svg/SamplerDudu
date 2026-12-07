@@ -112,4 +112,4 @@ path can be recovered. A kit file given more than once is read once and reported
 reported.
 
 Tests: `sd_tests --filter cache_refs` (tests/test_cache_refs.cpp, one or more per rule K1-K8, including a 200 kit file
-x 50 layer timing check); mutants M68-M86 in `tools/mutants.json`.
+x 50 layer timing check); mutants M68-M87 in `tools/mutants.json`.
