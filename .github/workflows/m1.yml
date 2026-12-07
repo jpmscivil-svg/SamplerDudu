@@ -8,6 +8,9 @@ on:
   push:
     branches: [ m1-dev, v0.1.1-dev, v0.1.2-dev, beta-dev ]
     paths: [ "core/**", "plugin/**", "tests/**", "tools/**", "CMakeLists.txt", ".github/workflows/m1.yml" ]
+  # Pull requests into beta-dev run the same checks so a ruleset can require them before merge (no publish on PRs).
+  pull_request:
+    branches: [ beta-dev ]
   workflow_dispatch:
 
 permissions:
@@ -278,7 +281,7 @@ jobs:
 
   publish:
     name: Publish results (m1-binaries from m1-dev, binaries-<branch> otherwise)
-    if: always()
+    if: always() && github.event_name != 'pull_request'   # a PR run never writes a binaries branch
     needs: [ linux-core, linux-sanitizers, linux-host-tsan, mutation, linux-plugin, windows ]
     runs-on: ubuntu-24.04
     steps:
