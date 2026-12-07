@@ -1297,19 +1297,38 @@ bool archiveHoldsEntry (const juce::File& archive, const String& entry, const St
 // Directory links are not followed (A2 allows either; this avoids link cycles).
 void collectCandidates (const juce::File& folder, const String& name, juce::Array<juce::File>& sameName, juce::Array<juce::File>& kits)
 {
-    if (! folder.isDirectory()) return;   // a missing search folder is skipped without a problem
+    // std::filesystem (hr25 #4, hr28 #4/#5): every folder name, dot-only ones included; folder links are not followed;
+    // only regular files are listed. Each folder is listed on its own: a folder that cannot be opened or read is
+    // skipped (its contents only), and the walk goes on with its siblings. A search folder that does not exist (or
+    // cannot be listed) yields nothing, without a problem.
+    String root = folder.getFullPathName();
+   #if JUCE_WINDOWS
+    if (root.length() == 2 && juce::CharacterFunctions::isLetter (root[0]) && root[1] == ':') root << "\\";   // "D:" = that drive's root
+    const std::filesystem::path start (root.toWideCharPointer());
+   #else
+    const std::filesystem::path start (root.toStdString());
+   #endif
+    if (start.empty()) return;
     juce::Array<juce::File> s, k;
-    // std::filesystem (hr25 #4): every directory name, dot-only ones included; folder links are not followed;
-    // unreadable folders are skipped; only regular files are listed
-    std::error_code ec;
+    std::vector<std::filesystem::path> pending { start };
     const auto opts = std::filesystem::directory_options::skip_permission_denied;
-    for (std::filesystem::recursive_directory_iterator it (pathOf (folder), opts, ec), end; ! ec && it != end; it.increment (ec))
+    while (! pending.empty())
     {
-        std::error_code tec;
-        if (! it->is_regular_file (tec)) continue;
-        const auto f = fileOf (it->path());
-        if (name.isNotEmpty() && sameFileName (f.getFileName(), name)) s.add (f);
-        else if (f.getFileExtension().equalsIgnoreCase (".dudukitz")) k.add (f);
+        const auto dir = pending.back();
+        pending.pop_back();
+        std::error_code ec;
+        std::filesystem::directory_iterator it (dir, opts, ec), end;
+        for (; ! ec && it != end; it.increment (ec))   // an error while listing ends this folder only
+        {
+            std::error_code tec;
+            const auto own = it->symlink_status (tec);
+            if (tec) continue;
+            if (std::filesystem::is_directory (own)) { pending.push_back (it->path()); continue; }   // folder links are not followed
+            if (! it->is_regular_file (tec)) continue;
+            const auto f = fileOf (it->path());
+            if (name.isNotEmpty() && sameFileName (f.getFileName(), name)) s.add (f);
+            else if (f.getFileExtension().equalsIgnoreCase (".dudukitz")) k.add (f);
+        }
     }
     std::sort (s.begin(), s.end());
     std::sort (k.begin(), k.end());

@@ -37,9 +37,11 @@ else                                { /* where.problems[0]: one line saying why 
 
    Only regular files are candidates: a pipe (FIFO), device or folder with a fitting name is never opened (its type
    is checked first, without opening it). A file is examined at most once, even if search folders overlap. A search
-   folder that does not exist is skipped. The folders are walked with `std::filesystem` (every folder name, also
-   names made only of dots; folders that cannot be read are skipped). Links to folders are not followed (no link
-   cycles).
+   folder that does not exist (or cannot be listed) is skipped. The folders are walked with `std::filesystem`, one
+   folder at a time: every folder name is entered, also names made only of dots; a folder that cannot be opened or
+   read is skipped and the walk goes on with its siblings. Links to folders are not followed (no link cycles). On
+   Windows a search folder given as a drive root (`D:`, which is how `juce::File` writes `D:\`) means the root of
+   that drive, and a network share root (`\\server\share`) is listed directly.
 3. **Verification.** A candidate is accepted only if `validateMonolith` accepts it with the given `MonolithLimits`, it
    holds a file entry named exactly `originEntry`, and that entry yields exactly its declared size, its recorded
    CRC-32 and the SHA-256 `fileHash` (compared in any case). Stored and deflated entries both work. The bytes are hashed

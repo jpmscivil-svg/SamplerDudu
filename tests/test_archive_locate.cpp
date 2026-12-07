@@ -12,7 +12,15 @@
 #include <future>
 #include <thread>
 #include <map>
-#if ! JUCE_WINDOWS
+#if JUCE_WINDOWS
+ #ifndef NOMINMAX
+  #define NOMINMAX
+ #endif
+ #ifndef WIN32_LEAN_AND_MEAN
+  #define WIN32_LEAN_AND_MEAN
+ #endif
+ #include <windows.h>
+#else
  #include <fcntl.h>
  #include <sys/stat.h>
  #include <unistd.h>
@@ -142,6 +150,34 @@ void checkNotFound (const ArchiveLocation& r, const String& basename, bool limit
     CHECK_MSG (p.isNotEmpty() && ! p.containsAnyOf ("\r\n"), p);
     CHECK_MSG (hasToken (p, basename, false), p);
     if (limit) CHECK_MSG (hasToken (p, "limit", true), p);   // otherwise the wording is free (A5)
+}
+
+// gives `to` exactly the access and modification (last-write) times of `from`, at full precision
+bool copyTimes (const File& from, const File& to)
+{
+   #if JUCE_WINDOWS
+    FILETIME c {}, a {}, w {};
+    auto hf = CreateFileW (from.getFullPathName().toWideCharPointer(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                           nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (hf == INVALID_HANDLE_VALUE) return false;
+    const bool got = GetFileTime (hf, &c, &a, &w) != 0;
+    CloseHandle (hf);
+    auto ht = CreateFileW (to.getFullPathName().toWideCharPointer(), FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                           nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (ht == INVALID_HANDLE_VALUE) return false;
+    const bool set = got && SetFileTime (ht, nullptr, &a, &w) != 0;
+    CloseHandle (ht);
+    return set;
+   #else
+    struct stat st {};
+    if (::stat (from.getFullPathName().toRawUTF8(), &st) != 0) return false;
+   #if defined (__APPLE__)
+    const struct timespec ts[2] = { st.st_atimespec, st.st_mtimespec };
+   #else
+    const struct timespec ts[2] = { st.st_atim, st.st_mtim };
+   #endif
+    return utimensat (AT_FDCWD, to.getFullPathName().toRawUTF8(), ts, 0) == 0;
+   #endif
 }
 
 struct Snap { juce::int64 size, mtime; String hash; };
@@ -333,7 +369,9 @@ TEST (archive_locate, a2_windows_drive_relative_paths_have_a_decoy_and_are_not_u
 TEST (archive_locate, a3_candidate_swapped_during_the_check_is_rejected)
 {
     // stage 0: after validation; stage 1: while the hashing handle is open. On Windows that handle shares read access
-    // only, so the swap during hashing must fail there (and the original file is then the verified result).
+    // only, so the swap during hashing must fail there (and the original file is then the verified result). The file
+    // swapped in has the same bytes, size and timestamps as the original: only its identity (inode/file index, and on
+    // POSIX the change time) differs, so a broken identity compare fails this test.
     for (int stage : { 0, 1 })
     {
         Tree t ("a3swap" + String (stage));
@@ -345,12 +383,13 @@ TEST (archive_locate, a3_candidate_swapped_during_the_check_is_rejected)
         archiveLocateStageHookForTests = [&] (const File& f, int s)
         {
             if (s != stage || f != a || tries++ > 0) return;
+            CHECK (copyTimes (a, spare));                             // same timestamps (and same size and bytes)
             swapped = spare.moveFileTo (a);                           // the path now names another file (new inode/index)
-            if (swapped) a.setLastModificationTime (juce::Time (1000000000000LL));
         };
         const auto r = locateOriginArchive (refTo (t.f ("gone/Kit.dudukitz")), { t.f ("lib") });
         archiveLocateStageHookForTests = nullptr;
         CHECK (tries == 1);
+        if (stage == 0) CHECK_MSG (swapped, "the swap after validation did not happen, so this case proves nothing");
        #if JUCE_WINDOWS
         if (stage == 1) CHECK_MSG (! swapped, "the file was replaced while the locator's read-only handle was open");
        #else
@@ -394,7 +433,11 @@ TEST (archive_locate, a3_candidate_swapped_during_the_check_is_rejected)
                 CHECK (std::fwrite (same.getData(), 1, same.getSize(), fp) == same.getSize());
                 std::fclose (fp);
             }
+           #if defined (__APPLE__)
+            const struct timespec ts[2] = { st.st_atimespec, st.st_mtimespec };
+           #else
             const struct timespec ts[2] = { st.st_atim, st.st_mtim };
+           #endif
             CHECK (utimensat (AT_FDCWD, a.getFullPathName().toRawUTF8(), ts, 0) == 0);
             rewritten = true;
         };
@@ -408,25 +451,29 @@ TEST (archive_locate, a3_candidate_swapped_during_the_check_is_rejected)
         Tree t ("a3swapfifo");
         const auto a = t.kit ("lib/a/Kit.dudukitz", { text ("kit.json", "{}"), kick() });
         const auto b = t.kit ("lib/b/Kit.dudukitz", { text ("kit.json", "{}"), kick() });
-        archiveLocateStageHookForTests = [&] (const File& f, int s)
+        // the worker owns copies of everything it uses, so it can be detached if it never returns
+        archiveLocateStageHookForTests = [a] (const File& f, int s)
         {
             if (s != 0 || f != a) return;
             CHECK (a.deleteFile());
             CHECK (mkfifo (a.getFullPathName().toRawUTF8(), 0600) == 0);
         };
-        std::promise<ArchiveLocation> done;
-        auto result = done.get_future();
-        std::thread worker ([&]
+        auto done = std::make_shared<std::promise<ArchiveLocation>>();
+        auto result = done->get_future();
+        const File gone = t.f ("gone/Kit.dudukitz"), lib = t.f ("lib");
+        std::thread worker ([done, gone, lib]
         {
-            try { done.set_value (locateOriginArchive (refTo (t.f ("gone/Kit.dudukitz")), { t.f ("lib") })); }
-            catch (...) { done.set_exception (std::current_exception()); }
+            try { done->set_value (locateOriginArchive (refTo (gone), { lib })); }
+            catch (...) { try { done->set_exception (std::current_exception()); } catch (...) {} }
         });
         if (result.wait_for (std::chrono::seconds (10)) != std::future_status::ready)
         {
-            const int w = open (a.getFullPathName().toRawUTF8(), O_WRONLY | O_NONBLOCK);   // unblock a reader stuck in open
+            // never block here: give a stuck reader a writer, a byte and an end of file, then wait a little more
+            const int w = open (a.getFullPathName().toRawUTF8(), O_WRONLY | O_NONBLOCK);
+            if (w >= 0) { [[maybe_unused]] const auto n = write (w, "x", 1); close (w); }
+            if (result.wait_for (std::chrono::seconds (5)) == std::future_status::ready) worker.join();
+            else worker.detach();
             CHECK_MSG (false, "the locator blocked on a FIFO for 10 s");
-            worker.join();
-            if (w >= 0) close (w);
         }
         else
         {
@@ -477,6 +524,51 @@ TEST (archive_locate, a2_only_regular_files_are_candidates)
     const auto r2 = locateOriginArchive (refTo (fifo), { t.f ("lib") });
     CHECK_MSG (r2.archive == real && r2.moved && r2.tried == paths ({ real }), show (r2));
     if (fd >= 0) close (fd);
+   #endif
+}
+
+TEST (archive_locate, a2_unreadable_folder_is_skipped_and_its_siblings_searched)
+{
+   #if ! JUCE_WINDOWS
+    Tree t ("a2locked");
+    const auto hidden = t.kit ("lib/a/inner/Kit.dudukitz", { text ("kit.json", "{}"), kick() });
+    const auto b = t.kit ("lib/b/Kit.dudukitz", { text ("kit.json", "{}"), kick() });
+    const auto c = t.kit ("lib/c/Kit.dudukitz", { text ("kit.json", "{}"), kick() });
+    CHECK (chmod (t.f ("lib/a").getFullPathName().toRawUTF8(), 0) == 0);
+    const bool enforced = ! t.f ("lib/a").getChildFile ("inner").isDirectory() || geteuid() != 0;   // root reads anyway
+    const auto r = locateOriginArchive (refTo (t.f ("gone/Kit.dudukitz")), { t.f ("lib") });
+    const auto lockedRoot = locateOriginArchive (refTo (t.f ("gone/Kit.dudukitz")), { t.f ("lib/a"), t.f ("lib/c") });
+    CHECK (chmod (t.f ("lib/a").getFullPathName().toRawUTF8(), 0755) == 0);
+    if (enforced)
+    {
+        CHECK_MSG (r.archive == b && r.tried == paths ({ b }), show (r));                    // lib/a skipped, siblings searched
+        CHECK_MSG (lockedRoot.archive == c && lockedRoot.tried == paths ({ c }), show (lockedRoot));
+    }
+    else
+    {
+        sdt::log ("archive_locate a2_unreadable_folder: running as root, folder permissions are not enforced");
+        CHECK_MSG (r.archive == hidden, show (r));
+    }
+   #endif
+}
+
+TEST (archive_locate, a2_windows_drive_root_search_folder)
+{
+   #if JUCE_WINDOWS
+    // a search folder "Q:" (how juce::File writes a drive root) means the root of that drive, not its current folder
+    Tree t ("a2driveroot");
+    const auto kit = t.kit ("lib/Kit.dudukitz", { text ("kit.json", "{}"), kick() });
+    String letter;
+    for (auto c = 'Z'; c >= 'M' && letter.isEmpty(); --c)
+        if (! File (String::charToString ((juce::juce_wchar) c) + ":\\").exists()) letter = String::charToString ((juce::juce_wchar) c);
+    const String subst = "subst " + letter + ": \"" + t.root.getFullPathName() + "\"";
+    if (letter.isEmpty() || std::system (subst.toRawUTF8()) != 0) { sdt::log ("archive_locate a2_windows_drive_root: SKIP (no free drive letter or subst failed)"); return; }
+    const File drive (letter + ":");
+    CHECK_MSG (drive.getFullPathName() == letter + ":", drive.getFullPathName());
+    const auto r = locateOriginArchive (refTo (t.f ("gone/Kit.dudukitz")), { drive });
+    std::system (("subst " + letter + ": /D").toRawUTF8());
+    const File expected (letter + ":\\lib\\Kit.dudukitz");
+    CHECK_MSG (r.archive == expected && r.tried == paths ({ expected }), show (r));
    #endif
 }
 

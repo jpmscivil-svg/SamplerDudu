@@ -562,8 +562,8 @@
  {
   "id": "M-C6-04",
   "file": "core/src/Presets.cpp",
-  "find": "    for (std::filesystem::recursive_directory_iterator it (",
-  "replace": "    for (std::filesystem::directory_iterator it (",
+  "find": "            if (std::filesystem::is_directory (own)) { pending.push_back (it->path()); continue; }   // folder links are not followed",
+  "replace": "            if (std::filesystem::is_directory (own)) continue;",
   "filter": "archive_locate",
   "why": "C6 A2: search folders are searched at any depth"
  },
@@ -730,7 +730,7 @@
  {
   "id": "M-C6-26",
   "file": "core/src/Presets.cpp",
-  "find": "        if (! it->is_regular_file (tec)) continue;\n",
+  "find": "            if (! it->is_regular_file (tec)) continue;\n",
   "replace": "",
   "filter": "archive_locate",
   "why": "C6 A2 (hr25 #4): the search lists regular files only"
