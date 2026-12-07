@@ -7,7 +7,9 @@
 #include <functional>
 #include <map>
 #include <set>
-#if ! JUCE_WINDOWS
+#if JUCE_WINDOWS
+ #include <windows.h>
+#else
  #include <sys/stat.h>
  #include <unistd.h>
 #endif
@@ -85,6 +87,24 @@ bool ordered (const CacheReferences& r)   // K6: strictly increasing juce::File 
     for (size_t i = 1; i < r.keep.size(); ++i)
         if (! (r.keep[i - 1] < r.keep[i])) return false;
     return true;
+}
+
+// Sets a file's or folder's modification time, never through a link. juce::File::setLastModificationTime cannot set a
+// folder's time on Windows (the handle needs FILE_FLAG_BACKUP_SEMANTICS), so Windows uses the native call.
+bool setTimeNoFollow (const File& f, juce::Time t)
+{
+   #if JUCE_WINDOWS
+    auto h = CreateFileW (f.getFullPathName().toWideCharPointer(), FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                          nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    ULARGE_INTEGER u; u.QuadPart = (ULONGLONG) (t.toMilliseconds() + 11644473600000LL) * 10000ULL;
+    FILETIME ft; ft.dwLowDateTime = u.LowPart; ft.dwHighDateTime = u.HighPart;
+    const bool ok = SetFileTime (h, nullptr, &ft, &ft) != 0;
+    CloseHandle (h);
+    return ok;
+   #else
+    return f.setLastModificationTime (t);
+   #endif
 }
 
 // K4 identifier of a kit file: its full path with the reversible single-line encoding (%25, %0D, %0A, %3A)
@@ -583,9 +603,9 @@ TEST (cache_refs, k5_nothing_on_disk_changes)
     CHECK (r.top.getChildFile ("kits/bad.dudukit").replaceWithText ("{"));
     // put every time in the past so that a write or touch would show
     for (auto& f : r.top.findChildFiles (File::findFilesAndDirectories, true))
-        CHECK_MSG (f.setLastModificationTime (juce::Time (1700000000000LL)), f.getFullPathName());
-    CHECK (r.cache.setLastModificationTime (juce::Time (1700000000000LL)));
-    CHECK (r.top.setLastModificationTime (juce::Time (1700000000000LL)));
+        CHECK_MSG (setTimeNoFollow (f, juce::Time (1700000000000LL)), f.getFullPathName());
+    CHECK (setTimeNoFollow (r.cache, juce::Time (1700000000000LL)));
+    CHECK (setTimeNoFollow (r.top, juce::Time (1700000000000LL)));
     const auto before = snapshot (r.top);
     CacheReferenceSources s;
     s.kitFiles.addArray ({ kf, r.top.getChildFile ("kits/bad.dudukit"), r.top.getChildFile ("kits/none.dudukit") });
