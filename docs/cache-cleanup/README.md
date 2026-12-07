@@ -62,3 +62,55 @@ const auto r = sd::cleanMonolithCache (userDataDir().getChildFile ("Monolith cac
 
 Tests: `sd_tests --filter cache_cleanup` (tests/test_cache_cleanup.cpp, one or more per rule S1-S12); mutants M53-M66 in
 `tools/mutants.json`.
+
+## Keep set (C3b)
+`sd::collectCacheReferences` works out which cache folders must stay: the folders still referenced by loaded kits,
+kit files and saved plugin states. Its result goes straight into `CacheCleanupOptions::keep`. It is pure and read-only:
+nothing is created, written, moved, extracted or deleted, and nothing calls it automatically.
+
+```cpp
+sd::CacheReferenceSources src;
+src.openKits = { currentKit };                  // kits loaded right now
+src.kitFiles = { kitFileA, kitFileB };          // kit documents, read with loadKitFile
+src.stateJson = { innerKitJsonFromSavedState }; // inner kit JSON (decodeState / pad presets / archives: convert first)
+
+const auto cache = userDataDir().getChildFile ("Monolith cache");
+const auto refs = sd::collectCacheReferences (cache, src);
+if (! refs.problems.isEmpty())
+{
+    // a kit file or state could not be read ("<identifier>: <reason>", one line each): its references are unknown,
+    // so do not clean now – show the problems and let the owner fix or remove those sources first
+    return;
+}
+sd::CacheCleanupOptions o;
+o.keep = refs.keep;                             // every referenced folder survives the cleanup
+const auto r = sd::cleanMonolithCache (cache, o);
+```
+
+What counts as a reference (rules K1-K6 of the C3b spec):
+- Every layer of every pad counts: used, unused and empty pads, every layer mode, and all three sources. A kit file or
+  state that loads with recoverable errors still contributes every layer the loader kept.
+- A layer's absolute path (`juce::File::isAbsolutePath`) is a candidate. For kit files only, the relative path is also
+  a candidate, resolved against the kit file's folder (as the sample resolver does).
+- A candidate references the cache folder it lies in: the **direct child** of the cache root on its path. The
+  comparison is lexical and uses juce::File semantics: `.` and `..` are collapsed, and names are case-insensitive on
+  Windows. Links and junctions are never resolved, so a path through a link that points into the cache does not count,
+  and a link inside the cache counts by its own name. The cache root itself, anything outside it and relative paths
+  reference nothing. A file directly in the cache root names itself, which is harmless because cleanup only removes
+  cache-named folders.
+- Existence does not matter: a referenced folder is kept even if it is missing, and an unreferenced one is never added.
+- `keep` holds each folder once, as the lexical direct child of the cache root (its path plus the name; a name such
+  as `~root` is never expanded to a home folder), in juce::File order.
+- On Windows a layer's absolute path with exactly one leading separator (`\x` or `/x`, no drive) is read on the cache
+  root's drive or share, never the process working drive. This applies to absolute paths only: a relative path keeps the
+  resolver's construction against the kit file's folder, so it takes the kit file's drive.
+
+Problems never stop the collection and are never thrown. A kit file is unusable when `loadKitFile` fails (missing,
+unreadable, not a kit); a state when `kitFromJson` reports `ok == false`. Each gives exactly one single-line entry:
+`<full path>: <reason>` for a kit file, `state <i>: <reason>` (zero-based) for a state. In the path, `%`, carriage return,
+line feed and a colon followed by a space are written `%25`, `%0D`, `%0A` and `%3A ` so every entry is one line and the
+path can be recovered. A kit file given more than once is read once and reported once. Recoverable load errors are not
+reported.
+
+Tests: `sd_tests --filter cache_refs` (tests/test_cache_refs.cpp, one or more per rule K1-K8, including a 200 kit file
+x 50 layer timing check); mutants M68-M87 in `tools/mutants.json`.
