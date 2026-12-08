@@ -1,0 +1,4 @@
+gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+cmake version 3.31.6
+JUCE 654bdbc7a9db0dae90849b44abe91f339e9f0768
+runner ubuntu24 20261129.29.1

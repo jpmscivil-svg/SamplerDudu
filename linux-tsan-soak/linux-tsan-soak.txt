@@ -1,0 +1,10 @@
+[ RUN  ] soak.random_edits_notes_transport_two_threads
+    seconds = 6.0
+    renderedSeconds = 25.520187499999999
+    snapshotsPublished = 1375
+    peak = 1.327104449272156
+    rtAllocations = 0.0
+    rtLocks = 0.0
+[  OK  ] soak.random_edits_notes_transport_two_threads (6078 ms)
+
+1 cases, 0 failed (6.1 s)

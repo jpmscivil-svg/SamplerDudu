@@ -1,0 +1,3 @@
+2d566aa05ee8ebd0c23cc77addb6ccce840d9bc62de6552865daff3ffe3eaa2c  Sampler Dudu.vst3
+59c024382e68666dcd74e1ab2ec89d891de59026da1dbd2ea3adc8dba26b09f6  Sampler Dudu Test.vst3
+5947fbb85acaa3f70d0c564092bc91a2647910aff65ec3811b5903efafab69d8  SamplerDudu-v0.2.5-VST3-Windows.zip
